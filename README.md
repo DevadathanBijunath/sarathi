@@ -116,4 +116,4 @@ What you type, your to-dos and your reminders stay on your computer. There's no 
 
 ## Credits
 
-Made by [Devadathan B](https://github.com/DevadathanBijunath), built with Claude Code. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. [MIT licence](LICENSE).
+Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. [MIT licence](LICENSE).
