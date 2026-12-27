@@ -1,0 +1,534 @@
+# Written blind, by someone who had not seen the brain, its hints or the other job sets.
+@ doc | Writer | Report
+button File -> docfile
+button Home
+button Insert -> docins
+button Layout -> doclay
+button Review -> docrev
+@ docfile | Writer | File
+item New
+item Open
+item Save as
+item Print
+item Close -> doc
+@ docins | Writer | Insert
+item Table
+item Pictures
+item Link
+item Page number -> docnum
+item Header
+@ docnum | Writer | Page number
+item Top of page -> doctop
+item Bottom of page -> docbot
+item Remove page numbers
+@ doctop | Writer | Report
+text Page number added at the top
+button Insert
+button Layout
+button Review
+@ docbot | Writer | Report
+text Page number added at the bottom
+button Insert
+button Layout
+button Review
+@ doclay | Writer | Layout
+item Margins -> docmar
+item Orientation -> docori
+item Size
+item Columns
+@ docmar | Writer | Margins
+item Normal
+item Narrow
+item Wide
+@ docori | Writer | Orientation
+item Portrait
+item Landscape -> docland
+button Back -> doclay
+@ docland | Writer | Report
+text Orientation: Landscape
+button Insert
+button Layout
+button Review
+@ docrev | Writer | Review
+item Spelling
+item Word count
+item New comment
+item Track changes
+@ pics | Photos | Library
+item Beach photo -> pic
+button New album -> picnew
+button Import
+button Select
+@ pic | Photos | Beach photo
+button Edit -> picedit
+button Favorite -> picfav
+button Share
+button Delete
+button Back -> pics
+@ picfav | Photos | Beach photo
+text Added to favorites
+button Edit
+button Share
+button Unfavorite
+@ picedit | Photos | Edit photo
+button Crop -> piccrop
+button Rotate -> picrot
+button Filters
+button Adjust
+button Cancel -> pic
+@ piccrop | Photos | Crop
+button Square
+button Original
+button Done
+button Cancel -> picedit
+@ picrot | Photos | Edit photo
+text Rotated 90 degrees
+button Rotate
+button Save copy
+button Cancel
+@ picnew | Photos | New album
+field Album name
+button Add photos
+button Cancel -> pics
+button Create -> picmade if Album name~goa
+@ picmade | Photos | Albums
+text Album created
+item Goa
+item Favorites
+button New album
+@ sys | Settings | Settings
+item System -> syssys
+item Bluetooth & devices
+item Network & internet
+item Personalization -> syspers
+item Accounts
+@ syssys | Settings | System
+item Display -> sysdisp
+item Sound
+item Power & battery
+item Storage
+item About -> sysabout
+@ syspers | Settings | Personalization
+item Background
+item Colors
+item Lock screen
+item Taskbar
+@ sysdisp | Settings | Display
+item Brightness
+item Night light -> sysnight
+item Scale
+item Display resolution
+@ sysnight | Settings | Display
+text Night light is on
+item Brightness
+item Scale
+item Display resolution
+@ sysabout | Settings | About
+text Device name: DESKTOP-41
+button Rename this PC -> sysren
+button Copy
+button Product key
+@ sysren | Settings | Rename your PC
+field New name
+button Next -> sysdone if New name~kitchen
+button Cancel -> sysabout
+button Help
+@ sysdone | Settings | About
+text Device name: Kitchen. Restart to finish.
+button Restart now
+button Restart later
+button Copy
+@ mail | Mail | Inbox
+item You have won a prize -> mailmsg
+item Team lunch
+button New mail -> mailnew
+button Settings -> mailset
+button Search
+@ mailnew | Mail | New message
+field To
+field Subject
+button Send
+button Attach file
+button Discard -> mail
+@ mailmsg | Mail | You have won a prize
+button Reply
+button Forward
+button Archive -> mailarch
+button Report junk -> mailjunk
+button Mark as unread
+@ mailarch | Mail | Inbox
+text Message archived
+button Undo
+button New mail
+button Settings
+@ mailjunk | Mail | Inbox
+text Message reported and moved to Junk
+button Undo
+button New mail
+button Settings
+@ mailset | Mail | Settings
+item Accounts
+item Signature -> mailsig
+item Automatic replies -> mailauto
+item Notifications
+button Back -> mail
+@ mailsig | Mail | Signature
+field Signature text
+button Save
+button Clear
+button Cancel -> mailset
+@ mailauto | Mail | Automatic replies
+field Reply message
+button Set dates
+button Cancel -> mailset
+button Turn on -> mailaway if Reply message~holiday
+@ mailaway | Mail | Settings
+text Automatic replies are on
+item Accounts
+item Signature
+item Notifications
+@ web | Browser | Train times
+button Back
+button Reload
+button Bookmark this page -> webmark
+button Downloads -> webdown
+button Menu -> webmenu
+@ webmark | Browser | Train times
+text Bookmark added
+button Edit bookmark
+button Reload
+button Menu
+@ webdown | Browser | Downloads
+item ticket.pdf
+button Open downloads folder
+button Clear list
+@ webmenu | Browser | Menu
+item New tab -> webtab
+item New window
+item New private window -> webpriv
+item History -> webhist
+item Settings
+@ webtab | Browser | New tab
+button Search
+button Customize
+button Menu
+@ webpriv | Browser | Private browsing
+text You are in a private window
+button Search
+button Menu
+button Close window
+@ webhist | Browser | History
+item Today
+item Yesterday
+button Clear browsing data
+@ sheet | Sheets | Class list
+button Home
+button Insert -> sheetins
+button Formulas
+button Data -> sheetdata
+button View -> sheetview
+@ sheetins | Sheets | Insert
+item Chart
+item Row above
+item Column left
+item Link
+@ sheetdata | Sheets | Data
+item Sort A to Z -> sheetaz
+item Sort Z to A -> sheetza
+item Filter -> sheetfil
+item Remove duplicates
+@ sheetaz | Sheets | Class list
+text Sorted by Name, A to Z
+button Undo
+button Data
+button View
+@ sheetza | Sheets | Class list
+text Sorted by Name, Z to A
+button Undo
+button Data
+button View
+@ sheetfil | Sheets | Class list
+text Filter is on
+button Undo
+button Data
+button View
+@ sheetview | Sheets | View
+item Gridlines
+item Zoom
+item Freeze panes -> sheetfrz
+item Full screen
+@ sheetfrz | Sheets | Freeze panes
+item Freeze top row -> sheettop
+item Freeze first column -> sheetcol
+item Unfreeze panes
+@ sheettop | Sheets | Class list
+text Top row is frozen
+button Undo
+button Data
+button View
+@ sheetcol | Sheets | Class list
+text First column is frozen
+button Undo
+button Data
+button View
+@ chat | Chat | Chats
+item Maya -> chatmaya
+item Family group -> chatfam
+item Work
+button New chat
+button Settings
+@ chatmaya | Chat | Maya
+button Voice call
+button Attach
+button Chat options -> chatmopt
+button Back -> chat
+@ chatmopt | Chat | Maya options
+item Pin chat -> chatpin
+item Mute notifications -> chatmmute
+item Search in chat
+item Clear chat
+item Block
+@ chatpin | Chat | Chats
+text Maya is pinned
+item Maya
+item Family group
+item Work
+@ chatmmute | Chat | Maya
+text Notifications muted
+button Voice call
+button Attach
+button Chat options
+@ chatfam | Chat | Family group
+button Video call
+button Attach
+button Group options -> chatfopt
+button Back -> chat
+@ chatfopt | Chat | Family group options
+item Group info
+item Mute notifications -> chatfmute
+item Pin chat -> chatfpin
+item Add members
+item Leave group
+@ chatfmute | Chat | Family group
+text Notifications muted
+button Video call
+button Attach
+button Group options
+@ chatfpin | Chat | Chats
+text Family group is pinned
+item Family group
+item Maya
+item Work
+@ music | Music | Now playing
+button Pause
+button Next
+button Shuffle -> musshuf
+button Repeat -> musrep
+button Your library -> muslib
+@ musshuf | Music | Now playing
+text Shuffle is on
+button Pause
+button Next
+button Repeat
+@ musrep | Music | Now playing
+text Repeat is on
+button Pause
+button Next
+button Shuffle
+@ muslib | Music | Your library
+item Liked songs
+item Albums
+item Artists
+button New playlist -> musnew
+button Now playing -> music
+@ musnew | Music | New playlist
+field Playlist name
+button Add cover
+button Cancel -> muslib
+button Create -> musmade if Playlist name~road trip
+@ musmade | Music | Road trip
+text Playlist created
+button Add songs
+button Edit
+button Delete
+@ meet | Meetings | Weekly meeting
+button Mute
+button Participants -> meetppl
+button Share screen -> meetshare
+button More -> meetmore
+button Leave
+@ meetppl | Meetings | Participants
+item Asha
+item Tom
+button Invite
+button Mute all
+@ meetshare | Meetings | Choose what to share
+item Entire screen -> meetall
+item Slides window -> meetslide
+item Email window
+button Cancel -> meet
+@ meetall | Meetings | Weekly meeting
+text You are sharing your entire screen
+button Stop sharing
+button Mute
+button Leave
+@ meetslide | Meetings | Weekly meeting
+text You are sharing the Slides window
+button Stop sharing
+button Mute
+button Leave
+@ meetmore | Meetings | More
+item Record
+item Captions
+item Background effects -> meetbg
+item Audio settings
+@ meetbg | Meetings | Background effects
+item None
+item Blur -> meetblur
+item Add image
+button Close -> meet
+@ meetblur | Meetings | Weekly meeting
+text Background is blurred
+button Mute
+button Share screen
+button Leave
+@ note | Notes | Lentil soup
+button Checklist -> notechk
+button Add tag -> notetag
+button Share
+button More -> notemore
+button All notes
+@ notechk | Notes | Lentil soup
+text Checklist started
+button Add tag
+button Share
+button More
+@ notetag | Notes | Add tag
+field Tag name
+item Work
+button Cancel -> note
+button Save -> notetagd if Tag name~recipes
+@ notetagd | Notes | Lentil soup
+text Tag: recipes
+button Checklist
+button Share
+button More
+@ notemore | Notes | More
+item Pin note -> notepin
+item Lock note -> notelock
+item Move to folder
+item Print
+item Delete note
+@ notepin | Notes | Lentil soup
+text Note pinned
+button Checklist
+button Share
+button More
+@ notelock | Notes | Lentil soup
+text This note is locked and needs a password to open
+button Unlock
+button All notes
+button More
+@ fold | File Manager | Desktop
+item Holiday videos folder -> foldhol
+item Budget.xlsx
+item Recycle Bin -> foldbin
+button New folder
+button Sort
+@ foldhol | File Manager | Holiday videos folder
+item Open
+item Copy
+item Rename
+item Compress to ZIP file -> foldzip
+item Properties -> foldprop
+@ foldzip | File Manager | Desktop
+text Holiday videos.zip created
+item Holiday videos folder
+item Holiday videos.zip
+item Recycle Bin
+@ foldprop | File Manager | Properties
+text Size: 2.1 GB
+button OK -> fold
+button Cancel -> fold
+button Advanced
+@ foldbin | File Manager | Recycle Bin
+item Letter.docx -> foldlet
+button Empty Recycle Bin -> foldempty
+button Restore all items
+button Back -> fold
+@ foldempty | File Manager | Recycle Bin
+text Recycle Bin is empty
+button Back
+button Sort
+button View
+@ foldlet | File Manager | Letter.docx
+button Restore -> foldback
+button Delete permanently
+button Properties
+button Back -> foldbin
+@ foldback | File Manager | Recycle Bin
+text Letter.docx was put back in Documents
+button Empty Recycle Bin
+button Back
+button View
+@ book | Reader | The Long Voyage
+button Contents -> bookcon
+button Go to page -> bookgo
+button Display options -> bookdis
+button Bookmark
+button Library
+@ bookcon | Reader | Contents
+item Chapter 1
+item Chapter 2
+item Chapter 3
+button Close -> book
+@ bookgo | Reader | Go to page
+field Page number
+button Go -> book90 if Page number~90
+button First page
+button Cancel -> book
+@ book90 | Reader | The Long Voyage
+text Page 90 of 312
+button Contents
+button Go to page
+button Bookmark
+@ bookdis | Reader | Display options
+item Increase text size -> bookbig
+item Decrease text size -> booksml
+item Font
+item Page color
+item Line spacing
+@ bookbig | Reader | The Long Voyage
+text Text size: 120%
+button Contents
+button Display options
+button Bookmark
+@ booksml | Reader | The Long Voyage
+text Text size: 80%
+button Contents
+button Display options
+button Bookmark
+? doc: put a page number at the bottom => docbot
+? doc: make the paper wider than it is tall => docland
+? pics: make an album called Goa => picmade
+? pics: turn the beach picture on its side => picrot
+? sys: make the monitor less harsh on my eyes in the evening => sysnight
+? syssys: change what this computer is called to Kitchen => sysdone
+? mail: tell them the prize email is a scam => mailjunk
+? mail: answer everyone by itself saying I am on holiday => mailaway
+? web: open a private window => webpriv
+? web: remember this site so I can come back to it later => webmark
+? sheet: put the names in alphabetical order => sheetaz
+? sheet: keep the top row in place when I scroll => sheettop
+? chat: pin my chat with Maya => chatpin
+? chat: silence the alerts from my family => chatfmute
+? music: play the songs in a random order => musshuf
+? music: start a playlist called road trip => musmade
+? meet: let everyone see my slides => meetslide
+? meet: hide the messy room behind me => meetblur
+? note: add the tag recipes => notetagd
+? note: make sure nobody else can read this => notelock
+? fold: squash my holiday videos so they are small enough to send => foldzip
+? fold: get back the letter I threw away => foldback
+? book: go to page 90 => book90
+? book: make the words larger => bookbig
