@@ -289,7 +289,7 @@ public static class PilotAi {
         var names = all.Select(c => c.Key).Distinct().ToArray();
         string pick = (string)Ai.Fill(Needs, "Buttons: " + string.Join("; ", list.Select(t => (t.Name.Length > 60 ? t.Name.Substring(0, 60) : t.Name) + PilotRules.Hint(t.Name))) + "\nJob: " + goal, Form("need", new { type = "string", maxLength = 60 }, "step", new { type = "string", @enum = names }))["step"];
         var hit = all.First(c => c.Key == pick).Value; if (hit == null) return null; hit.Guess = true; if (hit.Kind != "type") return hit;
-        return Typed(hit, (string)Ai.Fill(WordRules, "Job: " + goal + "\nBox: " + hit.Field, Form("words", new { type = "string", maxLength = 200 }))["words"]);
+        string own = PilotRules.Subject(goal, hit.Field), said1 = own ?? (string)Ai.Fill(WordRules, "Job: " + goal + "\nBox: " + hit.Field, Form("words", new { type = "string", maxLength = 200 }))["words"]; return own != null || PilotRules.FromJob(said1, goal, hit.Field) ? Typed(hit, said1) : null;
     }
     static string lostFor = "", looked = ""; static int duds; static List<string> said = new List<string>();
     static bool Finished(string goal, Scr s, List<string> did) {
@@ -301,7 +301,7 @@ public static class PilotAi {
     static Dictionary<string, string> Values(string goal, List<Thing> f) {
         f = f.Take(8).ToList(); if (filledFor == goal && f.All(t => filled.ContainsKey(t.Name))) return filled; var kv = new List<object>(); foreach (var t in f) if (!kv.Contains(t.Name)) { kv.Add(t.Name); kv.Add(new { type = "string", maxLength = 200 }); }
         var r = Ai.Fill("Fill in the boxes using only what the job says. Write just the value. If the job doesn't mention a box, write NONE.\n\nJob: put a trip to Delhi on Monday in my calendar\nBoxes: Title; Date; Place\n{\"Title\":\"Trip to Delhi\",\"Date\":\"Monday\",\"Place\":\"Delhi\"}\n\nJob: create an album called holidays\nBoxes: Album name; Description\n{\"Album name\":\"holidays\",\"Description\":\"NONE\"}\n\nJob: write a note that says call Ravi\nBoxes: Note\n{\"Note\":\"call Ravi\"}", "Job: " + goal + "\nBoxes: " + string.Join("; ", f.Select(t => t.Name)), Form(kv.ToArray()));
-        filledFor = goal; filled = new Dictionary<string, string>(); foreach (var t in f) { string v = r.ContainsKey(t.Name) ? (r[t.Name] as string ?? "").Trim() : ""; string own = PilotRules.Subject(goal, t.Name); if (own != null) v = own; filled[t.Name] = v.ToUpper().StartsWith("NONE") || !PilotRules.FromJob(v, goal) ? "" : v; } return filled;
+        filledFor = goal; filled = new Dictionary<string, string>(); foreach (var t in f) { string v = r.ContainsKey(t.Name) ? (r[t.Name] as string ?? "").Trim() : ""; string own = PilotRules.Subject(goal, t.Name); if (own != null) v = own; filled[t.Name] = own == null && (v.ToUpper().StartsWith("NONE") || !PilotRules.FromJob(v, goal, t.Name)) ? "" : v; } return filled;
     }
     /// Sends the job and the names on this one window. Card numbers, long codes and email addresses are taken out first.
     public static Step Online(string goal, Scr s, List<string> did) {
@@ -310,7 +310,7 @@ public static class PilotAi {
             {"response_format", new { type = "json_schema", json_schema = new { name = "next_step", strict = true, schema = Form("step", new { type = "string", @enum = all.Select(c => PilotRules.Hide(c.Key)).Distinct().ToArray() }, "words", new { type = "string", description = "if the step is to type: the exact words to type. Otherwise empty." }) } }}, {"provider", new { require_parameters = true, data_collection = "deny" }} });
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; var q = (HttpWebRequest)WebRequest.Create(Address); q.Method = "POST"; q.ContentType = "application/json"; q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 45000; q.Headers["Authorization"] = "Bearer " + Key; q.ServicePoint.Expect100Continue = false;
         var b = Encoding.UTF8.GetBytes(body); using (var o = q.GetRequestStream()) o.Write(b, 0, b.Length); var a = Ai.Reply(q); string pick = (string)a["step"]; var hit = all.First(c => PilotRules.Hide(c.Key) == pick).Value;
-        return hit == null || hit.Kind != "type" ? hit : Typed(hit, a.ContainsKey("words") ? a["words"] as string ?? "" : "");
+        if (hit == null || hit.Kind != "type") return hit; string w = a.ContainsKey("words") ? a["words"] as string ?? "" : ""; return Regex.IsMatch(hit.Field, PilotRules.To, RegexOptions.IgnoreCase) && !PilotRules.FromJob(w, goal, hit.Field) ? null : Typed(hit, w);
     }
 }
 }

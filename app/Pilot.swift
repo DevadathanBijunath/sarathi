@@ -432,7 +432,7 @@ enum PilotAI {
         }
         guard case .type(_, let f)? = all.first(where: { $0.0 == pick })?.1 else { return all.first { $0.0 == pick }?.1 }
         let w = try await ask(wordRules, "Job: \(goal)\nBox: \(f)", DynamicGenerationSchema(type: String.self), short: true).trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n"))
-        return w.isEmpty || !PilotRules.fromJob(w, goal) ? nil : .type(String(w.prefix(500)), f)
+        return w.isEmpty || !PilotRules.fromJob(w, goal, f) ? nil : .type(String(w.prefix(500)), f)
     }
     private static var past = (goal: "", looks: "", duds: 0, words: [String]())
     static let lost = "I'm not sure how to do the rest here, so I stopped. Try naming the button you want."
@@ -455,7 +455,7 @@ enum PilotAI {
         var out: [String: String] = [:]
         let props = f.prefix(8).enumerated().map { DynamicGenerationSchema.Property(name: "box\($0.offset)", description: "\($0.element.name): the words from the job for this box, or NONE", schema: DynamicGenerationSchema(type: String.self)) }
         let r = try await AppleAI.limited(30) { try await LanguageModelSession(instructions: "Fill in a form using only what the job says. Write just the value, never the whole job. If the job doesn't mention something for a box, write NONE.").respond(to: "Job: \(goal)\nBoxes: \(f.prefix(8).map(\.name).joined(separator: ", "))", schema: try GenerationSchema(root: DynamicGenerationSchema(name: "Form", properties: props), dependencies: []), options: GenerationOptions(sampling: .greedy)).content }
-        for (i, x) in f.prefix(8).enumerated() { let v = ((try? r.value(String.self, forProperty: "box\(i)")) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n")); out[x.name] = PilotRules.subject(goal, x.name) ?? (v.uppercased().hasPrefix("NONE") || !PilotRules.fromJob(v, goal) ? "" : v) }
+        for (i, x) in f.prefix(8).enumerated() { let v = ((try? r.value(String.self, forProperty: "box\(i)")) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n")); out[x.name] = PilotRules.subject(goal, x.name) ?? (v.uppercased().hasPrefix("NONE") || !PilotRules.fromJob(v, goal, x.name) ? "" : v) }
         filled = (key, out); return out
     }
 
@@ -478,6 +478,6 @@ enum PilotAI {
         guard let c = (((try JSONSerialization.jsonObject(with: d) as? [String: Any])?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String,
               let a = c.firstIndex(of: "{"), let z = c.lastIndex(of: "}"), a < z, let o = try JSONSerialization.jsonObject(with: Data(c[a...z].utf8)) as? [String: Any], let pick = o["step"] as? String, let hit = all.first(where: { PilotRules.hide($0.0) == pick }) else { throw URLError(.cannotParseResponse) }
         guard case .type(_, let f)? = hit.1 else { return hit.1 }
-        let w = o["words"] as? String ?? ""; return w.isEmpty || !PilotRules.fromJob(w, goal) ? nil : .type(String(w.prefix(500)), f)
+        let w = o["words"] as? String ?? ""; return w.isEmpty || PilotRules.has(f, PilotRules.to) && !PilotRules.fromJob(w, goal, f) ? nil : .type(String(w.prefix(500)), f)
     }
 }

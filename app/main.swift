@@ -303,6 +303,8 @@ app.setActivationPolicy(.accessory)
 if let i = CommandLine.arguments.firstIndex(of: "--selftest"), CommandLine.arguments.count > i + 1 {
     setvbuf(stdout, nil, _IOLBF, 0)
     let dir = CommandLine.arguments[i + 1]
-    DispatchQueue.main.async { delegate.selftest(dir) }
+    // On a slow start this could run before the app had set itself up, and crash.
+    func ready() { if delegate.brain == nil || delegate.pet == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: ready) } else { delegate.selftest(dir) } }
+    DispatchQueue.main.async(execute: ready)
 }
 app.run()
