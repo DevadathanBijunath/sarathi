@@ -194,19 +194,29 @@ enum PilotRules {
     /// Empty boxes that belong to a form: there's a Save or Create next to them, or it's the only thing to write in.
     static func form(_ goal: String, _ s: Screen, _ did: [String]) -> [Thing] {
         let u = used(did), f = s.things.filter { $0.kind == .field && !$0.search && $0.enabled && $0.visible && !$0.name.isEmpty && !has($0.name, "\\b(?:search|find|address|url|filter)\\b") }
-        guard finisher(s) != nil || f.count == 1 && has(goal, "\\b(?:write|type|note|say|name|called|named)\\b") else { return [] }
+        guard finisher(s) != nil || f.count == 1 && has(goal, "\\b(?:write|type|note|say|name|called|named|tell|message|text|reply|answer|let)\\b") else { return [] }
         return f.filter { $0.value.isEmpty && !u.contains($0.name) }
     }
+    /// The button that ends a form. Sending counts too, and that one always asks you first.
+    static func sender(_ s: Screen) -> Thing? { s.things.first { $0.kind == .button && $0.enabled && $0.visible && has($0.name, "^(?:send|reply|post|send message)$") } }
     static func finisher(_ s: Screen) -> Thing? { s.things.first { $0.kind == .button && $0.enabled && $0.visible && has(plain($0.name).isEmpty ? $0.name : $0.name.trimmingCharacters(in: .whitespaces), finish) } }
     /// What's worth offering next: not what was just done, no way back out unless you asked, and no search box when you want something made or changed.
     static func ahead(_ goal: String, _ s: Screen, _ did: [String]) -> Screen {
         let u = used(did), make = has(goal, "^(?:please )?(?:make|create|add|write|new|set|save|start|turn|switch|change|put|draw|show|hide|sort|insert|rename)\\b"); var o = s
         let on = has(goal, "\\b(?:turn|switch) .*\\bon\\b|^(?:enable|show|start|use)\\b")
-        o.things = s.things.filter { t in t.kind == .text || !(on && has(t.name, "\\b(?:turn|switch) off\\b|^(?:disable|off)$")) && !u.contains(t.name) && !(has(t.name, retreat) && !(has(t.name, "^undo$") && has(goal, "\\b(?:take back|reverse|mistake|go back|last)\\b")) && !has(goal, "\\b\(NSRegularExpression.escapedPattern(for: t.name))\\b")) && !(make && t.kind == .field && (t.search || has(t.name, "\\bsearch\\b"))) && !(t.kind == .field && has(t.name, "\\b(?:address|url)\\b") && !has(goal, "\\b(?:address|url|website|site|go to|visit)\\b")) }
+        let blank = !form(goal, s, did).isEmpty && !did.contains { $0.hasPrefix("typed") }   // nothing to save or send yet
+        o.things = s.things.filter { t in t.kind == .text || !(blank && has(t.name, "\\bsend\\b|" + finish)) && !(on && has(t.name, "\\b(?:turn|switch) off\\b|^(?:disable|off)$")) && !u.contains(t.name) && !(has(t.name, retreat) && !(has(t.name, "^undo$") && has(goal, "\\b(?:take back|reverse|mistake|go back|last)\\b")) && !has(goal, "\\b\(NSRegularExpression.escapedPattern(for: t.name))\\b")) && !(make && t.kind == .field && (t.search || has(t.name, "\\bsearch\\b"))) && !(t.kind == .field && has(t.name, "\\b(?:address|url)\\b") && !has(goal, "\\b(?:address|url|website|site|go to|visit)\\b")) }
         return o
     }
 
     private static func stems(_ t: String) -> Set<String> { Set(plain(t).split(separator: " ").filter { $0.count > 2 && !has(String($0), "^(?:turn|make|create|add|new|set|show|use|put|this|that|called|named|for|and|with|from|into|its|all|please|open|start|save|change|switch|play|get|write|more|some|off)$") }.map { String($0.prefix(5)) }) }
+    static func words(_ s: Screen) -> [String] { s.things.filter { $0.kind == .text || $0.on == true || has($0.name, ", (?:on|selected)$") }.map(\.name) }
+    /// The window now says the last press happened: words that weren't there before, about the thing that was pressed.
+    static func happened(_ did: [String], _ before: [String], _ s: Screen) -> Bool {
+        guard let last = did.last.flatMap({ m($0, "pressed (.+)")?[1] }), !before.isEmpty || !s.things.isEmpty else { return false }
+        let w = plain(last).split(separator: " ").filter { $0.count > 2 || $0.contains(where: \.isNumber) }.map { $0.prefix(5) }, was = Set(before)
+        return words(s).contains { t in !was.contains(t) && plain(t) != plain(s.title) && (plain(t).split(separator: " ").contains { w.contains($0.prefix(5)) } || has(t, "\\b(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))\\b")) }
+    }
     /// Something here is named in the job and hasn't been used yet, so there's still a way to go.
     static func leads(_ goal: String, _ s: Screen, _ did: [String]) -> Bool {
         let g = stems(goal).subtracting(stems(used(did).joined(separator: " "))).subtracting(stems(s.title)); return ahead(goal, s, did).things.contains { $0.kind != .text && !stems($0.name).isDisjoint(with: g) }
@@ -216,7 +226,7 @@ enum PilotRules {
     static func arrived(_ goal: String, _ s: Screen, _ did: [String]) -> Bool? {
         guard let last = did.last.flatMap({ m($0, "pressed (.+)")?[1] }) else { return false }
         let n = plain(last), t = plain(s.title)
-        if !n.isEmpty, t == n || t.hasPrefix(n + " ") || t.hasSuffix(" " + n) { return false }   // the page is called what was pressed
+        if !n.isEmpty, t == n || t.hasPrefix(n + " ") || t.hasSuffix(" " + n) || !t.isEmpty && (" " + n + " ").contains(" " + t + " ") { return false }   // the page is called what was pressed
         // "New Slide" with nothing to fill in afterwards has already made the slide.
         if has(goal, "^(?:please )?(?:add|create|make|insert|new|start)\\b"), has(last, "^(?:new|add) \\w"), !stems(last).isDisjoint(with: stems(goal)), finisher(s) == nil, !s.things.contains(where: { $0.kind == .field && !$0.search }) { return true }
         if has(last, "^(?:insert|edit|view|settings|options|preferences|more|new|library|format|tools|file|home|menu|browse|customi[sz]e|filters?|sort|share|data|all .*|new .*|add .*)$|(?:…|\\.\\.\\.)$") { return false }

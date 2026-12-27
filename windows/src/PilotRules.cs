@@ -161,21 +161,31 @@ public static class PilotRules {
     /// Empty boxes that belong to a form: there's a Save or Create next to them, or it's the only thing to write in.
     public static List<Thing> Form(string goal, Scr s, List<string> did) {
         var u = Used(did); var f = s.Things.Where(t => t.Kind == "field" && !t.Search && t.Enabled && t.Visible && t.Name != "" && !Has(t.Name, @"\b(?:search|find|address|url|filter)\b")).ToList();
-        if (Finisher(s) == null && !(f.Count == 1 && Has(goal, @"\b(?:write|type|note|say|name|called|named)\b"))) return new List<Thing>(); return f.Where(t => string.IsNullOrEmpty(t.Value) && !u.Contains(t.Name)).ToList();
+        if (Finisher(s) == null && !(f.Count == 1 && Has(goal, @"\b(?:write|type|note|say|name|called|named|tell|message|text|reply|answer|let)\b"))) return new List<Thing>(); return f.Where(t => string.IsNullOrEmpty(t.Value) && !u.Contains(t.Name)).ToList();
     }
+    /// The button that ends a form. Sending counts too, and that one always asks you first.
+    public static Thing Sender(Scr s) { return s.Things.FirstOrDefault(t => t.Kind == "button" && t.Enabled && t.Visible && Has(t.Name, "^(?:send|reply|post|send message)$")); }
     public static Thing Finisher(Scr s) { return s.Things.FirstOrDefault(t => t.Kind == "button" && t.Enabled && t.Visible && Has(t.Name.Trim(), Finish)); }
     /// What's worth offering next: not what was just done, no way back out unless you asked, and no search box when you want something made or changed.
     public static Scr Ahead(string goal, Scr s, List<string> did) {
         var u = Used(did); bool make = Has(goal, @"^(?:please )?(?:make|create|add|write|new|set|save|start|turn|switch|change|put|draw|show|hide|sort|insert|rename)\b"), on = Has(goal, @"\b(?:turn|switch) .*\bon\b|^(?:enable|show|start|use)\b");
-        return new Scr { App = s.App, Title = s.Title, Host = s.Host, Secret = s.Secret, Focus = s.Focus, Things = s.Things.Where(t => t.Kind == "text" || !(on && Has(t.Name, @"\b(?:turn|switch) off\b|^(?:disable|off)$")) && !u.Contains(t.Name) && !(Has(t.Name, Retreat) && !(Has(t.Name, "^undo$") && Has(goal, @"\b(?:take back|reverse|mistake|go back|last)\b")) && !Has(goal, @"\b" + Regex.Escape(t.Name) + @"\b")) && !(make && t.Kind == "field" && (t.Search || Has(t.Name, @"\bsearch\b"))) && !(t.Kind == "field" && Has(t.Name, @"\b(?:address|url)\b") && !Has(goal, @"\b(?:address|url|website|site|go to|visit)\b"))).ToList() };
+        bool blank = Form(goal, s, did).Count > 0 && !did.Any(d => d.StartsWith("typed"));   // nothing to save or send yet
+        return new Scr { App = s.App, Title = s.Title, Host = s.Host, Secret = s.Secret, Focus = s.Focus, Things = s.Things.Where(t => t.Kind == "text" || !(blank && Has(t.Name, @"\bsend\b|" + Finish)) && !(on && Has(t.Name, @"\b(?:turn|switch) off\b|^(?:disable|off)$")) && !u.Contains(t.Name) && !(Has(t.Name, Retreat) && !(Has(t.Name, "^undo$") && Has(goal, @"\b(?:take back|reverse|mistake|go back|last)\b")) && !Has(goal, @"\b" + Regex.Escape(t.Name) + @"\b")) && !(make && t.Kind == "field" && (t.Search || Has(t.Name, @"\bsearch\b"))) && !(t.Kind == "field" && Has(t.Name, @"\b(?:address|url)\b") && !Has(goal, @"\b(?:address|url|website|site|go to|visit)\b"))).ToList() };
     }
     static HashSet<string> Stems(string t) { return new HashSet<string>(Plain(t).Split(' ').Where(w => w.Length > 2 && !Has(w, "^(?:turn|make|create|add|new|set|show|use|put|this|that|called|named|for|and|with|from|into|its|all|please|open|start|save|change|switch|play|get|write|more|some|off)$")).Select(w => Cut(w, 5))); }
+    public static List<string> Words(Scr s) { return s.Things.Where(t => t.Kind == "text" || t.On == true || Has(t.Name, ", (?:on|selected)$")).Select(t => t.Name).ToList(); }
+    /// The window now says the last press happened: words that weren't there before, about the thing that was pressed.
+    public static bool Happened(List<string> did, List<string> before, Scr s) {
+        var m = did.Count == 0 ? null : M(did[did.Count - 1], "pressed (.+)"); if (m == null) return false; Func<string, string> cut = x => x.Length > 5 ? x.Substring(0, 5) : x;
+        var w = new HashSet<string>(Plain(m.Groups[1].Value).Split(' ').Where(x => x.Length > 2 || x.Any(char.IsDigit)).Select(cut));
+        return Words(s).Any(t => !before.Contains(t) && Plain(t) != Plain(s.Title) && (Plain(t).Split(' ').Any(x => w.Contains(cut(x))) || Has(t, @"\b(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))\b")));
+    }
     /// Something here is named in the job and hasn't been used yet, so there's still a way to go.
     public static bool Leads(string goal, Scr s, List<string> did) { var g = Stems(goal); g.ExceptWith(Stems(string.Join(" ", Used(did)))); g.ExceptWith(Stems(s.Title)); return Ahead(goal, s, did).Things.Any(t => t.Kind != "text" && Stems(t.Name).Overlaps(g)); }
     /// Whether the last press only opened a page or a menu: true or false when that's plain, null when the AI should judge.
     public static bool? Arrived(string goal, Scr s, List<string> did) {
         var m = did.Count == 0 ? null : M(did[did.Count - 1], "pressed (.+)"); if (m == null) return false; string last = m.Groups[1].Value, n = Plain(last), t = Plain(s.Title);
-        if (n != "" && (t == n || t.StartsWith(n + " ") || t.EndsWith(" " + n))) return false;   // the page is called what was pressed
+        if (n != "" && (t == n || t.StartsWith(n + " ") || t.EndsWith(" " + n) || t != "" && (" " + n + " ").Contains(" " + t + " "))) return false;   // the page is called what was pressed
         // "New Slide" with nothing to fill in afterwards has already made the slide.
         if (Has(goal, @"^(?:please )?(?:add|create|make|insert|new|start)\b") && Has(last, @"^(?:new|add) \w") && Stems(last).Overlaps(Stems(goal)) && Finisher(s) == null && !s.Things.Any(x => x.Kind == "field" && !x.Search)) return true;
         if (Has(last, @"^(?:insert|edit|view|settings|options|preferences|more|new|library|format|tools|file|home|menu|browse|customi[sz]e|filters?|sort|share|data|all .*|new .*|add .*)$|(?:\u2026|\.\.\.)$")) return false;

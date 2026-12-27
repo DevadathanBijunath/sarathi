@@ -403,26 +403,28 @@ enum PilotAI {
         return (try await local(goal, s, did), "")
     }
     static func local(_ goal: String, _ s: Screen, _ did: [String]) async throws -> Step? {
+        if past.goal != goal || did.isEmpty { past = (goal, "", 0, []) }; let before = past.words; defer { past.words = PilotRules.words(s) }
+        if !did.isEmpty, PilotRules.happened(did, before, s) { return nil }
         // A small AI loses its way in long jobs. So the shape of a job (open a form, fill it in, save it) is worked out here, and it only answers small questions.
         let looking = PilotRules.has(goal, "^(?:please )?(?:find|look|search)\\b")
         if let last = did.last {
             if last.hasPrefix("typed"), did.count == 1 || looking, s.focus?.kind == .field, s.focus?.search == true || looking, !PilotRules.enterNeedsYes(s) { return .press("enter") }
             if looking, last.contains("enter") { return nil }
-            if let n = last.wholeMatch(of: #/pressed (.+)/#)?.1, PilotRules.has(String(n), PilotRules.finish) { return nil }   // saved
+            if let n = last.wholeMatch(of: #/pressed (.+)/#)?.1, PilotRules.has(String(n), "^send$|" + PilotRules.finish) { return nil }   // saved or sent
         }
         let form = PilotRules.form(goal, s, did)
         if !form.isEmpty {
             let v = try await fill(goal, form)
             if let f = form.first(where: { !(v[$0.name] ?? "").isEmpty }) { return .type(String(v[f.name]!.prefix(500)), f.name) }
         }
-        if did.contains(where: { $0.hasPrefix("typed") }), let f = PilotRules.finisher(s) { return .click(f.name) }
+        if did.contains(where: { $0.hasPrefix("typed") }), let f = PilotRules.finisher(s) ?? (form.isEmpty || form.count < s.things.filter({ $0.kind == .field }).count ? PilotRules.sender(s) : nil) { return .click(f.name) }
         let left = PilotRules.ahead(goal, s, did)
         if let easy = PilotRules.obvious(goal, left) { return easy }
         let list = PilotRules.shortlist(goal, left, 40); if list.isEmpty { return nil }
         if !did.isEmpty, try await finished(goal, s, did) { return nil }
         let all = PilotRules.choices(list, started: false); var names: [String] = []; for c in all where !names.contains(c.0) { names.append(c.0) }
         // Two presses in a row that changed nothing: it's lost, so stop rather than try everything nearby.
-        let now = PilotRules.looks(s); if did.isEmpty || past.goal != goal { past = (goal, "", 0) }; if now == past.looks { past.duds += 1; if past.duds > 1 { throw Pilot.Halt(why: lost) } }; past.looks = now
+        let now = PilotRules.looks(s); if now == past.looks { past.duds += 1; if past.duds > 1 { throw Pilot.Halt(why: lost) } }; past.looks = now
         let pick: String
         do { pick = try await ask(rules, PilotRules.describe(goal, left, list, did), DynamicGenerationSchema(name: "Step", anyOf: names)) }
         catch LanguageModelSession.GenerationError.guardrailViolation {   // Apple's filter sometimes trips on harmless words, so ask once more with only the names
@@ -432,7 +434,7 @@ enum PilotAI {
         let w = try await ask(wordRules, "Job: \(goal)\nBox: \(f)", DynamicGenerationSchema(type: String.self), short: true).trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n"))
         return w.isEmpty || !PilotRules.fromJob(w, goal) ? nil : .type(String(w.prefix(500)), f)
     }
-    private static var past = (goal: "", looks: "", duds: 0)
+    private static var past = (goal: "", looks: "", duds: 0, words: [String]())
     static let lost = "I'm not sure how to do the rest here, so I stopped. Try naming the button you want."
     private static func ask(_ rules: String, _ q: String, _ f: DynamicGenerationSchema, short: Bool = false) async throws -> String {
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Reply", properties: (short ? [] : [.init(name: "reason", description: "what the job needs, in under 12 words", schema: DynamicGenerationSchema(type: String.self))]) + [.init(name: "step", schema: f)]), dependencies: [])
