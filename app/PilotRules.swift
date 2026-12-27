@@ -194,7 +194,8 @@ enum PilotRules {
     /// Empty boxes that belong to a form: there's a Save or Create next to them, or it's the only thing to write in.
     static func form(_ goal: String, _ s: Screen, _ did: [String]) -> [Thing] {
         let u = used(did), f = s.things.filter { $0.kind == .field && !$0.search && $0.enabled && $0.visible && !$0.name.isEmpty && !has($0.name, "\\b(?:search|find|address|url|filter)\\b") }
-        guard finisher(s) != nil || f.count == 1 && has(goal, "\\b(?:write|type|note|say|name|called|named|tell|message|text|reply|answer|let)\\b") else { return [] }
+        let post = sender(s) != nil && f.contains { has($0.name, "^(?:to|recipients?)$") } && has(goal, "\\b(?:to|email|mail|send|forward)\\b")   // an email
+        guard finisher(s) != nil || post || f.count == 1 && has(goal, "\\b(?:write|type|note|say|name|called|named|tell|message|text|reply|answer|let)\\b") else { return [] }
         return f.filter { $0.value.isEmpty && !u.contains($0.name) }
     }
     /// The button that ends a form. Sending counts too, and that one always asks you first.
@@ -205,7 +206,8 @@ enum PilotRules {
         let u = used(did), make = has(goal, "^(?:please )?(?:make|create|add|write|new|set|save|start|turn|switch|change|put|draw|show|hide|sort|insert|rename)\\b"); var o = s
         let on = has(goal, "\\b(?:turn|switch) .*\\bon\\b|^(?:enable|show|start|use)\\b")
         let blank = !form(goal, s, did).isEmpty && !did.contains { $0.hasPrefix("typed") }   // nothing to save or send yet
-        o.things = s.things.filter { t in t.kind == .text || !(blank && has(t.name, "\\bsend\\b|" + finish)) && !(on && has(t.name, "\\b(?:turn|switch) off\\b|^(?:disable|off)$")) && !u.contains(t.name) && !(has(t.name, retreat) && !(has(t.name, "^undo$") && has(goal, "\\b(?:take back|reverse|mistake|go back|last)\\b")) && !has(goal, "\\b\(NSRegularExpression.escapedPattern(for: t.name))\\b")) && !(make && t.kind == .field && (t.search || has(t.name, "\\bsearch\\b"))) && !(t.kind == .field && has(t.name, "\\b(?:address|url)\\b") && !has(goal, "\\b(?:address|url|website|site|go to|visit)\\b")) }
+        let silent = !has(goal, "\\bsend\\b") && !did.contains { $0.hasPrefix("typed") } && s.things.contains { $0.kind == .field && !$0.search && $0.value.isEmpty }   // an empty message
+        o.things = s.things.filter { t in t.kind == .text || !(blank && has(t.name, "\\bsend\\b|" + finish)) && !(silent && has(t.name, "^send(?: message)?$")) && !(on && has(t.name, "\\b(?:turn|switch) off\\b|^(?:disable|off)$")) && !u.contains(t.name) && !(has(t.name, retreat) && !(has(t.name, "^undo$") && has(goal, "\\b(?:take back|reverse|mistake|go back|last)\\b")) && !has(goal, "\\b\(NSRegularExpression.escapedPattern(for: t.name))\\b")) && !(make && t.kind == .field && (t.search || has(t.name, "\\bsearch\\b"))) && !(t.kind == .field && has(t.name, "\\b(?:address|url)\\b") && !has(goal, "\\b(?:address|url|website|site|go to|visit)\\b")) }
         return o
     }
 
