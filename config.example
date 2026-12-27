@@ -1,0 +1,28 @@
+# SARATHI settings. This file lives at ~/.config/sarathi/config. No passwords or keys go here.
+# The phone and laptop parts are optional: leave them empty and their buttons stay hidden.
+
+# A Mac notification when a Claude limit passes this percent. 0 turns it off.
+USAGE_ALERT_PERCENT="80"
+
+# ---- Android phone (needs adb and scrcpy). Fill in at least one of the first three.
+PHONE_NAME="Phone"
+PHONE_SERIAL=""                 # from `adb devices` with the USB cable in
+PHONE_LAN_IP=""                 # its address on your home Wi-Fi
+PHONE_TS_IP=""                  # its Tailscale address, used when you're away from home
+ADB_PORT="5555"
+ADB_PATH=""                     # empty = first adb found
+MIRROR_MAX_SIZE="1024"; MIRROR_BIT_RATE="4M"; MIRROR_MAX_FPS="30"   # USB and home Wi-Fi
+MIRROR_TS_MAX_SIZE="800"; MIRROR_TS_BIT_RATE="2M"                   # Tailscale
+SAVE_DIR="$HOME/Desktop"        # where phone screenshots and recordings are saved
+CAMERA_MIC="0"                  # 1 = the phone camera window also plays its microphone
+
+# ---- Other laptop (needs Tailscale on both)
+LAPTOP_NAME="Laptop"
+LAPTOP_MATCH=""                 # part of its name in `tailscale status`
+LAPTOP_OS=""                    # windows or linux; empty = take it from Tailscale
+LAPTOP_SCREEN="auto"            # auto, rdp, vnc or rustdesk
+LAPTOP_VNC_PORT="5900"
+LAPTOP_SSH_USER=""              # your user name on it, for Sleep, Restart and Shut down
+LAPTOP_SSH_HOST=""              # or its entry in ~/.ssh/config
+LAPTOP_MAC_ADDRESS=""           # e.g. AA:BB:CC:DD:EE:FF, for Wake
+LAPTOP_WAKE_BROADCAST="192.168.1.255"
