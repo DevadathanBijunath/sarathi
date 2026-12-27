@@ -89,4 +89,4 @@ Quit SARATHI, then delete `~/Applications/SARATHI.app`, `~/.local/share/sarathi`
 
 ## Credits
 
-Made by [Devadathan B](https://github.com/DevadathanBijunath), built with Claude Code. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). This is an independent project, not made or endorsed by Anthropic, Apple or Tailscale. [MIT licence](LICENSE).
+Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). This is an independent project, not made or endorsed by Anthropic, Apple or Tailscale. [MIT licence](LICENSE).
