@@ -12,7 +12,7 @@ struct Panel: View {
         VStack(spacing: 10) {
             Stage(store: store, animate: animate)
             HStack(spacing: 4) {
-                ForEach([("Home", "house"), ("Focus", "timer"), ("Devices", "iphone"), ("Style", "tshirt")], id: \.0) { name, icon in
+                ForEach([("Home", "house"), ("Focus", "timer"), ("Devices", "iphone"), ("Style", "tshirt"), ("Setup", "slider.horizontal.3")], id: \.0) { name, icon in
                     Button { withAnimation(.spring(duration: 0.3)) { tab = name } } label: {
                         Label(name, systemImage: icon).font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(tab == name ? 0.14 : 0.001)))
@@ -29,6 +29,10 @@ struct Panel: View {
                     Card { Text("Add your \(store.hasPhone ? "laptop" : store.hasLaptop ? "phone" : "phone or laptop") in the settings file (gear button below) to control it from here. The README shows how.").font(.system(size: 11)).foregroundStyle(.secondary) }
                 }
             case "Style": StyleTab(trick: trick)
+            case "Setup":
+                WebCard()
+                PostCard()
+                RemoteCard()
             default:
                 AskBar(action: ask)
                 Limits(store: store, animate: animate)
@@ -39,7 +43,8 @@ struct Panel: View {
                     if store.hasPhone { Tile(icon: "iphone", label: "Phone", busy: store.isRunning("phone", "mirror")) { store.phoneDo("mirror") } }
                     if store.hasLaptop { Tile(icon: "laptopcomputer", label: "Laptop", busy: store.isRunning("laptop", "screen")) { store.laptopDo("screen") } }
                 }
-                WebCard()
+                TalkCard()
+                PilotCard()
             }
             HStack(spacing: 14) {
                 Text(life.today > 0 ? "\(life.today) min focused today" : "Double-click the helper for a dance").font(.system(size: 10)).foregroundStyle(.secondary)

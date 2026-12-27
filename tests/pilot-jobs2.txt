@@ -1,0 +1,140 @@
+# Written before the brain was tuned on them, so this half is a fairer score.
+@ mail | Mail | Inbox
+button Compose
+button Labels -> labels
+button Settings -> mailset
+search Search mail
+item Invoice March
+@ labels | Mail | Labels
+button Create label -> newlabel
+item Work
+@ newlabel | Mail | New Label
+field Label name
+button Cancel -> labels
+button Create -> labelsaved if Label name~family
+@ labelsaved | Mail | Labels
+button Create label -> newlabel
+item Work
+item Family
+@ mailset | Mail | Settings
+button General
+button Appearance -> mailapp
+button Accounts
+@ mailapp | Mail | Appearance
+item Light
+item Dark -> maildark
+item Automatic
+@ maildark | Mail | Appearance
+item Light
+item Dark, selected
+item Automatic
+@ photo | Photos | Sunset
+button Edit -> photoedit
+button Share
+button Info
+@ photoedit | Photos | Edit Sunset
+button Crop
+button Rotate
+button Filters -> filters
+button Done
+@ filters | Photos | Filters
+item Vivid
+item Mono -> mono
+item Warm
+@ mono | Photos | Edit Sunset
+text Mono filter on
+button Crop
+button Done -> photodone
+@ photodone | Photos | Sunset
+button Edit
+text Saved
+@ remind | Reminders | Today
+button New Reminder -> newrem
+button Lists
+@ newrem | Reminders | Details
+field Title
+field Notes
+field Time
+button Cancel -> remind
+button Add -> remsaved if Title~water if Time~6
+@ remsaved | Reminders | Today
+button New Reminder
+item Water the plants
+@ tv | TV | Movie
+button Pause
+button More -> tvmore
+button Full Screen
+@ tvmore | TV | Options
+item Subtitles -> subs
+item Playback Speed -> speed
+item Audio
+@ subs | TV | Subtitles
+item Off
+item English -> subson
+item Hindi
+@ subson | TV | Movie
+button Pause
+text Subtitles: English
+@ speed | TV | Playback Speed
+item 0.5x
+item 1x
+item 1.5x
+item 2x -> fast
+@ fast | TV | Movie
+button Pause
+text Speed 2x
+@ sheet | Sheets | Marks
+button Insert -> sheetins
+button Format
+button Data -> sheetdata
+@ sheetins | Sheets | Insert
+item Chart -> chart
+item Image
+item Function
+@ chart | Sheets | Marks
+text Chart added
+button Insert
+@ sheetdata | Sheets | Data
+item Sort A to Z -> sheetsorted
+item Filter
+@ sheetsorted | Sheets | Marks, sorted
+button Insert
+button Data
+@ map | Maps | Map
+search Search Maps
+button Layers -> layers
+button Directions
+@ layers | Maps | Layers
+item Traffic
+item Satellite -> sat
+item Terrain
+@ sat | Maps | Satellite map
+button Layers
+@ sys | Settings | Settings
+item Battery -> batt
+item Keyboard -> keyb
+item Wallpaper
+@ batt | Settings | Battery
+button Low Power Mode -> lowpower
+button Battery Health
+@ lowpower | Settings | Battery
+text Low Power Mode is on
+button Battery Health
+@ keyb | Settings | Keyboard
+button Shortcuts
+button Backlight -> backlight
+@ backlight | Settings | Keyboard Backlight
+button Turn on -> lit
+@ lit | Settings | Keyboard Backlight
+button Turn off
+? mail: make a label called family => labelsaved
+? mail: use the dark look => maildark
+? photo: make this photo black and white => mono or photodone
+? remind: add a reminder to water the plants at 6 pm => remsaved
+? tv: show English subtitles => subson
+? tv: play it twice as fast => fast
+? sheet: add a chart => chart
+? sheet: put the names in alphabetical order => sheetsorted
+? map: show the satellite view => sat
+? sys: save battery power => lowpower
+? sys: turn on the keyboard light => lit

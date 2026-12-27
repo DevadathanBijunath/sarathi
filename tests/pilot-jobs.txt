@@ -1,0 +1,204 @@
+# Jobs that take several steps, in made-up apps. "-> name" is the window that opens next. "if Box~word" means it only works once that word is typed there.
+# ? job => window it must end in
+@ clock | Clock | World Clock
+button Alarms -> alarms
+button Stopwatch -> stopwatch
+button Timers -> timers
+@ alarms | Clock | Alarms
+button Add Alarm -> newalarm
+button Edit
+item 6:30 Gym
+@ newalarm | Clock | Add Alarm
+field Time
+field Label
+button Cancel -> alarms
+button Save -> alarmsaved if Time~7
+@ alarmsaved | Clock | Alarms
+button Add Alarm -> newalarm
+item 6:30 Gym
+item 7:00 Alarm
+@ stopwatch | Clock | Stopwatch
+button Start -> running
+button Lap
+@ running | Clock | Stopwatch
+button Stop -> stopwatch
+button Lap
+text 00:02
+@ timers | Clock | Timers
+button Start
+@ notes | Notes | All Notes
+button New Note -> newnote
+button Delete
+button Folders -> folders
+search Search
+item Shopping
+@ newnote | Notes | New Note
+field Note
+button Done -> notesaved if Note~milk
+button Share
+@ notesaved | Notes | All Notes
+button New Note -> newnote
+item Buy milk
+item Shopping
+@ folders | Notes | Folders
+button New Folder -> newfolder
+item School
+@ newfolder | Notes | New Folder
+field Name
+button Cancel -> folders
+button Create -> foldersaved if Name~recipes
+@ foldersaved | Notes | Folders
+button New Folder -> newfolder
+item School
+item Recipes
+@ music | Music | Home
+button Library -> library
+button Radio
+button Settings -> musicsettings
+search Search
+@ library | Music | Library
+button Songs
+button Albums
+button Playlists -> playlists
+@ playlists | Music | Playlists
+button New Playlist -> newplaylist
+item Road Trip
+@ newplaylist | Music | New Playlist
+field Playlist name
+button Create -> playlistsaved if Playlist name~study
+button Cancel -> playlists
+@ playlistsaved | Music | Study
+button Add Songs
+text Study, 0 songs
+@ musicsettings | Music | Settings
+button Audio Quality -> quality
+button Notifications
+button Back -> music
+@ quality | Music | Audio Quality
+item Low -> qualitylow
+item Normal
+item High -> qualityhigh
+@ qualityhigh | Music | Audio Quality
+item Low -> qualitylow
+item Normal
+item High, selected
+@ qualitylow | Music | Audio Quality
+item Low, selected
+item Normal
+item High -> qualityhigh
+@ settings | Settings | Settings
+item Network -> network
+item Display -> display
+item Sound
+item Language -> language
+@ display | Settings | Display
+button Night Light -> night
+button Resolution
+button Wallpaper
+@ night | Settings | Night Light
+button Turn on now -> nighton
+button Schedule
+@ nighton | Settings | Night Light
+button Turn off now -> night
+text Night Light is on
+@ language | Settings | Language
+button Add a language -> addlanguage
+item English
+@ addlanguage | Settings | Add a language
+search Search languages
+item Hindi -> hindi
+item French
+item Tamil
+@ hindi | Settings | Language
+button Add a language -> addlanguage
+item English
+item Hindi
+@ calendar | Calendar | December
+button Today
+button New Event -> newevent
+button Month
+search Search events
+@ newevent | Calendar | New Event
+field Title
+field Date
+field Time
+button Cancel -> calendar
+button Add -> eventsaved if Title~dentist
+@ eventsaved | Calendar | December
+button Today
+button New Event -> newevent
+item Dentist
+@ contacts | Contacts | All Contacts
+button Add Contact -> newcontact
+search Search
+item Meera
+@ newcontact | Contacts | New Contact
+field Name
+field Phone
+button Cancel -> contacts
+button Save -> contactsaved if Name~arjun if Phone~98
+@ contactsaved | Contacts | Arjun
+button Edit
+button Back -> contacts
+text Arjun
+@ draw | Draw | Untitled
+button Insert -> insert
+button Tools
+button View -> view
+@ insert | Draw | Insert
+button Picture
+button Shapes -> shapes
+button Text Box
+@ shapes | Draw | Shapes
+button Square
+button Circle -> circle
+button Arrow
+@ circle | Draw | Untitled
+button Insert -> insert
+text 1 shape: Circle
+@ view | Draw | View
+button Zoom In
+button Grid -> grid
+button Full Screen
+@ grid | Draw | View
+button Zoom In
+button Grid, on
+button Full Screen
+@ shop | Files | Documents
+button New -> newmenu
+button Sort -> sortmenu
+item Essay
+item Budget
+@ newmenu | Files | New
+item Folder -> filefolder
+item Text Document
+@ filefolder | Files | New Folder
+field Folder name
+button OK -> filefoldersaved if Folder name~science
+button Cancel -> shop
+@ filefoldersaved | Files | Documents
+button New -> newmenu
+item Science
+item Essay
+@ sortmenu | Files | Sort
+item Name
+item Date -> sorted
+item Size
+@ sorted | Files | Documents, newest first
+button New -> newmenu
+item Budget
+item Essay
+? clock: set an alarm for 7:00 => alarmsaved
+? notes: write a note that says buy milk => notesaved
+? music: make a playlist called study => playlistsaved
+? settings: turn on night light => nighton
+? calendar: add the dentist to my calendar on Friday => eventsaved
+? draw: draw a circle => circle
+? shop: make a new folder called science => filefoldersaved
+? clock: start the stopwatch => running
+? notes: create a folder called recipes => foldersaved
+? music: make the music sound better quality => qualityhigh
+? settings: add Hindi as a language => hindi
+? contacts: save Arjun's number, 98450 11223 => contactsaved
+? draw: show the grid lines => grid
+? shop: put the newest files first => sorted

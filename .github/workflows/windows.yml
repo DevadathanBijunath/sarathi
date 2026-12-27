@@ -18,7 +18,16 @@ jobs:
           windows\SARATHI.exe --eval tests\requests.txt > eval.txt
           type eval.txt
           findstr /C:"MISS" eval.txt && exit /b 1
-          findstr /C:" right," eval.txt
+          findstr /C:" right," eval.txt || exit /b 1
+          windows\SARATHI.exe --post tests\calendar.txt tests\calendar.ics
+      - name: Does Pilot mode press the right things, and only those?
+        shell: cmd
+        run: |
+          windows\SARATHI.exe --pilot tests\pilot.txt || exit /b 1
+          windows\SARATHI.exe --pilotform out > form.txt
+          type form.txt
+          findstr /C:"failures: 0" form.txt || exit /b 1
+          windows\SARATHI.exe --pilotreal "open Calculator and add 12 and 30" "open Notepad and type hello from Sarathi"
       - name: Install it and use it on a real desktop
         shell: powershell
         run: |

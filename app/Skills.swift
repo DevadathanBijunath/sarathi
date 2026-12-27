@@ -19,7 +19,7 @@ enum Act: Equatable {
         case .todo(let t): return "todo|\(t)"
         case .done(let t): return "done|\(t)"
         case .list: return "list|"
-        case .remind(let t, let d): return "remind|\(t) @\(Int((d.timeIntervalSinceNow / 60).rounded())) \(String(format: "%02d:%02d", Calendar.current.component(.hour, from: d), Calendar.current.component(.minute, from: d)))"
+        case .remind(let t, let d): return "remind|\(t) @\(Int((d.timeIntervalSince(Rules.clock ?? Date()) / 60).rounded())) \(String(format: "%02d:%02d", Calendar.current.component(.hour, from: d), Calendar.current.component(.minute, from: d)))"
         case .open(let x): return "open|\(x)"
         case .search(let q, let s): return "search|\(q) \(s)"
         case .phone(let v): return "phone|\(v)"
@@ -38,7 +38,7 @@ enum Act: Equatable {
 
 /// The exact rules. Instant, and tried before the AI.
 enum Rules {
-    static let verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|mirror|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill"
+    static let verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|mirror|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill|volume \\d+|brightness \\d+|mute|unmute|read"
 
     static func tidy(_ s: String) -> String {
         var t = s.trimmingCharacters(in: CharacterSet(charactersIn: " .!?,\n"))
@@ -49,12 +49,20 @@ enum Rules {
     }
 
     /// "add milk to my list and open Spotify" -> two parts. Splits only where a new instruction begins.
+    /// "open youtube, gmail and notes" is three things to open.
+    static func several(_ s: String) -> [String]? {
+        guard let m = tidy(s).wholeMatch(of: #/(?i)(?:please |can you |could you )*(?:open|launch|open up|go to) (.+)/#) else { return nil }
+        let l = String(m.1).split(separator: #/(?i),? and |, /#).map { String($0).trimmingCharacters(in: .whitespaces) }
+        guard (2...6).contains(l.count), l.allSatisfy({ $0.split(separator: " ").count <= 3 && parse($0) == nil && $0.firstMatch(of: try! Regex("(?i)^(?:\(verbs)|\\w+ing|then|also|google|click|type|scroll|press|tap)\\b")) == nil }) else { return nil }
+        return l.map { "open " + $0 }
+    }
     static func parts(_ s: String) -> [String] {
         if case .todo? = parse(s), s.firstMatch(of: #/(?i)(?:add|put)(?: it| that| this| them)? (?:to|on|in) (?:my |the )?(?:to-?do )?(?:list|todos?|tasks)[.!]?$/#) != nil { return [tidy(s)] }
         if case .search? = parse(s), s.firstMatch(of: #/(?i)(?:search|google|look) (?:it|that|this)(?: up| online)?[.!]?$/#) != nil { return [tidy(s)] }
-        if case .mac(let k, _, _)? = parse(s), ["email", "message", "note", "calc"].contains(k) { return [tidy(s)] }
+        if case .mac(let k, _, _)? = parse(s), ["email", "message", "note", "calc", "routine", "remember"].contains(k) { return [tidy(s)] }
+        if let l = several(s) { return l }
         let joint = try! Regex("(?i)(?:,? and then |,? and also |,? then |,? and |, |; |\\. )(?=(?:please |also )?(?:\(verbs))\\b)").matchingSemantics(.unicodeScalar)
-        if s.firstMatch(of: #/(?i)\b(?:open|go to|go on) (?:youtube|google|wikipedia|amazon|github) and (?:search|look)/#) != nil, let a = parse(s), case .search = a { return [tidy(s)] }
+        if s.firstMatch(of: #/(?i)\b(?:open|go to|go on) (?:google maps|maps|google images|images|google news|youtube|google|wikipedia|amazon|github|spotify|reddit|netflix|flipkart|ebay|pinterest|stack ?overflow|play ?store) and (?:search|look|play|watch|find|put on)/#) != nil, let a = parse(s), case .search = a { return [tidy(s)] }
         return s.split(separator: joint).map { tidy(String($0)) }.filter { !$0.isEmpty }
     }
 
@@ -97,7 +105,8 @@ enum Rules {
     }
 
     /// Finds a time in the text. Returns it with the text around it.
-    static func time(in s: String, now: Date = Date()) -> (Date, String)? {
+    static var clock: Date?   // the tests pretend it is 10 in the morning, so "tonight" means the same whenever they run
+    static func time(in s: String, now: Date = Rules.clock ?? Date()) -> (Date, String)? {
         let cal = Calendar.current
         func rest(_ r: Range<String.Index>) -> String {
             tidy((s[..<r.lowerBound] + " " + s[r.upperBound...]).replacingOccurrences(of: "  ", with: " "))
@@ -144,6 +153,7 @@ enum Rules {
 
     static func parse(_ raw: String) -> Act? {
         let t = tidy(raw), l = t.lowercased()
+        if let a = Extras.parse(t.replacingOccurrences(of: "’", with: "'")) ?? Post.parse(t) { return a }
         switch l {
         case "help", "commands", "what can you do", "what can u do": return .help
         case "stop focus", "end focus", "stop", "unfocus", "stop timer", "stop the timer", "cancel timer", "cancel the timer", "stop focusing": return .stopFocus
@@ -197,10 +207,14 @@ enum Rules {
         if let m = t.wholeMatch(of: #/(?i)add ([a-z].+)/#), m.1.firstMatch(of: #/\d/#) == nil { return .todo(String(m.1)) }
         if let m = t.wholeMatch(of: #/(?i)(?:tick off|tick|done with|done|finished|mark|i finished|i've finished|i did|i've done|i'm done with|i(?:'ve| have)? already (?:did|done|bought|finished|got)|cross off|cross out)[: ]+(.+?)(?: as done| off my list| from my list| off)?/#) { return .done(String(m.1)) }
         if let m = l.wholeMatch(of: #/(?:wear|put on|outfit)(?: an?| the| your)? ?(\w+)(?: hat| outfit)?/#), let o = Outfit.allCases.first(where: { $0.rawValue == m.1 || $0.label.lowercased() == m.1 }) { return .wear(o.rawValue) }
-        if let m = t.wholeMatch(of: #/(?i)(?:search|look|google) (?:on |up on )?(youtube|google|wikipedia|amazon|github) for (.+)/#) { return .search(String(m.2), m.1.lowercased()) }
-        if let m = t.wholeMatch(of: #/(?i)(?:open|go to|go on) (youtube|google|wikipedia|amazon|github) and (?:search|look)(?: up)?(?: for)? (.+)/#) { return .search(String(m.2), m.1.lowercased()) }
+        if let m = t.wholeMatch(of: #/(?i)(?:search|look|google) (?:on |up on )?(google maps|maps|google images|images|google news|youtube|google|wikipedia|amazon|github|spotify|reddit|netflix|flipkart|ebay|pinterest|stack ?overflow|play ?store) for (.+)/#) { return .search(String(m.2), Places.engine(String(m.1))) }
+        if let m = t.wholeMatch(of: #/(?i)(?:open|go to|go on) (google maps|maps|google images|images|google news|youtube|google|wikipedia|amazon|github|spotify|reddit|netflix|flipkart|ebay|pinterest|stack ?overflow|play ?store) and (?:search|look)(?: up)?(?: for)? (.+)/#) { return .search(String(m.2), Places.engine(String(m.1))) }
+        if let m = t.wholeMatch(of: #/(?i)(?:open|go to|go on) youtube and (?:play|watch|find|put on) (.+)/#) { return .search(String(m.1), "youtube") }
+        if let m = t.wholeMatch(of: #/(?i)(?:open|get|show|give)?(?: me)? ?(?:the )?(?:directions|route|navigate|navigation) to (.+)/#) { return .search(String(m.1), "directions") }
+        if let m = t.wholeMatch(of: #/(?i)(?:find|show|get)(?: me)? (?:some |a few )?(?:images|pictures|photos|pics) of (?!my |me\b|our )(.+)/#) { return .search(String(m.1), "images") }
+        if let m = t.wholeMatch(of: #/(?i)play (.+?) (?:on|in) spotify/#) { return .search(String(m.1), "spotify") }
         if let m = t.wholeMatch(of: #/(?i)(?:find|show|get)(?: me)? (?:a |some |any )?(?:good )?(?:videos?|songs?|music)(?: about| on| of| by| from)? (.+)/#) { return .search(String(m.1), "youtube") }
-        if let m = t.wholeMatch(of: #/(?i)(?:search for|search up|search|google|look up|find(?: me)?)(?: for)? (.+?)(?: (?:on|in) (youtube|google|wikipedia|amazon|github))?/#) { return .search(String(m.1), m.2?.lowercased() ?? "google") }
+        if let m = t.wholeMatch(of: #/(?i)(?:search for|search up|search|google|look up|find(?: me)?)(?: for)? (.+?)(?: (?:on|in) (google maps|maps|google images|images|google news|youtube|google|wikipedia|amazon|github|spotify|reddit|netflix|flipkart|ebay|pinterest|stack ?overflow|play ?store))?/#) { return .search(String(m.1), m.2.map { Places.engine(String($0)) } ?? "google") }
         if let m = t.wholeMatch(of: #/(?i)(?:play|watch) (.+?)(?: on youtube)?/#), m.1.firstMatch(of: #/(?i) on spotify$/#) == nil { return .search(String(m.1), "youtube") }
         if let m = t.wholeMatch(of: #/(?i)(?:go to|switch to|jump to) (?:the |my )?(.+?)(?: chat)?/#) { return .chat(String(m.1)) }
         if let m = t.wholeMatch(of: #/(?i)(?:open|launch|start|visit|pull up|bring up|fire up) (?:up )?(?:the |my )?([^,]{1,60}?)(?: app| website)?/#), m.1.split(separator: " ").count <= 4 { return .open(String(m.1)) }

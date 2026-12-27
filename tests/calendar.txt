@@ -1,0 +1,13 @@
+# Asked on Monday 28 December 2026 at 8:00 in the morning, in India, about tests/calendar.ics. Both versions must say exactly this.
+when's my first meeting => Your first one today is Standup at 9:30 AM.
+what time is my first meeting tomorrow => Your first one tomorrow is Yoga at 6:00 AM.
+what's my next meeting => Next is Standup, today at 9:30 AM.
+what's on my calendar today => Today: 9:30 AM Standup; 6:30 PM Call with New York, sales.
+what do i have tomorrow => Tomorrow: 6:00 AM Yoga; 11:00 AM Standup; 3:00 PM Dentist (MG Road).
+what's on my calendar on wednesday => Wednesday is clear.
+do i have anything on thursday => Thursday: 9:30 AM Standup; Pay rent (all day).
+do i have any meetings on friday => Friday: 9:30 AM Standup; 6:00 PM Book club with a very long name that the calendar folds on to a second line.
+what's on my schedule for saturday => Saturday: Asha's birthday (all day).
+am i free tomorrow at 3pm => No, you have Dentist from 3:00 PM to 4:00 PM.
+am i free tomorrow at 5pm => Yes, tomorrow at 5:00 PM is free.
+am i busy on wednesday => Wednesday is clear.

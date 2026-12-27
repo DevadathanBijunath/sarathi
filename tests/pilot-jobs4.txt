@@ -1,0 +1,108 @@
+# Written after the last change to the brain. Its first run is the score in the README.
+@ bank0 | Tasks | My Tasks
+button Add task -> newtask
+button Filter -> tfilter
+item Homework
+@ newtask | Tasks | New Task
+field Task name
+field Due date
+button Cancel -> bank0
+button Save -> tasksaved if Task name~library
+@ tasksaved | Tasks | My Tasks
+button Add task
+item Homework
+item Return library book
+@ tfilter | Tasks | Filter
+item Done
+item Overdue -> overdue
+item Everything
+@ overdue | Tasks | Overdue tasks
+button Filter
+item Homework
+@ cam | Camera | Photo
+button Shutter
+button Video -> video
+button Timer -> ctimer
+button Flip
+@ video | Camera | Video
+button Start recording
+button Photo -> cam
+@ ctimer | Camera | Timer
+item Off
+item 3 seconds -> three
+item 10 seconds
+@ three | Camera | Photo
+text Timer: 3 seconds
+button Shutter
+@ doc | Writer | Essay
+button Format -> format
+button Insert -> dins
+button Review
+@ format | Writer | Format
+item Bold
+item Line spacing -> spacing
+item Columns -> columns
+@ spacing | Writer | Line spacing
+item Single
+item Double -> double
+@ double | Writer | Essay
+text Line spacing: Double
+button Format
+@ columns | Writer | Columns
+item One
+item Two -> twocol
+@ twocol | Writer | Essay
+text 2 columns
+button Format
+@ dins | Writer | Insert
+item Table -> table
+item Picture
+item Page number
+@ table | Writer | Essay
+text Table added
+button Format
+@ radio | Radio | Stations
+button Favourites
+button Sleep timer -> sleept
+button Add station -> addst
+item Jazz FM
+@ sleept | Radio | Sleep timer
+item 15 minutes
+item 30 minutes -> slept
+item 1 hour
+@ slept | Radio | Stations
+text Stops in 30 minutes
+@ addst | Radio | Add station
+field Station name
+field Web link
+button Add -> stsaved if Station name~club
+button Cancel -> radio
+@ stsaved | Radio | Stations
+item Jazz FM
+item Club FM
+@ phone | Settings | Settings
+item Bluetooth -> blue
+item Date and Time -> clock24
+item About
+@ blue | Settings | Bluetooth
+button Turn off -> blueoff
+item Headphones
+@ blueoff | Settings | Bluetooth
+button Turn on
+@ clock24 | Settings | Date and Time
+button Use 24-hour time -> c24on
+button Time zone
+@ c24on | Settings | Date and Time
+text 24-hour time is on
+button Time zone
+? bank0: add a task to return the library book => tasksaved
+? bank0: show only the late tasks => overdue
+? cam: switch to filming a video => video
+? cam: wait three seconds before taking the picture => three
+? doc: make the lines double spaced => double
+? doc: put the text in two columns => twocol
+? doc: insert a table => table
+? radio: stop the music after 30 minutes => slept
+? radio: add a station called Club FM => stsaved
+? phone: turn bluetooth off => blueoff
+? phone: show the clock in 24-hour time => c24on

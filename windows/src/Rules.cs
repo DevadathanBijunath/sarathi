@@ -11,7 +11,7 @@ public class Act {
     public Act(string skill, string text = "", int n = 0) { Skill = skill; Text = text ?? ""; N = n; }
     /// Short form for the tests: "skill|details".
     public string Key { get {
-        if (Skill == "remind") return "remind|" + Text + " @" + Math.Round((When - DateTime.Now).TotalMinutes) + " " + When.ToString("HH:mm");
+        if (Skill == "remind") return "remind|" + Text + " @" + Math.Round((When - (Rules.Clock ?? DateTime.Now)).TotalMinutes) + " " + When.ToString("HH:mm");
         return Skill + "|" + (N != 0 ? N + " " : "") + Text;
     } }
 }
@@ -19,7 +19,7 @@ public class Act {
 /// The exact rules. Instant, and tried before the tiny brain.
 public static class Rules {
     const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    const string Verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill";
+    const string Verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill|volume \\d+|brightness \\d+|mute|unmute|read";
     const string List = "(?:my |the )?(?:to-?do )?(?:list|todos?|tasks)";
 
     static Match Full(string s, string p) { return Regex.Match(s, "^(?:" + p + ")$", O); }
@@ -39,14 +39,20 @@ public static class Rules {
     }
 
     /// "add milk to my list and open Spotify" -> two parts. Splits only where a new instruction begins.
+    /// "open youtube, gmail and notes" is three things to open.
+    static List<string> Several(string s) {
+        var m = Regex.Match(Tidy(s), "^(?:please |can you |could you )*(?:open|launch|open up|go to) (.+)$", O); if (!m.Success) return null; var l = Regex.Split(m.Groups[1].Value, ",? and |, ", O).Select(x => x.Trim()).ToList();
+        return l.Count < 2 || l.Count > 6 || l.Any(x => x == "" || x.Split(' ').Length > 3 || Regex.IsMatch(x, @"^(?:" + Verbs + @"|\w+ing|then|also|google|click|type|scroll|press|tap)\b", O) || Parse(x) != null) ? null : l.Select(x => "open " + x).ToList();
+    }
     public static List<string> Parts(string s) {
         var whole = new List<string> { Tidy(s) };
         var a = Parse(s);
         if (a != null) {
             if (a.Skill == "todo" && Has(s, @"(?:add|put)(?: it| that| this| them)? (?:to|on|in) " + List + "[.!]?$")) return whole;
-            if (a.Skill == "search" && (Has(s, @"(?:search|google|look) (?:it|that|this)(?: up| online)?[.!]?$") || Has(s, @"\b(?:open|go to|go on) (?:youtube|google|wikipedia|amazon|github) and (?:search|look)"))) return whole;
-            if (a.Skill == "email" || a.Skill == "message" || a.Skill == "note" || a.Skill == "calc") return whole;
+            if (a.Skill == "search" && (Has(s, @"(?:search|google|look) (?:it|that|this)(?: up| online)?[.!]?$") || Has(s, @"\b(?:open|go to|go on) (?:" + Places.Engines + ") and (?:search|look|play|watch|find|put on)"))) return whole;
+            if (a.Skill == "email" || a.Skill == "message" || a.Skill == "note" || a.Skill == "calc" || a.Skill == "routine" || a.Skill == "remember") return whole;
         }
+        var many = Several(s); if (many != null) return many;
         return Regex.Split(s, @"(?:,? and then |,? and also |,? then |,? and |, |; |\. )(?=(?:please |also )?(?:" + Verbs + @")\b)", O).Select(Tidy).Where(x => x != "").ToList();
     }
 
@@ -102,8 +108,9 @@ public static class Rules {
     }
 
     /// Finds a time in the text. Gives back the rest of the text.
+    public static DateTime? Clock;   // the tests pretend it is 10 in the morning, so "tonight" means the same whenever they run
     public static DateTime? Time(string s, out string rest) {
-        var now = DateTime.Now; rest = s;
+        var now = Clock ?? DateTime.Now; rest = s;
         var m = Regex.Match(s, @"\b(?:in|after) (?:(half an hour)|(\d+|an?|one|two|three|five|ten|fifteen|twenty|thirty) ?(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|days?))\b", O);
         if (m.Success) {
             rest = Tidy(Squeeze(s.Remove(m.Index, m.Length).Insert(m.Index, " ")));
@@ -151,6 +158,7 @@ public static class Rules {
     public static Act Parse(string raw) {
         string t = Tidy(raw), l = t.ToLowerInvariant(); Match m;
         if (l == "") return null;
+        var extra = Extras.Parse(t) ?? Post.Parse(t); if (extra != null) return extra;
         if (Is(l, "help|commands|what (?:can|do) (?:you|u) do")) return new Act("help");
         if (l == "clear") return new Act("clear");
         var sum = Sums.Try(l); if (sum != null) return new Act("calc", sum);
@@ -230,11 +238,15 @@ public static class Rules {
         m = Full(t, @"add ([a-z].+)"); if (m.Success && !Has(m.Groups[1].Value, @"\d")) return new Act("todo", m.Groups[1].Value);
         m = Full(t, @"(?:tick off|tick|done with|done|finished|mark|i finished|i've finished|i did|i've done|i'm done with|i(?:'ve| have)? already (?:did|done|bought|finished|got)|cross off|cross out)[: ]+(.+?)(?: as done| off my list| from my list| off)?"); if (m.Success) return new Act("done", m.Groups[1].Value);
         m = Full(l, @"(?:wear|put on|outfit)(?: an?| the| your)? ?(\w+)(?: hat| outfit)?"); if (m.Success && Sprite.Outfits.Contains(m.Groups[1].Value)) return new Act("wear", m.Groups[1].Value);
-        const string site = "(youtube|google|wikipedia|amazon|github)";
-        m = Full(t, "(?:search|look|google) (?:on |up on )?" + site + " for (.+)"); if (m.Success) return new Act("search", m.Groups[2].Value + " " + m.Groups[1].Value.ToLower());
-        m = Full(t, "(?:open|go to|go on) " + site + " and (?:search|look)(?: up)?(?: for)? (.+)"); if (m.Success) return new Act("search", m.Groups[2].Value + " " + m.Groups[1].Value.ToLower());
+        const string site = "(" + Places.Engines + ")";
+        m = Full(t, "(?:search|look|google) (?:on |up on )?" + site + " for (.+)"); if (m.Success) return new Act("search", m.Groups[2].Value + " " + Places.Engine(m.Groups[1].Value));
+        m = Full(t, "(?:open|go to|go on) " + site + " and (?:search|look)(?: up)?(?: for)? (.+)"); if (m.Success) return new Act("search", m.Groups[2].Value + " " + Places.Engine(m.Groups[1].Value));
+        m = Full(t, "(?:open|go to|go on) youtube and (?:play|watch|find|put on) (.+)"); if (m.Success) return new Act("search", m.Groups[1].Value + " youtube");
+        m = Full(t, "(?:open|get|show|give)?(?: me)? ?(?:the )?(?:directions|route|navigate|navigation) to (.+)"); if (m.Success) return new Act("search", m.Groups[1].Value + " directions");
+        m = Full(t, @"(?:find|show|get)(?: me)? (?:some |a few )?(?:images|pictures|photos|pics) of (?!my |me\b|our )(.+)"); if (m.Success) return new Act("search", m.Groups[1].Value + " images");
+        m = Full(t, "play (.+?) (?:on|in) spotify"); if (m.Success) return new Act("search", m.Groups[1].Value + " spotify");
         m = Full(t, @"(?:find|show|get)(?: me)? (?:a |some |any )?(?:good )?(?:videos?|songs?|music)(?: about| on| of| by| from)? (.+)"); if (m.Success) return new Act("search", m.Groups[1].Value + " youtube");
-        m = Full(t, @"(?:search for|search up|search|google|look up|find(?: me)?)(?: for)? (.+?)(?: (?:on|in) " + site + ")?"); if (m.Success) return new Act("search", m.Groups[1].Value + " " + (m.Groups[2].Success ? m.Groups[2].Value.ToLower() : "google"));
+        m = Full(t, @"(?:search for|search up|search|google|look up|find(?: me)?)(?: for)? (.+?)(?: (?:on|in) " + site + ")?"); if (m.Success) return new Act("search", m.Groups[1].Value + " " + (m.Groups[2].Success ? Places.Engine(m.Groups[2].Value) : "google"));
         m = Full(t, @"(?:play|watch) (.+?)(?: on youtube)?"); if (m.Success && !Has(t, " on spotify$")) return new Act("search", m.Groups[1].Value + " youtube");
         m = Full(t, @"(?:open|launch|start|visit|pull up|bring up|fire up|run|go to|switch to|jump to) (?:up )?(?:the |my )?([^,]{1,60}?)(?: app| website)?"); if (m.Success && m.Groups[1].Value.Split(' ').Length <= 4) return new Act("open", m.Groups[1].Value);
         return null;

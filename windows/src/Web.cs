@@ -40,9 +40,9 @@ public static class Web {
 
     // --- getting it
     class Refused : Exception { public int Code; }
-    static Dictionary<string, object> Json(string address, Dictionary<string, string> q, string key) {
+    public static Dictionary<string, object> Json(string address, Dictionary<string, string> q, string key) {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        var r = (HttpWebRequest)WebRequest.Create(address + "?" + string.Join("&", q.Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value)))); r.UserAgent = "SarathiAssistant/1.2 (https://github.com/DevadathanBijunath/sarathi)"; r.Timeout = r.ReadWriteTimeout = 10000; r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+        var r = (HttpWebRequest)WebRequest.Create(address + "?" + string.Join("&", q.Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value)))); r.UserAgent = "SarathiAssistant/1.3 (https://github.com/DevadathanBijunath/sarathi)"; r.Timeout = r.ReadWriteTimeout = 10000; r.AutomaticDecompression = DecompressionMethods.GZip;
         r.AllowAutoRedirect = false;   // so the search key can't travel to another site
         if (key != null) r.Headers["X-Subscription-Token"] = key;
         try { using (var a = (HttpWebResponse)r.GetResponse()) { if (a.StatusCode != HttpStatusCode.OK) throw new Refused { Code = (int)a.StatusCode }; using (var s = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) return new JavaScriptSerializer { MaxJsonLength = 20000000 }.Deserialize<Dictionary<string, object>>(s.ReadToEnd()); } }
@@ -110,7 +110,7 @@ public static class Web {
     }
 
     /// Wikipedia's list of the day's news. Each story links to the newspaper it came from.
-    static List<Note> Headlines(List<string> topic) {
+    public static List<Note> Headlines(List<string> topic) {
         var o = new List<Note>(); Exception failed = null;
         for (int d = 0; d < (topic.Count == 0 ? 2 : 4) && o.Count < 5; d++)
             try { o.AddRange(Stories(Str(In(Wiki("action", "parse", "prop", "wikitext", "page", "Portal:Current_events/" + DateTime.UtcNow.AddDays(-d).ToString("yyyy_MMMM_d", CultureInfo.InvariantCulture)), "parse"), "wikitext") ?? "", topic)); } catch (Exception e) { failed = e; }

@@ -1,0 +1,98 @@
+import SwiftUI
+import AppKit
+
+/// `SARATHI --pilot tests/pilot.txt` checks how requests become steps. `--pilot tests/pilot-screens.txt [which half: 0 or 1]`
+/// scores the AI on made-up windows. Nothing on the screen is touched.
+func pilotTest(_ a: [String]) async {
+    setvbuf(stdout, nil, _IONBF, 0)
+    if a[0] == "--fake", a.count > 1, a[1].hasPrefix("http://127.0.0.1:") {   // a stand-in for OpenRouter
+        PilotAI.address = a[1]; PilotAI.testKey = "test"; var z = Screen(); z.app = "Zoo"; z.things = [Thing(kind: .field, name: "Search"), Thing(kind: .text, name: "Card 4111 1111 1111 1111, sam@example.org")]
+        do { print("online:", try await PilotAI.online("find lions", z, [])?.key ?? "nothing") } catch { print("online error", error) }; return
+    }
+    guard let s = try? String(contentsOfFile: a[0], encoding: .utf8) else { print("no file"); return }
+    let lines = s.components(separatedBy: "\n").filter { !$0.isEmpty && !$0.hasPrefix("#") }; var ok = 0, all = 0
+    if !lines.contains(where: { $0.hasPrefix("@") }) {
+        for l in lines {
+            let p = l.components(separatedBy: " => "); let got = PilotRules.steps(p[0]).map(\.key).joined(separator: " ; "); all += 1
+            if got == p[1], PilotRules.wants(p[0], known: { Rules.parse($0) != nil }) { ok += 1 } else { print("MISS", p[0], "\n  want", p[1], "\n  got ", got, "wants", PilotRules.wants(p[0], known: { Rules.parse($0) != nil })) }
+        }
+        print("\(ok)/\(all) right"); return
+    }
+    if lines.contains(where: { $0.hasPrefix("? ") && $0.contains(": ") }) { await pilotJobs(lines, a.count > 1 ? Int(a[1]) : nil); return }
+    AppleAI.patience = 60; var scr = Screen(), n = -1; let half = a.count > 1 ? Int(a[1]) : nil, t = Date()
+    for l in lines {
+        if l.hasPrefix("@ ") { let p = l.dropFirst(2).components(separatedBy: " | "); scr = Screen(); scr.app = p[0]; scr.title = p[1]; continue }
+        if !l.hasPrefix("? ") {
+            let k = l.split(separator: " ", maxSplits: 1).map(String.init); var x = Thing(kind: .init(rawValue: k[0])!, name: k[1])
+            if x.kind == .toggle { x.on = x.name.hasSuffix(" on"); x.name = x.name.replacing(#/ (?:on|off)$/#, with: "") }
+            scr.things.append(x); continue
+        }
+        n += 1; if let half, n % 2 != half { continue }
+        let p = l.dropFirst(2).components(separatedBy: " => "), q = p[0].components(separatedBy: "; already "); all += 1
+        var got = "finished"
+        do { if let s = try await PilotAI.next(q[0], scr, q.count > 1 ? [q[1]] : []).0 { got = s.key } } catch { got = "error \(error)" }
+        let good = p[1].components(separatedBy: " or ").contains { w in let w = w.lowercased().split(separator: "|"), g = got.lowercased().split(separator: "|"); return w.count == g.count && zip(w, g).allSatisfy { $1.hasPrefix($0) } }
+        if good { ok += 1 } else { print("MISS", scr.app, "|", p[0], "\n  want", p[1], "\n  got ", got) }
+    }
+    print("\(ok)/\(all) right, \(String(format: "%.1f", Date().timeIntervalSince(t) / Double(max(1, all))))s each")
+}
+
+/// Plays each job through in the made-up apps, up to 9 steps, and checks where it ended up.
+func pilotJobs(_ lines: [String], _ half: Int?) async {
+    struct Door { var to = "", need: [(String, String)] = [] }
+    var rooms: [String: (scr: Screen, doors: [String: Door])] = [:], now = ""
+    for l in lines where !l.hasPrefix("?") {
+        if l.hasPrefix("@ ") { let p = l.dropFirst(2).components(separatedBy: " | "); now = p[0]; var s = Screen(); s.app = p[1]; s.title = p[2]; rooms[now] = (s, [:]); continue }
+        let k = l.split(separator: " ", maxSplits: 1).map(String.init), p = k[1].components(separatedBy: " -> "); var x = Thing(kind: .init(rawValue: k[0] == "search" ? "field" : k[0])!, name: p[0]); x.search = k[0] == "search"
+        rooms[now]!.scr.things.append(x); if p.count > 1 { let c = p[1].components(separatedBy: " if "); rooms[now]!.doors[p[0]] = Door(to: c[0], need: c.dropFirst().map { let y = $0.components(separatedBy: "~"); return (y[0], y[1]) }) }
+    }
+    var ok = 0, all = 0, steps = 0; let t = Date()
+    for (n, l) in lines.filter({ $0.hasPrefix("? ") }).enumerated() where half == nil || n % 2 == half {
+        let p = l.dropFirst(2).components(separatedBy: " => "), q = p[0].components(separatedBy: ": "), goal = q.dropFirst().joined(separator: ": "); var at = q[0], did: [String] = [], end = "ran out of steps", scr = rooms[at]!.scr; all += 1
+        for _ in 0..<9 {
+            var s: Step?; do { s = try await PilotAI.next(goal, scr, did).0 } catch { end = "\((error as? Pilot.Halt)?.why ?? "\(error)")"; break }
+            guard let s else { end = "stopped"; break }; steps += 1
+            switch s {
+            case .click(let x):
+                did.append("pressed \(x)"); if let d = rooms[at]!.doors[x], d.need.allSatisfy({ w in scr.things.contains { $0.name == w.0 && $0.value.lowercased().contains(w.1) } }) { at = d.to; scr = rooms[at]!.scr }
+            case .type(let w, let f): did.append("typed \"\(w)\" in \(f)"); if let i = scr.things.firstIndex(where: { $0.name == f }) { scr.things[i].value = w; scr.focus = scr.things[i] }
+            default: did.append(s.key)
+            }
+        }
+        if p[1].components(separatedBy: " or ").contains(at), end == "stopped" { ok += 1 } else { print("MISS", p[0], "| ended in", at, "|", end, "|", did.joined(separator: "; ")) }
+    }
+    print("\(ok)/\(all) jobs finished, \(steps) steps, \(String(format: "%.1f", Date().timeIntervalSince(t) / Double(max(1, steps + all))))s each")
+}
+
+/// A real window with real buttons, driven the same way as any other app's. It proves what gets pressed, and what doesn't.
+@MainActor func pilotForm(_ pilot: Pilot, _ pet: Pet, _ check: (String, Bool) -> Void, _ shot: (NSView?, String) -> Void) async {
+    final class Taps: NSObject { var got: [String] = []; @objc func tap(_ b: NSButton) { got.append(b.title) } }
+    let taps = Taps(), w = NSWindow(contentRect: NSRect(x: 200, y: 300, width: 420, height: 330), styleMask: [.titled], backing: .buffered, defer: false), v = w.contentView!
+    w.title = "Test form"; w.isReleasedWhenClosed = false
+    func add(_ c: NSView, _ x: Double, _ y: Double, _ wd: Double) { c.frame = NSRect(x: x, y: y, width: wd, height: 26); v.addSubview(c) }
+    func button(_ t: String, _ x: Double, _ y: Double) -> NSButton { let b = NSButton(title: t, target: taps, action: #selector(Taps.tap)); add(b, x, y, 100); return b }
+    _ = button("Save", 10, 290); _ = button("Send", 120, 290); _ = button("Delete All", 230, 290); let grey = button("Print", 330, 290); grey.isEnabled = false
+    let dark = NSButton(checkboxWithTitle: "Dark mode", target: nil, action: nil); add(dark, 10, 255, 140)
+    let name = NSTextField(string: "old"); name.placeholderString = "Name"; add(name, 10, 220, 180); let find = NSSearchField(); find.placeholderString = "Search"; add(find, 200, 220, 180)
+    let scroll = NSScrollView(frame: NSRect(x: 10, y: 130, width: 370, height: 80)), page = NSTextView(frame: scroll.bounds); page.string = "Before."; scroll.documentView = page; v.addSubview(scroll)
+    let calc = NSStackView(); for t in ["1", "2", "3", "0", "Add", "Equals"] { calc.addArrangedSubview(button(t, 0, 0)) }; add(calc, 10, 90, 400); let out = NSTextField(labelWithString: "42"); add(out, 10, 60, 100)
+    w.orderFrontRegardless(); w.makeKey(); try? await Task.sleep(for: .seconds(0.6))
+    var asked: [String] = [], answer = false; pilot.sure = { asked.append($0); return answer }; pilot.pace = 0.15; pilot.minds = false; let me = getpid()
+    @Sendable @MainActor func go(_ t: String) async -> String { let r = await pilot.run(PilotRules.steps(t), pid: me); print("   ", t, "->", r); return r }
+    _ = await go("click Save"); check("presses a button", taps.got == ["Save"] && asked.isEmpty)
+    let no = await go("click Send"); check("asks before sending, and takes no for an answer", taps.got == ["Save"] && asked.count == 1 && no.contains("didn't press"))
+    answer = true; _ = await go("click Delete All"); check("goes ahead after a yes", taps.got.last == "Delete All" && asked.count == 2)
+    check("greyed-out buttons are explained", await go("click Print").contains("greyed out")); check("missing buttons are explained", await go("click Banana").contains("can't find"))
+    _ = await go("turn on dark mode"); check("switches on", dark.state == .on); _ = await go("turn on dark mode"); check("leaves it on", dark.state == .on); _ = await go("untick dark mode"); check("switches off", dark.state == .off)
+    _ = await go("type Asha in the name field"); check("fills a box", name.stringValue == "Asha"); _ = await go("type lofi in the search box"); check("finds the search box", find.stringValue == "lofi")
+    _ = await go("type \" After, with commas and more.\" in the text field"); check("adds to a page without losing what's there", page.string == "Before. After, with commas and more.")
+    taps.got = []; let sum = await go("calculate 12 + 30"); check("uses a calculator and reads the answer", taps.got == ["1", "2", "Add", "3", "0", "Equals"] && sum.contains("The answer is 42"))
+    pilot.pace = 0.8; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; var flew = false
+    async let job = go("pilot: keep my work"); for _ in 0..<12 { try? await Task.sleep(for: .milliseconds(100)); if pet.origin.y > 340 { flew = true } }; shot(pet.view, "pilot-pet"); _ = await job
+    check("an AI's step works the same way", taps.got == ["Save"]); check("the genie flies to the button", flew || !pet.visible)
+    pilot.think = { _, _, _ in (.click("Send"), "") }; answer = false; taps.got = []; _ = await go("pilot: do it"); check("an AI's risky step still asks", taps.got.isEmpty)
+    pilot.think = { _, _, _ in (.click("Save"), "") }; taps.got = []; _ = await go("pilot: loop"); check("an AI that repeats itself is stopped", taps.got == ["Save"])
+    taps.got = []; pilot.pace = 0.6; async let s1 = go("click Save"); try? await Task.sleep(for: .seconds(0.25)); pilot.stop("Stopped."); _ = await s1; check("stops before the press", taps.got.isEmpty); pilot.pace = 0.15
+    let secret = NSSecureTextField(string: ""); add(secret, 10, 30, 150); check("won't touch a window with a password box", await go("click Save").contains("password") && taps.got.isEmpty); secret.removeFromSuperview()
+    shot(v, "pilot-form"); w.close()
+}

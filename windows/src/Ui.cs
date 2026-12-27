@@ -72,8 +72,8 @@ public class Main : Form {
     int Pills(int x, params Pill[] p) { foreach (var b in p) { if (x + b.Width > page.Width) { x = 0; row += Ui.S(33); } b.Location = new Point(x, row); page.Controls.Add(b); x += b.Width + Ui.S(6); } return x; }
     void Build() {
         stamp = Stamp(); page.SuspendLayout(); foreach (Control c in page.Controls.Cast<Control>().ToArray()) { page.Controls.Remove(c); c.Dispose(); } row = 0; ring = null;
-        Pills(0, new[] { "Today", "Style", "AI" }.Select(t => new Pill(t, () => { tab = t; Build(); }) { On = tab == t, Width = (page.Width - Ui.S(12)) / 3 }).ToArray()); row += Ui.S(36);
-        if (tab == "Today") Today(); else if (tab == "Style") Look(); else AiPage();
+        Pills(0, new[] { "Today", "Style", "AI", "Pilot", "Setup" }.Select(t => new Pill(t, () => { tab = t; Build(); }) { On = tab == t, Width = (page.Width - Ui.S(24)) / 5 }).ToArray()); row += Ui.S(36);
+        if (tab == "Today") Today(); else if (tab == "Style") Look(); else if (tab == "Pilot") PilotPage(); else if (tab == "Setup") { PostPart(); PhonePart(); } else AiPage();
         page.Height = row + Ui.S(6); page.ResumeLayout(); Fit();
     }
     void Fit() { chat.Height = chat.Controls.Count == 0 ? 0 : Math.Min(Ui.S(250), chat.Controls.Cast<Control>().Max(c => c.Bottom - chat.AutoScrollPosition.Y) + Ui.S(4)); page.Top = chat.Bottom + (chat.Height > 0 ? Ui.S(8) : 0); Height = page.Bottom + P; Invalidate(); }
@@ -117,6 +117,8 @@ public class Main : Form {
         if (Ai.Ready) { Words("Ask me anything. It runs on this PC, for free, and it only goes online to look up general questions. It's small, so check important facts.", 40); if (aiState == "") Pills(0, new Pill("Remove it", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); })); }
         else { Words("Commands, timers and to-dos already work without it. This adds answers to questions, with a small free AI that runs on this PC. It's a " + Ai.DownloadSize + " download from GitHub and Hugging Face, and uses about 1 GB of memory while you're asking.", 74); if (aiState == "") Pills(0, new Pill("Download it", GetAi) { On = true }); }
         if (aiState != "") Words(aiState, 20); else row += Ui.S(34);
+        Title("Talking"); Check("Answer out loud", life.S.Talks, v => { life.S.Talks = v; if (!v) Voice.Stop(); }); Check("Listen for \"Sarathi\" or \"Hey Sarathi\"", life.S.Listens, v => { life.S.Listens = v; BeginInvoke((Action)(() => { Listen(); Build(); })); });
+        if (life.S.Listens) Words("The microphone stays on while this is on. This PC listens for the name by itself. After that, Windows' own voice typing takes down what you say, and it uses Microsoft's online service.", 56);
         Title("Web answers"); Check("Look up questions online", life.S.Web, v => { life.S.Web = v; BeginInvoke((Action)Build); });
         Words("General questions and news go to Wikipedia. Turn this off to keep every question on this PC.", 38);
         if (!life.S.Web) return;
@@ -124,6 +126,57 @@ public class Main : Form {
         var k = new TextBox { Font = Ui.F(13), BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Text0, UseSystemPasswordChar = true, AccessibleName = "Brave Search key, optional" }; k.HandleCreated += delegate { SendMessage(k.Handle, 0x1501, (IntPtr)1, "Brave Search key (optional)"); }; Put(k, 0, page.Width - Ui.S(70), Ui.S(26));
         Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() == "") return; try { Web.SaveKey(k.Text.Trim()); } catch (Exception e) { Bubble("I couldn't save the key. " + e.Message, false); } Build(); }) { Width = Ui.S(60) }); row += Ui.S(32);
         Words("Searches the whole web. Brave may charge you if you go past its free monthly credit.", 38);
+    }
+    void PostPart() {
+        Title("Calendar and Gmail"); Func<string, bool> say = why => { if (why != null) Bubble(why, false); BeginInvoke((Action)Build); return true; };
+        if (Post.HasCalendar) { Words("I can read your calendar.", 20); Pills(page.Width - Ui.S(70), new Pill("Remove", () => say(Post.SaveCalendar(""))) { Width = Ui.S(70) }); row += Ui.S(32); }
+        else { Words("In Google Calendar on the web: Settings, your calendar's name, then copy \"Secret address in iCal format\".", 38); var k = KeyBox("Calendar link"); k.UseSystemPasswordChar = true; Put(k, 0, page.Width - Ui.S(70), Ui.S(26)); Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() != "") say(Post.SaveCalendar(k.Text)); }) { Width = Ui.S(60) }); row += Ui.S(32); }
+        if (Post.HasGmail) { Words("I can read your Gmail.", 20); Pills(page.Width - Ui.S(70), new Pill("Remove", () => say(Post.SaveGmail("", ""))) { Width = Ui.S(70) }); row += Ui.S(32); }
+        else {
+            Words("Google makes a 16-letter app password for you. It needs 2-Step Verification switched on.", 38); var u = KeyBox("Gmail address"); Put(u, 0, page.Width - Ui.S(80), Ui.S(26)); Pills(page.Width - Ui.S(70), new Pill("Get one", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://myaccount.google.com/apppasswords") { UseShellExecute = true })) { Width = Ui.S(70) }); row += Ui.S(32);
+            var p = KeyBox("App password"); p.UseSystemPasswordChar = true; Put(p, 0, page.Width - Ui.S(70), Ui.S(26)); Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (u.Text.Trim() != "" && p.Text.Trim() != "") say(Post.SaveGmail(u.Text, p.Text)); }) { Width = Ui.S(60) }); row += Ui.S(32);
+        }
+        Words("I only read. I never send, move or delete email. Both stay on this PC, encrypted.", 38);
+    }
+    public readonly Remote Phone = new Remote();
+    void PhonePart() {
+        Title("Telegram"); Action<string> say = why => { if (why != null) Bubble(why, false); BeginInvoke((Action)Build); };
+        if (Remote.Saved) { Words(Phone.Code != "" ? "Send this code to your bot: " + Phone.Code : Phone.State != "" ? Phone.State : "I answer you on Telegram.", 20); Pills(page.Width - Ui.S(70), new Pill("Remove", () => { say(Phone.Save("")); life.S.TelegramChat = 0; life.Save(); }) { Width = Ui.S(70) }); row += Ui.S(32); }
+        else { Words("In Telegram, message @BotFather, send /newbot, and paste the token here.", 38); var k = KeyBox("Bot token (optional)"); k.UseSystemPasswordChar = true; Put(k, 0, page.Width - Ui.S(70), Ui.S(26)); Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() != "") say(Phone.Save(k.Text)); }) { Width = Ui.S(60) }); row += Ui.S(32); }
+        Words("From your phone I do lists, reminders, your calendar and questions. I never press or open anything here. Telegram can see these chats.", 38);
+    }
+    public void StartPhone() { Phone.Chat = life.S.TelegramChat; Phone.Ask = t => FromPhone(t, life, a => (string)Invoke((Func<string>)(() => Pc.Do(a, life, q => false, k => { })))); Phone.Changed = () => On(() => { life.S.TelegramChat = Phone.Chat; life.Save(); Build(); }); var h = Handle; Phone.Start(); }
+    /// A message from your own Telegram chat. Only the rules read it, so nothing in it can talk an AI into more.
+    public static string FromPhone(string t, Life life, Func<Act, string> run) {
+        t = t.Trim(); if (System.Text.RegularExpressions.Regex.IsMatch(t, "^/?(?:start|help)$")) return "Try: what's on my list, remind me at 6pm to call Sam, what's on my calendar tomorrow, or ask a question.";
+        string told = Extras.Recall(t, life.S.Memories); if (told != null) return "You told me: \"" + told + "\"."; var a = Rules.Parse(t);
+        try {
+            if (a == null || a.Skill == "ask") { if (!System.Text.RegularExpressions.Regex.IsMatch(t, "^(?:what|who|why|when|where|which|how|is|are|does|do|did|explain|tell me|define|translate)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return Remote.Refusal; return Ai.Ready ? Ai.Ask(t, s => { }) : "I need my offline AI to answer that."; }
+            if (!Remote.Allowed(a)) return Remote.Refusal; return Extras.Slow(a, life) ? Extras.Work(a, life, "") : run(a);
+        } catch (Exception) { return "I couldn't do that one."; }
+    }
+    TextBox KeyBox(string hint) { var k = new TextBox { Font = Ui.F(13), BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Text0, AccessibleName = hint }; k.HandleCreated += delegate { SendMessage(k.Handle, 0x1501, (IntPtr)1, hint); }; return k; }
+    void PilotPage() {
+        Title("Pilot mode"); Check("Let the genie press buttons in my apps", life.S.Pilot, v => { life.S.Pilot = v; BeginInvoke((Action)Build); });
+        Words("It reads the names of the buttons in a window, never a picture of your screen, and does one step at a time. It asks before sending, buying or deleting, and stays out of password and money apps.", 56);
+        Words("To stop it, press Esc twice or move the mouse.", 20); if (!life.S.Pilot) return;
+        Title("Try"); Pills(0, new[] { "open Calculator and add 12 and 30", "open Notepad and type hello" }.Select(s => new Pill(s, () => Submit(s), 11, 13)).ToArray()); row += Ui.S(32);
+        Title("A bigger AI for harder jobs (optional)");
+        if (PilotAi.HasKey) {
+            Words("For those jobs, the words in the window I'm using go to OpenRouter and the AI it picks. Card numbers, long codes and email addresses are taken out first.", 38); var m = KeyBox("Model (openrouter/free)"); m.Text = life.S.PilotModel; m.TextChanged += delegate { life.S.PilotModel = PilotAi.Model = m.Text.Trim(); }; m.Leave += delegate { life.Save(); };
+            Put(m, 0, page.Width - Ui.S(100), Ui.S(26)); Pills(page.Width - Ui.S(90), new Pill("Remove key", () => { PilotAi.SaveKey(""); Build(); }) { Width = Ui.S(90) }); row += Ui.S(32); return;
+        }
+        var k = KeyBox("OpenRouter key (optional)"); k.UseSystemPasswordChar = true; Put(k, 0, page.Width - Ui.S(70), Ui.S(26));
+        Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() == "") return; try { PilotAi.SaveKey(k.Text.Trim()); } catch (Exception e) { Bubble("I couldn't save the key. " + e.Message, false); } Build(); }) { Width = Ui.S(60) }); row += Ui.S(32);
+        Words("Without a key, everything stays on this PC. With one, the words in the window I'm using go online for harder jobs.", 38);
+    }
+    readonly Pilot pilot = new Pilot(); bool wired;
+    void Drive(string text) {
+        if (pilot.Running) { Bubble("I'm already busy with something. Press Esc twice to stop me.", false); return; }
+        if (!wired) { wired = true; PilotAi.Model = life.S.PilotModel ?? ""; pilot.Status = s => On(() => { if (s != "") pet.Tell(s); }); pilot.Fly = r => On(() => pet.FlyOver(r)); pilot.OpenApp = n => (string)Invoke((Func<string>)(() => { try { return Pc.Do(n[0] == '?' ? new Act("search", n.Substring(1)) : new Act("open", n), life, q => false, pet.Trick); } catch (Exception e) { return "That didn't open: " + e.Message; } }));
+            pilot.Sure = q => (bool)Invoke((Func<bool>)(() => { using (var top = new Form { TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, -2000), Size = new Size(1, 1) }) { top.Show(); top.Activate(); return MessageBox.Show(top, q, "Sarathi is waiting for you", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes; } })); }
+        var h = Handle; asking = true; var b = Bubble("Working in your apps\u2026 Esc twice stops me.", false); Hide();
+        new Thread(() => { string r = pilot.Run(PilotRules.Steps(text)); On(() => { asking = false; if (!b.IsDisposed) Write(b, r); Aloud(r); pet.Say(r, Mood.Happy); }); }) { IsBackground = true }.Start();
     }
     void On(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch (InvalidOperationException) { } }
     void GetAi() { aiState = "Starting\u2026"; Build(); new Thread(() => { string end = "Your offline AI is ready. Ask me something!"; try { Ai.Install(s => On(() => { aiState = s; })); } catch (Exception e) { end = "I couldn't get the AI. " + e.Message; } On(() => { aiState = ""; Bubble(end, false); Build(); pet.Say(end, Mood.Happy); }); }) { IsBackground = true }.Start(); }
@@ -138,14 +191,38 @@ public class Main : Form {
     void Write(Art b, string text) { int before = b.AccessibleName == null ? 0 : b.Height; b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); if (before > 0) foreach (Control c in chat.Controls) if (c.Top > b.Top) c.Top += b.Height - before; b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
 
     public void Submit(string text) {
-        text = text.Trim(); if (text == "") return; Bubble(text, true); List<Act> plan;
+        text = text.Trim(); if (text == "") return; heard = false; Voice.Stop(); Bubble(text, true); List<Act> plan;
+        string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps; string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } var first = Rules.Parse(text);
+        var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (sw.Success) { life.S.Pilot = !sw.Value.ToLower().Contains("off"); life.Save(); Bubble(life.S.Pilot ? "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me." : "Pilot mode is off.", false); Build(); return; }
+        if (!(first != null && first.Skill == "routine") && PilotRules.Wants(text, x => Rules.Parse(x) != null)) {
+            if (life.S.Pilot) { Drive(text); return; }
+            var st = PilotRules.Steps(text); if (Rules.Parse(text) == null && st.Count > 0 && st[0].Kind != "open") { Bubble("I can do that in Pilot mode, where I press buttons in other apps for you. To turn it on, type: pilot mode on", false); return; }
+        }
         plan = Brain.Plan(text); if (plan.Count == 1 && plan[0].Skill == "clear") { foreach (Control c in chat.Controls.Cast<Control>().ToArray()) c.Dispose(); chat.Controls.Clear(); Fit(); return; }
         foreach (var a in plan.Take(6)) {
-            if (a.Skill == "ask") { Answer(a.Text); continue; }
+            if (a.Skill == "ask") { Answer(a.Text); continue; } if (Extras.Slow(a, life)) { Work(a); continue; }
+            if (a.Skill == "again") { string s = last; if (s == "") Reply("There's nothing to read yet."); else Voice.Say(s); continue; }
+            if (a.Skill == "wake") { life.S.Listens = a.Text == "on"; life.Save(); Listen(); Reply(!life.S.Listens ? "I've stopped listening." : "Say \"Sarathi\" or \"Hey Sarathi\", then what you want."); continue; }
             string r; try { r = Pc.Do(a, life, q => MessageBox.Show(this, q, "Sarathi", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes, pet.Trick); } catch (Exception e) { r = "That didn't work: " + e.Message; }
-            Bubble(r, false);
+            Reply(r);
         }
         if (Stamp() != stamp) Build();
+    }
+    string last = "", queue = ""; void Aloud(string s) { last = s; if (life.S.Talks) { queue = Voice.Talking ? queue + "\n" + s : s; Voice.Say(queue); } }
+    void Reply(string s) { Bubble(s, false); Aloud(s); }
+    /// The jobs that take a moment: weather, the morning brief, the clipboard, the screen and the PC's health.
+    void Work(Act a) {
+        string clip = a.Skill.StartsWith("clip") ? Extras.Clip() : ""; var b = Bubble("One moment\u2026", false);
+        new Thread(() => { string r; try { r = Extras.Work(a, life, clip); } catch (Exception e) { r = "That didn't work: " + e.Message; } On(() => { if (!b.IsDisposed) Write(b, r); Aloud(r); }); }) { IsBackground = true }.Start();
+    }
+    // --- "Hey Sarathi": opens this window, starts Windows' voice typing, and sends it when you stop talking
+    Ear ear; bool heard; System.Windows.Forms.Timer hush; string typed = ""; DateTime since;
+    public void Listen() {
+        if (ear != null) { ear.Dispose(); ear = null; } if (!life.S.Listens || Pinned) return;
+        try { ear = new Ear { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (!Visible) Open(); ask.Text = typed = ""; ask.Focus(); heard = true; since = DateTime.Now; var t = new System.Windows.Forms.Timer { Interval = 350 }; t.Tick += delegate { t.Dispose(); if (ask.Focused) Ear.VoiceTyping(); }; t.Start(); }) }; ear.Start(); }
+        catch (Exception e) { life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
+        if (hush == null) { hush = new System.Windows.Forms.Timer { Interval = 300 }; hush.Tick += delegate { if (!heard) return; if (ask.Text != typed) { typed = ask.Text; since = DateTime.Now; } double q = (DateTime.Now - since).TotalSeconds; if (typed.Trim() != "" && q > 2) { string s = typed; ask.Text = ""; Submit(s); } else if (q > 15) heard = false; }; hush.Start(); }
     }
     void Answer(string q) {
         bool web = life.S.Web && Web.Wants(q);
@@ -153,7 +230,7 @@ public class Main : Form {
         if (asking) { Bubble("One question at a time, please. I'm still thinking.", false); return; }
         asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue;
         Action<string> live = s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (!b.IsDisposed) Write(b, s); }); };
-        new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; if (!b.IsDisposed) { Write(b, a); if (links != null) Sources(links); } }); }) { IsBackground = true }.Start();
+        new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; if (!b.IsDisposed) { Write(b, a); Aloud(a); if (links != null) Sources(links); } }); }) { IsBackground = true }.Start();
     }
     /// The web first, then the AI's own memory. Without the AI, the best passage found is still an answer.
     public static string Think(string q, bool web, Action<string> live, out List<Note> links) {

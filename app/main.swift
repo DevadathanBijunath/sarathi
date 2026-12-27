@@ -6,6 +6,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let store = Store()
     let life = Life(prefs: testing ? UserDefaults(suiteName: "local.sarathi.test")! : .standard)
     var brain: Brain!
+    var pilot: Pilot!
     var box: CommandBox!
     var item: NSStatusItem!
     let popover = NSPopover()
@@ -25,7 +26,16 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.behavior = .transient; popover.delegate = self; popover.animates = false  // opens and closes at once
         pet = Pet(store: store, life: life, onClick: { [weak self] v in self?.toggle(from: v, edge: .maxY) }, menu: { [weak self] in self?.menu() ?? NSMenu() })
         pet.panelOpen = { [weak self] in self?.popover.isShown == true || self?.box.isOpen == true }
+        pilot = Pilot(); brain.pilot = pilot; brain.say = { [weak self] t in self?.pet.say(t, .happy) }
+        pilot.openApp = { [weak self] n in self?.brain.perform(.open(n)) ?? "" }
+        pilot.search = { [weak self] q, s in self?.brain.perform(.search(q, s)) ?? "" }
+        pilot.fly = { [weak self] r in self?.pet.fly(over: r) }
+        pilot.$status.removeDuplicates().sink { [weak self] t in if !t.isEmpty { self?.pet.tell(t) } }.store(in: &subs)
         store.life = life
+        Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); if !self.box.isOpen { self.box.toggle() } }
+        Ear.shared.heard = { [weak self] t in self?.brain.submit(t) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
+        if Ear.on, !testing { Ear.shared.set(true) }
+        Remote.shared.ask = { [weak self] t in await self?.brain.fromPhone(t) ?? "" }; if !testing { Remote.shared.start() }
         store.onEvent = { [weak self] t, m, a in self?.pet.say(t, m, a) }
         life.say = { [weak self] t, m in self?.pet.say(t, m) }
         life.notify = { [weak self] t, x in self?.store.alertMac(t, x); self?.store.alertPhone(t, x, tag: t) }
@@ -147,6 +157,10 @@ extension App {
         func at(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
         var bad = 0
         func check(_ name: String, _ ok: Bool) { if !ok { bad += 1 }; print(ok ? "ok  " : "FAIL", name) }
+        if CommandLine.arguments.contains("--form") {
+            Task { @MainActor in try? await Task.sleep(for: .seconds(1.5)); await pilotForm(self.pilot, self.pet, check, { shot($0, $1) }); print("failures:", bad); NSApp.terminate(nil) }
+            return
+        }
         if CommandLine.arguments.contains("--press") {
             func press() { let v = pet.view as! PetView; v.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: v.body.midX, y: v.body.midY), modifierFlags: [], timestamp: 0, windowNumber: v.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!) }
             var x = 0.0
@@ -161,7 +175,8 @@ extension App {
             return
         }
         var opened: [String] = []
-        brain.openURL = { opened.append($0.absoluteString) }; brain.openApp = { opened.append($0); return $0 != "nonsense" }
+        brain.openURL = { opened.append($0.absoluteString) }; brain.openApp = { opened.append($0); return true }
+        brain.openIn = { opened.append("\($1): \($0.absoluteString)"); return true }; brain.findApp = { Places.app($0, loose: $1, ["notes": "Notes", "google chrome": "Google Chrome", "visual studio code": "VS Code", "obsidian": "Obsidian", "obsidianbar": "ObsidianBar", "imovie": "iMovie"]) }
         life.clearDone(); life.s.todos.forEach(life.remove); life.s.reminders.forEach(life.cancel); life.stop()
         // commands
         _ = brain.run("focus 40 maths homework"); check("focus 40 task", life.focusing && life.s.length == 40 && life.s.task == "maths homework")
@@ -180,7 +195,27 @@ extension App {
         func hm(_ d: Date?) -> String { let c = Calendar.current.dateComponents([.hour, .minute], from: d ?? .distantPast); return "\(c.hour!):\(c.minute!)" }
         check("times", hm(Brain.next(5, 30, "pm", from: noon)) == "17:30" && hm(Brain.next(5, 30, nil, from: noon)) == "17:30" && hm(Brain.next(12, 0, "am", from: noon)) == "0:0" && Brain.next(25, 0, nil) == nil)
         _ = brain.run("open youtube.com"); _ = brain.run("open Notes"); check("open", opened == ["https://youtube.com", "Notes"])
-        check("unknown things are refused or asked", brain.run("open nonsense")!.contains("can't find") && brain.run("what is a monad") == nil && brain.run("add 2 and 3") == nil)
+        check("unknown things are refused or asked", brain.run("open nonsense")!.contains("searched Google") && opened.last == "https://www.google.com/search?q=nonsense" && brain.run("what is a monad") == nil && brain.run("add 2 and 3") == nil)
+        // memory, routines and the rest
+        _ = brain.run("remember that I parked on level 3"); _ = brain.run("remember my locker number is 214"); _ = brain.run("remember that I parked on level 3"); let mem = life.s.memories ?? []
+        check("remembers what you say, once", mem.count == 2); check("answers from memory", Extras.recall("where did I park?", mem) == "I parked on level 3" && Extras.recall("what's my locker number", mem) == "my locker number is 214" && Extras.recall("what's my shoe size", mem) == nil && Extras.recall("what is a number", mem) == nil)
+        check("won't keep secrets", brain.run("remember that my password is tiger5")!.contains("don't keep") && brain.run("remember my card is 4111 1111 1111 1111")!.contains("don't keep") && life.s.memories?.count == 2)
+        _ = brain.run("forget about the locker"); check("forgets when asked", life.s.memories == ["I parked on level 3"]); _ = brain.run("forget everything"); check("forgets everything", life.s.memories?.isEmpty == true)
+        _ = brain.run("when I say movie time, volume 40, mute and open netflix"); check("learns a routine", life.s.routines?["movie time"] == "volume 40, mute and open netflix"); check("splits a routine into steps", Rules.parts(life.s.routines?["movie time"] ?? "").count == 3)
+        check("a routine can't hide a command", brain.run("when I say help, open netflix")!.contains("already") && life.s.routines?["help"] == nil); _ = brain.run("forget the movie time routine"); check("drops a routine", life.s.routines?.isEmpty == true)
+        _ = brain.run("I live in Kochi"); check("knows your city", life.s.city == "Kochi")
+        let places: [[String: Any]] = [["name": "Kochi", "country_code": "JP", "country": "Japan", "population": 332059.0], ["name": "Kochi", "country_code": "IN", "country": "India", "population": 604696.0]]
+        check("picks the right place", Extras.pick(places, "", "JP")?["country"] as? String == "Japan" && Extras.pick(places, "", "US")?["country"] as? String == "India" && Extras.pick(places, "japan", "IN")?["country"] as? String == "Japan")
+        check("reads a forecast", Extras.forecast("Kochi", (try? JSONSerialization.jsonObject(with: Data(#"{"current":{"temperature_2m":29.0,"weather_code":0},"daily":{"temperature_2m_max":[33.0,33.2],"temperature_2m_min":[25.8,25.4],"precipitation_probability_max":[53,0],"weather_code":[51,3]}}"#.utf8))) as? [String: Any] ?? [:]) == "Kochi: 29° and clear now. Today 26–33°, drizzle, 53% chance of rain. Tomorrow 25–33°, cloudy, 0% chance of rain.")
+        check("Telegram can't press or open things", ["what's on my list", "remind me at 6pm to call sam", "what's on my calendar tomorrow", "weather in kochi"].allSatisfy { Rules.parse($0).map(Remote.allowed) == true } && ["open safari", "lock the screen", "restart my mac", "take a screenshot", "check my email", "what's on my clipboard", "what's on my screen", "close chrome", "forget everything", "show my phone", "email sam that i'm late"].allSatisfy { Rules.parse($0).map(Remote.allowed) != true })
+        check("hears its name", Ear.command("hey Sarathi open notes") == "open notes" && Ear.command("so then hey sarah tea what time is it") == "what time is it" && Ear.command("Hey, Sarathi") == "" && Ear.command("Sarah said hey to me") == nil && Ear.command("hey Sarah how are you") == nil && Ear.command("Sarathi, open notes") == "open notes" && Ear.command("Seraphi, what time is it?") == "what time is it?" && Ear.command("I met Sarathi yesterday") == nil && Ear.command("Sarathi is my cousin") == nil && Ear.command("Sarah, how are you?") == nil)
+        let pic = NSImage(size: NSSize(width: 700, height: 120)); pic.lockFocus(); NSColor.white.setFill(); NSRect(x: 0, y: 0, width: 700, height: 120).fill(); ("The meeting moved to Friday" as NSString).draw(at: NSPoint(x: 20, y: 40), withAttributes: [.font: NSFont.systemFont(ofSize: 40), .foregroundColor: NSColor.black]); pic.unlockFocus()
+        let pf = URL(fileURLWithPath: dir + "/words.png"); try? NSBitmapImageRep(data: pic.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: pf); check("reads words in a picture", Extras.words(in: pf).contains("meeting moved to Friday"))
+        let st = Extras.status(); check("checks this Mac", st.contains("Memory") && st.contains("GB")); print("    ", st.replacingOccurrences(of: "\n", with: " "))
+        check("adds up app time", Extras.showTime(["Safari": 3700, "Notes": 600, "X": 5]) == "Today: 1 h 11 min in all.\n• Safari: 1 h 1 min\n• Notes: 10 min")
+        opened = []; for t in ["open vs code", "open chrome", "open code", "open obsidian", "open google", "open github in chrome", "open bbc.co.uk/news", "search for red shoes in safari", "directions to Kochi airport", "search for a & b on google maps", "play lofi on spotify"] { _ = brain.run(t) }
+        check("opens apps, sites and searches", opened == ["VS Code", "Google Chrome", "VS Code", "Obsidian", "https://google.com", "Google Chrome: https://github.com", "https://bbc.co.uk/news", "Safari: https://www.google.com/search?q=red%20shoes", "https://www.google.com/maps/dir/?api=1&destination=Kochi%20airport", "https://www.google.com/maps/search/?api=1&query=a%20%26%20b", "https://open.spotify.com/search/lofi"]); if bad > 0 { print(opened) }
+        check("knows a site's own tab", Places.isTab("(3) lofi - YouTube", "youtube") && Places.isTab("GitHub", "github") && !Places.isTab("Why I left YouTube today", "youtube") && !Places.isTab("My essay - Google", "google"))
         if let s = store.sessions.first(where: { $0.host != nil }) { check("chat link", store.jump(s)?.absoluteString.hasPrefix("claude://code/continue?session=local_") == true) }
         check("general questions may go online, personal ones never do", ["why is the sky blue", "who wrote hamlet", "tell me about lions", "what's the news"].allSatisfy(Web.wants) && !["what should i cook tonight", "how tall is he", "what is my password", "who are you", "write a poem about rain", "do you like me"].contains(where: Web.wants))
         let day = "'''Science'''\n*[[Moon]]\n**The [[NASA|space agency]] lands a ''probe'' on the Moon. [https://example.org/moon (Reuters)]\n'''Sport'''\n*[[Cricket]]\n**India win the match. [https://example.org/a (AP)] [https://example.org/b (BBC)]\n*No source here", news = Web.stories(day, [])
@@ -194,9 +229,9 @@ extension App {
         at(6) { self.pet.trick("chase") }
         at(9) { self.life.focus(25, "Chemistry") }; at(10) { shot(self.pet.view, "focus") }
         let tab = UserDefaults.standard.string(forKey: "tab")
-        for (i, n) in ["Home", "Focus", "Devices", "Style"].enumerated() {
-            at(10.5 + Double(i) * 1.6) { UserDefaults.standard.set(n, forKey: "tab"); if !self.popover.isShown { self.clicked() } }
-            at(11.9 + Double(i) * 1.6) { shot(self.popover.contentViewController?.view, n); print(n, self.popover.contentSize) }
+        for (i, n) in ["Home", "Focus", "Devices", "Style", "Setup"].enumerated() {
+            at(10.5 + Double(i) * 1.3) { UserDefaults.standard.set(n, forKey: "tab"); if !self.popover.isShown { self.clicked() } }
+            at(11.6 + Double(i) * 1.3) { shot(self.popover.contentViewController?.view, n); print(n, self.popover.contentSize) }
         }
         at(17.4) { self.popover.close(); check("panel closes", !self.popover.isShown); UserDefaults.standard.set(tab, forKey: "tab"); self.box.toggle()
             self.brain.lines = []; self.brain.submit("I have a biology test tomorrow, put revising on my list and start a 45 minute timer for it") }
@@ -205,14 +240,42 @@ extension App {
     }
 }
 testing = CommandLine.arguments.contains("--selftest")
+// `SARATHI --more weather Kochi` does one of the slower jobs for real and prints the answer.
+if let i = CommandLine.arguments.firstIndex(of: "--more"), CommandLine.arguments.count > i + 1 {
+    testing = true; let a = CommandLine.arguments, b = Brain(store: Store(), life: Life(prefs: UserDefaults(suiteName: "local.sarathi.test")!)); b.life.live(in: "Kochi")
+    Task { @MainActor in if a[i + 1] == "about" { print((try? await AppleAI.about(a.dropFirst(i + 2).joined(separator: " "), "summarize this")) ?? "nothing"); exit(0) }; print(await b.more(a[i + 1], a.dropFirst(i + 2).joined(separator: " "))); exit(0) }
+    RunLoop.main.run()
+}
 if let i = CommandLine.arguments.firstIndex(of: "--eval"), CommandLine.arguments.count > i + 1 {
-    let f = CommandLine.arguments[i + 1]
+    let f = CommandLine.arguments[i + 1]; Rules.clock = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: Date())
     Task { await evaluate(f); exit(0) }
     dispatchMain()
 }
 if let i = CommandLine.arguments.firstIndex(of: "--web") {
     let a = Array(CommandLine.arguments.dropFirst(i + 1))
     Task { await webTest(a); exit(0) }
+    dispatchMain()
+}
+if let i = CommandLine.arguments.firstIndex(of: "--hear") {
+    setvbuf(stdout, nil, _IONBF, 0); Task { await Ear.test(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; RunLoop.main.run()
+}
+if let i = CommandLine.arguments.firstIndex(of: "--tongue") {
+    setvbuf(stdout, nil, _IONBF, 0); Task { for t in CommandLine.arguments[(i + 1)...] { let l = Tongue.of(t); var e = "-"; if let l { e = await Tongue.english(t, l) ?? "not downloaded" }; print(l ?? "en", "|", t, "|", e, "|", Rules.parse(l == nil ? t : e)?.key ?? "?") }; exit(0) }; RunLoop.main.run()
+}
+if let i = CommandLine.arguments.firstIndex(of: "--post"), CommandLine.arguments.count > i + 2 {
+    let a = Array(CommandLine.arguments.dropFirst(i + 1)); Task { await postTest(a); exit(0) }; dispatchMain()
+}
+if let i = CommandLine.arguments.firstIndex(of: "--telegram"), CommandLine.arguments.count > i + 1, CommandLine.arguments[i + 1].hasPrefix("http://127.0.0.1:") {
+    testing = true; let base = CommandLine.arguments[i + 1]
+    Task { @MainActor in
+        let b = Brain(store: Store(), life: Life(prefs: UserDefaults(suiteName: "local.sarathi.test")!)), r = Remote.shared; r.ask = { await b.fromPhone($0) }; r.base = base + "/bot"; r.testToken = "1"; r.start()
+        _ = try? await URLSession.shared.data(from: URL(string: base + "/code/" + r.code)!); r.start0(); try? await Task.sleep(for: .seconds(8)); exit(0)
+    }
+    RunLoop.main.run()
+}
+if let i = CommandLine.arguments.firstIndex(of: "--pilot"), CommandLine.arguments.count > i + 1 {
+    let a = Array(CommandLine.arguments.dropFirst(i + 1))
+    Task { await pilotTest(a); exit(0) }
     dispatchMain()
 }
 let delegate = App()

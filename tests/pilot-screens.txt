@@ -1,0 +1,156 @@
+# Made-up windows and jobs, to score how well an AI picks the next step. "already" lists what was done before; "or" separates right answers.
+@ Notes | Notes
+button New Note
+button Delete
+button Share
+field Search
+item Shopping, yesterday
+item Homework, Monday
+text All iCloud
+? make a new note => click|New Note
+? find my note about pancakes => type|pancake|Search
+? open the homework note => click|Homework, Monday
+? make a new note; already pressed New Note => finished
+@ Clock | Alarms
+button World Clock
+button Alarms
+button Stopwatch
+button Timers
+button Add Alarm
+button Edit
+switch 7:00 AM off
+text Alarms
+? create a new alarm => click|Add Alarm
+? time how fast I can run => click|Stopwatch
+? turn on my 7 o'clock alarm => click|7:00 AM
+@ Settings | Display
+button Bluetooth
+button Wi-Fi
+button Display
+button Sound
+button Keyboard
+switch Night Shift off
+switch True Tone on
+button Resolution
+text Display
+? make the screen warmer at night => click|Night Shift
+? change how loud the alerts are => click|Sound
+? connect my new headphones => click|Bluetooth
+@ Music | Home
+field Search
+button Home
+button New
+button Radio
+button Play
+button Next
+button Previous
+button Repeat
+button Shuffle
+item Top Hits
+item Calm Piano
+? listen to the radio => click|Radio
+? play the songs in a random order => click|Shuffle
+? find songs by Adele => type|adele|Search
+? skip this song => click|Next
+@ Paint | Untitled
+button Pencil
+button Eraser
+button Fill
+button Text
+button Undo
+button Rectangle
+button Oval
+button Save
+switch Red off
+switch Blue on
+? go back one step, I made a mistake => click|Undo
+? choose the red colour => click|Red
+? draw a circle => click|Oval
+@ Files | Downloads
+button New Folder
+button Move to Trash
+button Sort by
+button Get Info
+field Search
+item photo.jpg
+item report.pdf
+item music
+? put the files in order => click|Sort by
+? see how big report.pdf is => click|report.pdf or click|Get Info
+? make a folder for school => click|New Folder
+@ Calendar | December 2026
+button Today
+button Day
+button Week
+button Month
+button Year
+button Previous
+button Next
+button New Event
+field Search
+? show the whole year => click|Year
+? add a dentist visit => click|New Event
+? go to today => click|Today
+? show the whole year; already pressed Year => finished
+@ Browser | Wikipedia
+field Address and search bar
+button Back
+button Forward
+button Reload
+button New Tab
+link Main page
+link Random article
+link Donate
+link Contents
+field Search Wikipedia
+? show me a surprise article => click|Random article
+? look up volcanoes => type|volcano|Search Wikipedia or type|volcano|Address and search bar
+? go back to the last page => click|Back
+? this page looks broken, load it again => click|Reload
+@ Mail | Inbox
+button Compose
+button Refresh
+button Archive
+button Junk
+button Flag
+button Settings
+field Search mail
+item Bank holiday plans
+item Invoice March
+? write to grandma => click|Compose
+? mark this as important => click|Flag
+? find the email about tickets => type|ticket|Search mail
+@ Photos | Library
+button Rotate
+button Crop
+button Zoom In
+button Zoom Out
+button Slideshow
+button Albums
+button Favourite
+? make the picture bigger on screen => click|Zoom In
+? cut off the edges of this photo => click|Crop
+? show all my photos one after another => click|Slideshow
+@ Word | Document1
+button Bold
+button Italic
+button Underline
+button Bullets
+button Align Centre
+button Font Size
+button Spelling
+button Insert Table
+button Insert Picture
+? check my writing for mistakes => click|Spelling
+? put this line in the middle => click|Align Centre
+? make the letters thicker => click|Bold
+? add a photo here => click|Insert Picture
+@ Video | Holiday.mp4
+button Pause
+button Mute
+button Subtitles
+button Full Screen
+button Speed
+button Volume
+? show the words people are saying => click|Subtitles
+? make it fill the whole screen => click|Full Screen

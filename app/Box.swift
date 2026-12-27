@@ -77,7 +77,7 @@ struct BoxView: View {
                                     .background(RoundedRectangle(cornerRadius: 10).fill(l.me ? style.tint.opacity(0.25) : Color.primary.opacity(0.07)))
                                     .frame(maxWidth: .infinity, alignment: l.me ? .trailing : .leading).id(l.id)
                             }
-                            if brain.thinking { Text(brain.looking ? "Looking it up online…" : "Thinking… (free, on this Mac)").font(.system(size: 12)).foregroundStyle(.secondary) }
+                            if brain.thinking { Text(brain.pilot?.running == true ? "Working in your apps… Esc twice stops me" : brain.looking ? "Looking it up online…" : "Thinking… (free, on this Mac)").font(.system(size: 12)).foregroundStyle(.secondary) }
                         }.padding(12)
                     }.frame(maxHeight: 280).fixedSize(horizontal: false, vertical: brain.lines.count < 5)
                         .onChange(of: brain.lines.count) { if let i = brain.lines.last?.id { withAnimation { sv.scrollTo(i, anchor: .bottom) } } }

@@ -18,10 +18,12 @@ cat > "$b/Info.plist" <<PLIST
 <key>CFBundleName</key><string>SARATHI</string>
 <key>CFBundleExecutable</key><string>SARATHI</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleShortVersionString</key><string>1.4</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>NSLocalNetworkUsageDescription</key><string>Connects to your phone and laptop on your home network.</string>
+<key>NSMicrophoneUsageDescription</key><string>Listens for “Sarathi”, only when you turn that on. No sound is saved or sent.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Turns what you say into words, on this Mac.</string>
 <key>NSAppleEventsUsageDescription</key><string>Shows notices and file pickers.</string>
 </dict></plist>
 PLIST

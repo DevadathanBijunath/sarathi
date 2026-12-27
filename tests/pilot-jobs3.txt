@@ -1,0 +1,107 @@
+# More jobs in made-up apps. Its first run was unseen; after that it was used to fix mistakes.
+@ chat | Messages | Chats
+button New Group -> newgroup
+button Settings -> chatset
+search Search chats
+item Anu
+@ newgroup | Messages | New Group
+field Group name
+button Cancel -> chat
+button Create -> groupsaved if Group name~cricket
+@ groupsaved | Messages | Cricket
+text Cricket group created
+button Info
+@ chatset | Messages | Settings
+item Chat Wallpaper
+item Text Size -> textsize
+item Notifications -> notif
+@ textsize | Messages | Text Size
+item Small
+item Medium
+item Large -> textlarge
+@ textlarge | Messages | Text Size
+item Small
+item Medium
+item Large, selected
+@ notif | Messages | Notifications
+button Turn off sounds -> quiet
+button Show previews
+@ quiet | Messages | Notifications
+button Turn on sounds
+button Show previews
+@ rec | Recorder | Recordings
+button Record -> recording
+item Lecture 1
+@ recording | Recorder | Recording
+button Pause
+button Stop -> rec
+text 00:01
+@ slide | Slides | Untitled
+button New Slide -> slide2
+button Themes -> themes
+button Present
+@ slide2 | Slides | Untitled
+text Slide 2 of 2
+button New Slide
+button Themes -> themes
+@ themes | Slides | Themes
+item Ocean -> ocean
+item Forest
+item Plain
+@ ocean | Slides | Untitled
+text Theme: Ocean
+button New Slide
+@ weather | Weather | Kochi
+button Places -> places
+button Units -> units
+@ places | Weather | Places
+button Add place -> addplace
+item Kochi
+@ addplace | Weather | Add Place
+field City
+button Add -> placesaved if City~delhi
+button Cancel -> places
+@ placesaved | Weather | Places
+item Kochi
+item Delhi
+@ units | Weather | Units
+item Celsius, selected
+item Fahrenheit -> fahr
+@ fahr | Weather | Units
+item Celsius
+item Fahrenheit, selected
+@ web | Browser | Example page
+button Bookmarks -> marks
+button Tools -> tools
+button Reload
+field Address
+@ tools | Browser | Tools
+item Zoom -> zoom
+item Print
+item Translate -> translated
+@ translated | Browser | Example page
+text Page translated to English
+@ zoom | Browser | Zoom
+button Bigger -> bigger
+button Smaller
+@ bigger | Browser | Zoom
+text 110%
+button Bigger
+button Smaller
+@ marks | Browser | Bookmarks
+button Add this page -> marked
+item News
+@ marked | Browser | Bookmarks
+item News
+item Example page
+? chat: make a group called cricket => groupsaved
+? chat: make the words bigger => textlarge
+? chat: stop the message sounds => quiet
+? rec: record my voice => recording
+? slide: add another slide => slide2
+? slide: give it an ocean look => ocean
+? weather: add Delhi to my places => placesaved
+? weather: show temperatures in fahrenheit => fahr
+? web: translate this page => translated
+? web: zoom in on the page => bigger
+? web: bookmark this page => marked

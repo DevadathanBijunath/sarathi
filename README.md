@@ -22,15 +22,59 @@ Press **Control-Option-C** on a Mac, or **Ctrl+Alt+C** on Windows, and type:
 | `start a 25 minute maths timer` | starts a focus timer, and hides distracting apps |
 | `remind me tomorrow at 7am to pack my bag` | sets a reminder |
 | `set volume to 30`, `pause the music`, `close chrome` | does it |
+| `open youtube, gmail and notes` | opens all three |
+| `open github in chrome`, `open bbc.com` | opens the site, in the browser you name |
+| `search for shoes on flipkart`, `google red pandas` | goes straight to the results |
+| `directions to the airport`, `show me pictures of red pandas` | opens Google Maps or Google Images |
 | `find my essay file`, `open downloads`, `take a screenshot` | does it |
 | `what's 15% of 240`, `5 km to miles` | works it out exactly |
 | `email my teacher that I'm ill` | opens a draft. You press Send |
 | `make a birthday invitation` | opens free designs to start from |
 | `open notes and remind me at 5pm to call sam` | does both |
 | `why is the sky blue` | looks it up, answers in a sentence or two, and links the pages it used |
+| `remember that I parked on level 3`, then `where did I park` | remembers, and tells you later. It won't keep passwords or card numbers |
+| `when I say movie time, volume 40 and open Netflix` | learns it. Then just say `movie time` |
+| `good morning` | the date, weather, reminders, to-dos and top news |
+| `weather in Paris`, `I live in Kochi` | today and tomorrow, in words |
+| `what's on my screen`, `summarize my clipboard` | reads the words and explains them, on your computer |
+| `how's my computer`, `what apps did I use today` | memory, disk space, and time in each app |
+| `when's my first meeting`, `am I free tomorrow at 3pm` | reads your Google Calendar |
+| `add dentist to my calendar on Friday at 4pm` | fills in the event. You press Save |
+| `any new emails`, `read my latest email from Priya` | reads your Gmail. It never sends, moves or deletes |
+| `abre a calculadora`, `adiciona leite na minha lista` | understands Portuguese and answers in it. Hindi too, once you download it (Mac only) |
+| `talk to me`, `start listening` | answers out loud, and wakes to "Sarathi" or "Hey Sarathi" |
 | `what's the news`, `latest news about India` | today's stories, each with a link to the newspaper |
 
-**What it won't do:** send messages, call people, pay, book, post or delete. It opens the right place or a draft and leaves the last step to you. It can't click around inside other apps.
+**What it won't do:** send messages, call people, pay, book, post or delete. It opens the right place or a draft and leaves the last step to you. In Pilot mode, it asks before it presses anything like that.
+
+## Pilot mode: it uses your apps for you
+
+Off until you turn it on: type `pilot mode on`. On a Mac, macOS also asks you to allow SARATHI under Accessibility. Then the genie flies to each button and presses it:
+
+| You type | It does |
+|---|---|
+| `open Calculator and add 12 and 30` | presses the buttons and tells you the answer |
+| `click Save`, `turn on dark mode`, `scroll down` | does it in the app you were using |
+| `in Notes, click New Note and type buy milk` | does each step in order |
+| `open YouTube, search for lofi and click Shorts` | searches, then presses the button on the page |
+| `drag Essay into the Science folder` | drags it with the mouse |
+| `open Clock and set an alarm for 7` | works out the steps by itself, and carries on until it's done |
+
+**How it works:** it reads the names of the buttons in one window, never a picture of your screen. It does one step, looks again, and tells you what it really pressed.
+
+**Staying safe:** it asks before buttons like Send, Buy or Delete. It stops at password boxes, and stays out of password, money and command-line apps. Press **Esc twice** or move the mouse to stop it. These checks go by names, so a badly named button could slip through. Watch it while it works.
+
+**How good is it?** Naming the button works best. For jobs in your own words, I wrote 11 new ones in made-up apps, each needing 1 to 4 steps. On the first try, the Mac finished all 11 and Windows finished 8. Real apps are messier, so expect less. On Windows, where the AI is smaller, it asks before its first guess. For harder jobs you can add your own [OpenRouter](https://openrouter.ai) key. The words in the window it's using then go to OpenRouter and the AI it picks, with long numbers and email addresses taken out. I tested that part with a stand-in, not a real key.
+
+## Your calendar, Gmail and Telegram
+
+All three are optional and off until you add them, in the **Setup** tab.
+
+- **Calendar:** paste your calendar's "Secret address in iCal format" from Google Calendar's settings. Other calendars that give an `.ics` link should work too. Google can take a few hours to show new events there.
+- **Gmail:** add your address and an [app password](https://myaccount.google.com/apppasswords), never your normal password. An app password can do more than read, so remove it at Google if you stop using this. Sarathi opens the inbox read-only.
+- **Telegram:** make a bot with @BotFather and paste its token. Send the bot the 6-digit code Sarathi shows you, and it answers that one chat only. From there it does lists, reminders, timers, your calendar, the weather and questions. It won't open, press or send anything, or read your email. Telegram can see those chats.
+
+I tested these with stand-ins, not real accounts, so please tell me how it goes.
 
 ## How it understands you
 
@@ -42,7 +86,7 @@ Three steps, fastest first:
 
 Whatever step understands you, the result is always one of a fixed list of skills. The AI never runs commands of its own, and nothing it reads online can make it do something.
 
-**Looking things up:** facts and news come from Wikipedia, with no account needed. To search the whole web, add your own [Brave Search key](https://brave.com/search/api/) in the **Home** tab on a Mac or the **AI** tab on Windows. Brave asks for a card and may charge you if you go past its free monthly credit. I tested that part with a stand-in for Brave, not a real key, so please tell me how it goes.
+**Looking things up:** facts and news come from Wikipedia, with no account needed. To search the whole web, add your own [Brave Search key](https://brave.com/search/api/) in the **Setup** tab on a Mac or the **AI** tab on Windows. Brave asks for a card and may charge you if you go past its free monthly credit. I tested that part with a stand-in for Brave, not a real key, so please tell me how it goes.
 
 **How good is it?** On 30 requests it had never seen, the Windows version got 25 right and the Mac version 26. I then fixed what it missed. When it gets yours wrong, [tell me the sentence](https://github.com/DevadathanBijunath/sarathi/issues/new/choose) or teach it yourself.
 
@@ -103,7 +147,7 @@ Settings are in `~/.config/sarathi/config`, which the gear button opens. Press r
 
 ## Privacy
 
-Your commands, to-dos and reminders stay on your computer. There's no analytics. General questions, like "how deep is the ocean", are sent to Wikipedia, or to Brave Search if you added a key. Questions with words like I, my, you, he or she aren't sent, but a name you type in a general question is. Turn off **Look up questions online** to keep every question on your computer. A Brave key is kept in the Mac's Keychain, or encrypted for your Windows account. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
+Your commands, to-dos, reminders, routines and what you ask it to remember stay on your computer. For the weather, the name of the place goes to [Open-Meteo](https://open-meteo.com). Your calendar link, Gmail password and Telegram token are kept in the Mac's Keychain, or encrypted for your account on Windows. Listening for "Sarathi" is off until you turn it on. Then the microphone stays on, and your computer listens for the name by itself. On a Mac, all the listening happens on the Mac. On Windows, what you say after the name goes through Windows' own voice typing, which uses Microsoft's online service. Time in each app is only counted once you ask for it, and is kept for a week. If you add them, Sarathi connects to Google for your calendar and Gmail, and to Telegram for your bot. Email text is only read on your computer. There's no analytics. General questions, like "how deep is the ocean", are sent to Wikipedia, or to Brave Search if you added a key. Questions with words like I, my, you, he or she aren't sent, but a name you type in a general question is. Turn off **Look up questions online** to keep every question on your computer. Pilot mode reads windows on your computer only, unless you add an OpenRouter key. Your keys are kept in the Mac's Keychain, or encrypted for your Windows account. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
 
 ## Good to know
 
@@ -119,4 +163,4 @@ Your commands, to-dos and reminders stay on your computer. There's no analytics.
 
 ## Credits
 
-Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. Web answers use text from [Wikipedia](https://en.wikipedia.org), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [MIT licence](LICENSE).
+Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). Some features were inspired by [OpenUltron](https://github.com/codeWithNitish01/OpenUltron). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. Web answers use text from [Wikipedia](https://en.wikipedia.org), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [MIT licence](LICENSE).

@@ -36,9 +36,9 @@ enum Web {
     private final class Stay: NSObject, URLSessionTaskDelegate {
         func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest q: URLRequest, completionHandler done: @escaping (URLRequest?) -> Void) { done(nil) }
     }
-    private static let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 10; c.timeoutIntervalForResource = 15; c.httpAdditionalHeaders = ["User-Agent": "SarathiAssistant/1.2 (https://github.com/DevadathanBijunath/sarathi)"]; return URLSession(configuration: c, delegate: Stay(), delegateQueue: nil) }()
+    private static let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 10; c.timeoutIntervalForResource = 15; c.httpAdditionalHeaders = ["User-Agent": "SarathiAssistant/1.3 (https://github.com/DevadathanBijunath/sarathi)"]; return URLSession(configuration: c, delegate: Stay(), delegateQueue: nil) }()
     struct Refused: Error { let code: Int }
-    private static func json(_ base: String, _ q: [String: String], _ headers: [String: String] = [:]) async throws -> [String: Any] {
+    static func json(_ base: String, _ q: [String: String], _ headers: [String: String] = [:]) async throws -> [String: Any] {
         var u = URLComponents(string: base)!; u.queryItems = q.map { URLQueryItem(name: $0.key, value: $0.value) }
         u.percentEncodedQuery = u.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         var r = URLRequest(url: u.url!); headers.forEach { r.setValue($0.value, forHTTPHeaderField: $0.key) }
@@ -46,6 +46,12 @@ enum Web {
         guard code == 200 else { throw Refused(code: code) }
         return try JSONSerialization.jsonObject(with: d) as? [String: Any] ?? [:]
     }
+    /// For Pilot mode's online AI: the same strict connection, with longer to think.
+    static func send(_ q: URLRequest) async throws -> Data {
+        var q = q; q.timeoutInterval = 45; let (d, a) = try await slow.data(for: q); let code = (a as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw Refused(code: code) }; return d
+    }
+    private static let slow = URLSession(configuration: .ephemeral, delegate: Stay(), delegateQueue: nil)
     private static func wiki(_ q: [String: String]) async throws -> [String: Any] { try await json("https://en.wikipedia.org/w/api.php", q.merging(["format": "json", "formatversion": "2", "action": q["action"] ?? "query"]) { a, _ in a }) }
 
     static func look(_ q: String, room: Int) async throws -> Found {
@@ -168,13 +174,11 @@ enum Web {
     }
     /// The key sits in the Mac's Keychain. `hasKey` is a plain note that one is there, so nothing has to unlock it to check.
     static var hasKey: Bool { testKey != nil || UserDefaults.standard.bool(forKey: "braveKeySaved") }
-    private static let slot: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: testing ? "SARATHI self-test" : "SARATHI Brave Search", kSecAttrAccount: "key"]
-    static var key: String? { var r: CFTypeRef?; return SecItemCopyMatching(slot.merging([kSecReturnData: true]) { a, _ in a } as CFDictionary, &r) == errSecSuccess ? (r as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil }
-    @discardableResult static func save(_ k: String) -> Bool {
-        SecItemDelete(slot as CFDictionary)
-        let ok = k.isEmpty || SecItemAdd(slot.merging([kSecValueData: Data(k.utf8)]) { a, _ in a } as CFDictionary, nil) == errSecSuccess
-        if !testing { UserDefaults.standard.set(ok && !k.isEmpty, forKey: "braveKeySaved") }; return ok
-    }
+    private static func slot(_ n: String) -> [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: testing ? "SARATHI self-test" : n, kSecAttrAccount: "key"] }
+    static func stored(_ n: String) -> String? { var r: CFTypeRef?; return SecItemCopyMatching(slot(n).merging([kSecReturnData: true]) { a, _ in a } as CFDictionary, &r) == errSecSuccess ? (r as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil }
+    static func store(_ k: String, _ n: String) -> Bool { SecItemDelete(slot(n) as CFDictionary); return k.isEmpty || SecItemAdd(slot(n).merging([kSecValueData: Data(k.utf8)]) { a, _ in a } as CFDictionary, nil) == errSecSuccess }
+    static var key: String? { stored("SARATHI Brave Search") }
+    @discardableResult static func save(_ k: String) -> Bool { let ok = store(k, "SARATHI Brave Search"); if !testing { UserDefaults.standard.set(ok && !k.isEmpty, forKey: "braveKeySaved") }; return ok }
 }
 
 /// `SARATHI --web question...` prints what it finds and answers. `--fake address` stands in for Brave in tests.

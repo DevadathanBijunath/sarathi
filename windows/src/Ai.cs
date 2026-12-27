@@ -76,6 +76,20 @@ public static class Ai {
     public static void Stop() { try { if (server != null && !server.HasExited) server.Kill(); } catch (Exception) { } server = null; }
     public static double ServerMb { get { if (server == null) return 0; server.Refresh(); return server.PeakWorkingSet64 / 1048576.0; } }
 
+    /// Fills in a small form instead of answering freely, for Pilot mode.
+    public static Dictionary<string, object> Fill(string rules, string text, object form) {
+        Interlocked.Increment(ref asking);
+        try {
+            Start(); var b = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new { messages = new object[] { new { role = "system", content = rules }, new { role = "user", content = text } }, temperature = 0, max_tokens = 200, chat_template_kwargs = new { enable_thinking = false }, response_format = new { type = "json_schema", json_schema = new { name = "form", strict = true, schema = form } } }));
+            var q = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/v1/chat/completions"); q.Proxy = null; q.Method = "POST"; q.ContentType = "application/json"; q.Headers["Authorization"] = "Bearer " + key; q.Timeout = q.ReadWriteTimeout = 60000; using (var o = q.GetRequestStream()) o.Write(b, 0, b.Length); return Reply(q);
+        } finally { Interlocked.Decrement(ref asking); if (idle != null) idle.Dispose(); idle = new Timer(z => { if (asking == 0) Stop(); }, null, 240000, Timeout.Infinite); }
+    }
+    /// The filled-in form from an OpenAI-style reply.
+    public static Dictionary<string, object> Reply(HttpWebRequest q) {
+        var js = new JavaScriptSerializer(); string t; using (var r = (HttpWebResponse)q.GetResponse()) { if (r.StatusCode != HttpStatusCode.OK) throw new Exception("No answer."); using (var rd = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) t = rd.ReadToEnd(); }
+        var ch = (System.Collections.ArrayList)js.Deserialize<Dictionary<string, object>>(t)["choices"]; string c = (string)((Dictionary<string, object>)((Dictionary<string, object>)ch[0])["message"])["content"]; int i = c.IndexOf('{'), j = c.LastIndexOf('}'); return js.Deserialize<Dictionary<string, object>>(c.Substring(i, j - i + 1));
+    }
+
     static readonly List<string[]> history = new List<string[]>();
     /// Streams the answer. Call it away from the window's thread.
     /// With notes from the web it answers from those, and null means they didn't help.

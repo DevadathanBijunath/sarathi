@@ -44,6 +44,7 @@ final class Life: ObservableObject {
     struct Saved: Codable {
         var phase = Phase.off, ends = Date(), length = 25, task = ""
         var todos: [Todo] = [], reminders: [Reminder] = [], log: [String: Int] = [:]
+        var memories: [String]?, routines: [String: String]?, city: String?   // optional, so older saves still open
         var hide = ["Roblox", "Instagram", "TV", "Games", "Chess", "News", "Discord"]
     }
     @Published private(set) var s: Saved { didSet { save() } }
@@ -57,6 +58,10 @@ final class Life: ObservableObject {
         self.prefs = prefs
         s = prefs.data(forKey: "life").flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
     }
+    func remember(_ t: String) { s.memories = (s.memories ?? []).filter { $0.caseInsensitiveCompare(t) != .orderedSame }.suffix(199) + [t] }
+    func forget(_ l: [String]) { s.memories = (s.memories ?? []).filter { !l.contains($0) } }
+    func routine(_ n: String, _ steps: String?) { var r = s.routines ?? [:]; r[n] = steps; s.routines = r }
+    func live(in c: String) { s.city = c }
     private func save() { prefs.set(try? JSONEncoder().encode(s), forKey: "life") }
 
     var focusing: Bool { s.phase == .focus }
@@ -75,6 +80,7 @@ final class Life: ObservableObject {
     }
 
     func tick(_ date: Date = Date()) {
+        AppTime.tick()
         let due = s.reminders.filter { $0.at <= date }
         if !due.isEmpty {
             s.reminders.removeAll { r in due.contains { $0.id == r.id } }

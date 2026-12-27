@@ -18,10 +18,19 @@ static class Program {
 
     [STAThread] static int Main(string[] a) {
         SetProcessDPIAware(); using (var g = Graphics.FromHwnd(IntPtr.Zero)) Ui.K = g.DpiX / 96f; Application.EnableVisualStyles();
-        if (a.Length > 1 && a[0] == "--eval") { Brain.Evaluate(a[1]); return 0; }
+        if (a.Length > 1 && a[0] == "--eval") { Rules.Clock = DateTime.Today.AddHours(10); Brain.Evaluate(a[1]); return 0; }
+        if (a.Length > 1 && a[0] == "--pilot") { if (a.Length > 3) Ai.Folder = a[3]; return PilotCheck.File(a[1], a.Length > 2 ? int.Parse(a[2]) : -1); }
+        if (a.Length > 0 && a[0] == "--pilotwindow") return PilotCheck.Target();
+        if (a.Length > 1 && a[0] == "--pilotform") return PilotCheck.Form0(a[1]);
+        if (a.Length > 1 && a[0] == "--pilotreal") return PilotCheck.Real(a.Skip(1).ToArray());
+        if (a.Length > 1 && a[0] == "--telegram" && a[1].StartsWith("http://127.0.0.1:")) { var l = new Life(null); var r = new Remote { TestToken = "1", Base = a[1] + "/bot", Ask = t => Sarathi.Main.FromPhone(t, l, x => Pc.Do(x, l, q => false, k => { })) }; r.Start(); Thread.Sleep(8000); r.Stop(); return 0; }
+        if (a.Length > 2 && a[0] == "--post") return Post.Test(a.Skip(1).ToArray());
+        if (a.Length > 1 && a[0] == "--hears") { Directory.CreateDirectory(a[1]); return Check.Hearing(a[1]); }
+        if (a.Length > 2 && a[0] == "--more") { Ai.Folder = a[1]; var l = new Life(null); l.S.City = "Kochi"; Console.WriteLine(Extras.Work(new Act(a[2], string.Join(" ", a.Skip(3))), l, "The meeting moved to Friday at 3. Bring the blue folder and tell Anu.")); Ai.Stop(); return 0; }   // does one of the slower jobs for real
         if (a.Length > 1 && a[0] == "--selftest") return Check.Run(a[1]);
         if (a.Length > 2 && a[0] == "--web") { Ai.Folder = a[1]; return Check.OnWeb(a.Skip(2).ToArray()); }
         if (a.Length > 1 && a[0] == "--ask") { Ai.Folder = a[1]; return Check.Ask(a.Skip(2).ToArray()); }
+        if (a.Length > 0 && a[0].StartsWith("--")) { Console.WriteLine("I don't know " + a[0]); return 2; }
         bool first; using (var one = new Mutex(true, "Sarathi.app", out first)) { if (!first) return 0;
             Application.ThreadException += (s, e) => Log(e.Exception); AppDomain.CurrentDomain.UnhandledException += (s, e) => Log(e.ExceptionObject as Exception); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             var life = new Life(Path.Combine(Life.Folder, "life.json")); Ui.Theme(life.S.Tint); var menu = new ContextMenuStrip(); var pet = new Pet(life, menu, Ui.K); var main = new Main(life, pet);
@@ -30,8 +39,8 @@ static class Program {
             using (var tray = new NotifyIcon { Text = "Sarathi", Icon = Face(life), ContextMenuStrip = menu, Visible = true }) {
                 tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) main.Toggle(); };
                 life.Say = (s, m) => { pet.Say(s, m); if (m == Mood.Alert || m == Mood.Dance) { System.Media.SystemSounds.Asterisk.Play(); tray.ShowBalloonTip(8000, "Sarathi", s, ToolTipIcon.None); } };
-                var clock = new System.Windows.Forms.Timer { Interval = 1000 }; clock.Tick += delegate { life.Tick(); if (life.Focusing) { string h = Pc.HideDistraction(life.S.Hide); if (h != null) pet.Say(h + " can wait. " + Math.Max(1, life.Left / 60) + " min to go!", Mood.Alert); } }; clock.Start();
-                var key = new HotKey(main.Toggle); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
+                var clock = new System.Windows.Forms.Timer { Interval = 1000 }; clock.Tick += delegate { life.Tick(); Extras.Tick(life); if (life.Focusing) { string h = Pc.HideDistraction(life.S.Hide); if (h != null) pet.Say(h + " can wait. " + Math.Max(1, life.Left / 60) + " min to go!", Mood.Alert); } }; clock.Start();
+                var key = new HotKey(main.Toggle); main.Listen(); main.StartPhone(); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
                 if (life.S.Visible) pet.Show(); pet.Say(key.Ok ? "Hi! Click me, or press Ctrl+Alt+C." : "Hi! Click me and tell me what you need.", Mood.Happy);
                 Application.ApplicationExit += delegate { life.Save(); Ai.Stop(); }; Application.Run(); tray.Visible = false; } }
         return 0;
@@ -56,13 +65,37 @@ static class Check {
         Is("general questions may go online", new[] { "why is the sky blue", "who wrote hamlet", "tell me about lions", "what's the news" }.All(Web.Wants)); Is("personal ones never do", !new[] { "what should i cook tonight", "how tall is he", "what is my password", "who are you", "write a poem about rain", "do you like me" }.Any(Web.Wants));
         string day = "'''Science'''\n*[[Moon]]\n**The [[NASA|space agency]] lands a ''probe'' on the Moon. [https://example.org/moon (Reuters)]\n'''Sport'''\n*[[Cricket]]\n**India win the match. [https://example.org/a (AP)] [https://example.org/b (BBC)]\n*No source here";
         var news = Web.Stories(day, new List<string>()); Is("reads the news page", news.Count == 2 && news[0].Text == "The space agency lands a probe on the Moon." && news[0].Title == "Reuters" && news[1].Url == "https://example.org/a"); Is("finds news on a subject", Web.Stories(day, Web.NewsTopic("latest news about cricket")).Count == 1);
+        // memory, routines and the rest
+        run("remember that I parked on level 3"); run("remember my locker number is 214"); run("remember that I parked on level 3"); var mem = l.S.Memories; Is("remembers what you say, once", mem.Count == 2 && new Life(file).S.Memories.Count == 2);
+        Is("answers from memory", Extras.Recall("where did I park?", mem) == "I parked on level 3" && Extras.Recall("what's my locker number", mem) == "my locker number is 214" && Extras.Recall("what's my shoe size", mem) == null && Extras.Recall("what is a number", mem) == null);
+        Is("won't keep secrets", run("remember that my password is tiger5").Contains("don't keep") && run("remember my card is 4111 1111 1111 1111").Contains("don't keep") && mem.Count == 2); run("forget about the locker"); Is("forgets when asked", mem.Count == 1); run("forget everything"); Is("forgets everything", mem.Count == 0);
+        run("when I say movie time, volume 40, mute and open netflix"); string mt; Is("learns a routine", l.S.Routines.TryGetValue("movie time", out mt) && mt == "volume 40, mute and open netflix" && Rules.Parts(mt).Count == 3); Is("a routine can't hide a command", run("when I say help, open netflix").Contains("already") && l.S.Routines.Count == 1); run("forget the movie time routine"); Is("drops a routine", l.S.Routines.Count == 0);
+        run("I live in Kochi"); Is("knows your city", l.S.City == "Kochi"); var js = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var places = ((System.Collections.ArrayList)js.Deserialize<Dictionary<string, object>>("{\"r\":[{\"country_code\":\"JP\",\"country\":\"Japan\",\"population\":332059},{\"country_code\":\"IN\",\"country\":\"India\",\"population\":604696}]}")["r"]); Is("picks the right place", (string)Extras.Pick(places, "", "JP")["country"] == "Japan" && (string)Extras.Pick(places, "", "US")["country"] == "India" && (string)Extras.Pick(places, "japan", "IN")["country"] == "Japan");
+        Is("reads a forecast", Extras.Forecast("Kochi", js.Deserialize<Dictionary<string, object>>("{\"current\":{\"temperature_2m\":29.0,\"weather_code\":0},\"daily\":{\"temperature_2m_max\":[33.0,33.2],\"temperature_2m_min\":[25.8,25.4],\"precipitation_probability_max\":[53,0],\"weather_code\":[51,3]}}")) == "Kochi: 29\u00b0 and clear now. Today 26\u201333\u00b0, drizzle, 53% chance of rain. Tomorrow 25\u201333\u00b0, cloudy, 0% chance of rain.");
+        using (var b = new Bitmap(700, 120)) { using (var g = Graphics.FromImage(b)) using (var f = new Font("Segoe UI", 30)) { g.Clear(Color.White); g.DrawString("The meeting moved to Friday", f, Brushes.Black, 20, 30); } string words; try { words = Extras.Read(b); } catch (Exception e) { words = e.ToString(); } bool read = words.Contains("meeting moved to Friday"); Is("reads words in a picture", read); if (!read) Console.WriteLine(words); }
+        string st = Extras.Status(); Is("checks this PC", st.Contains("Memory") && st.Contains("GB")); Console.WriteLine("     " + st.Replace("\n", " ")); Is("adds up app time", Extras.ShowTime(new Dictionary<string, int> { { "Edge", 3700 }, { "Notepad", 600 }, { "X", 5 } }) == "Today: 1 h 11 min in all.\n\u2022 Edge: 1 h 1 min\n\u2022 Notepad: 10 min");
+        Hears(dir);
+        var real0 = Places.Start; var got0 = new List<string>(); Places.Start = (t, e) => got0.Add((e == null ? "" : e + ": ") + t); foreach (var t in new[] { "open google", "open github in chrome", "open bbc.co.uk/news", "search for red shoes in edge", "directions to Kochi airport", "search for a & b on google maps", "play lofi on spotify", "open zzqqnonsense" }) run(t); Places.Start = real0;
+        bool same = got0.SequenceEqual(new[] { "https://www.google.com", "chrome.exe: https://github.com", "https://bbc.co.uk/news", "msedge.exe: https://www.google.com/search?q=red%20shoes", "https://www.google.com/maps/dir/?api=1&destination=Kochi%20airport", "https://www.google.com/maps/search/?api=1&query=a%20%26%20b", "https://open.spotify.com/search/lofi", "https://www.google.com/search?q=zzqqnonsense" }); Is("opens sites and searches", same); if (!same) Console.WriteLine(string.Join("\n", got0));
+        Is("knows a site's own tab, and an app's own window", Places.IsTab("(3) lofi - YouTube", "youtube") && Places.IsTab("GitHub", "github") && !Places.IsTab("Why I left YouTube today", "youtube") && !Places.IsTab("My essay - Google", "google") && Places.IsWindow("Essay - Word", "word") && Places.IsWindow("Calculator", "calculator") && !Places.IsWindow("How to use Word at school", "word"));
         Is("searches the whole web with a key", FakeBrave());
         string kf = Web.KeyFile; Web.KeyFile = Path.GetFullPath(Path.Combine(dir, "key.bin")); Web.SaveKey("abc-123"); bool kept = Web.HasKey && Web.Key == "abc-123" && !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Web.KeyFile)).Contains("abc"); Web.SaveKey(""); Is("keeps a search key encrypted, and removes it", kept && !Web.HasKey); Web.KeyFile = kf;
         l = new Life(null); l.S.Walks = true; foreach (var t in new[] { "Finish science project", "Buy milk", "Call the dentist" }) l.S.Todos.Add(new Todo { Text = t, Done = t == "Buy milk" }); l.S.Reminders.Add(new Reminder { Text = "water the plants", At = DateTime.Today.AddHours(42) });
         Ui.Theme(0); var menu = new ContextMenuStrip(); var pet = new Pet(l, menu, Ui.K); pet.Say("x", Mood.Happy); var w = new Main(l, pet) { Pinned = true, Location = new Point(-3000, 0) }; pet.WindowOpen = () => false; w.Show(); w.Location = new Point(-3000, 0); Wait(0.3);
-        w.Submit("what's 18% of 1250"); w.Submit("what time is it"); Wait(0.2); Save(w, Path.Combine(dir, "today.png")); foreach (var t in new[] { "Style", "AI" }) { w.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<Pill>()).First(b => b.Text == t).PerformClick(); Wait(0.2); Save(w, Path.Combine(dir, t.ToLower() + ".png")); }
+        w.Submit("what's 18% of 1250"); w.Submit("what time is it"); Wait(0.2); Save(w, Path.Combine(dir, "today.png")); foreach (var t in new[] { "Style", "AI", "Pilot", "Setup" }) { w.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<Pill>()).First(b => b.Text == t).PerformClick(); Wait(0.2); Save(w, Path.Combine(dir, t.ToLower() + ".png")); }
         pet.Show(); Wait(0.4); pet.Say("20 minutes done! Take 5.", Mood.Dance); using (var b = pet.Render()) b.Save(Path.Combine(dir, "pet.png")); Wait(6.5); pet.WalkNow(); Is("floats around", pet.Mood == Mood.Walk); pet.Stay(); Is("stops when pressed", pet.Mood == Mood.Stand); Wait(8); Is("stays put after a press", pet.Mood != Mood.Walk);
         var p2 = System.Diagnostics.Process.GetCurrentProcess(); Console.WriteLine("memory " + p2.PrivateMemorySize64 / 1048576 + " MB"); Console.WriteLine("failures: " + bad); return bad;
+    }
+    public static int Hearing(string dir) { Hears(dir); return bad; }
+    /// Two of Windows' own voices say things, and only its name should wake it.
+    static void Hears(string dir) {
+        int woke = 0, woken = 0, said = 0, wrong = 0; string f = Path.Combine(dir, "say.wav");
+        foreach (var v in new[] { "Microsoft David Desktop", "Microsoft Zira Desktop" }) foreach (var t in new[] { "+hey sarathi", "+okay sarathi", "+hey sah ruh thee", "+sarathi", "+sah ruh thee", "-sarah", "-saturday", "-sorry", "-strategy", "-i saw sarah there yesterday", "-can you pass me the salt please", "-she is already there", "-so are they coming tonight", "-the party starts at three", "-sir, the taxi is here", "-that is a really good idea", "-i will call you after lunch", "-sorry, that was my fault", "-hey everybody, listen", "-okay so are we ready", "-hi there, how are you", "-the safari was great", "-hey sarah, how are you", "-okay sorry about that", "-what time is the train on saturday", "-hey siri, play some music", "-the weather is nice today and we should go outside" }) {
+            try { using (var m = new System.Speech.Synthesis.SpeechSynthesizer()) { m.SelectVoice(v); m.SetOutputToWaveFile(f); var pb = new System.Speech.Synthesis.PromptBuilder(); pb.AppendBreak(TimeSpan.FromMilliseconds(500)); pb.AppendText(t.Substring(1)); pb.AppendBreak(TimeSpan.FromMilliseconds(700)); m.Speak(pb); } woke = 0; using (var e = new Ear(f)) { e.Woke = () => woke++; e.Heard = h => Console.WriteLine("       " + t + " => " + h); e.Finish(); } } catch (Exception x) { Console.WriteLine("     no speech here: " + x.Message); return; }
+            if (t[0] == '+') { said++; if (woke > 0) woken++; } else if (woke > 0) { wrong++; Console.WriteLine("     woke for: " + t); }
+        }
+        Console.WriteLine("     woke " + woken + " of " + said + " times, and " + wrong + " times by mistake"); Is("wakes to its name only", woken >= said - 3 && wrong == 0);
     }
     /// A stand-in for Brave Search, answering as its documentation describes.
     static bool FakeBrave() {

@@ -38,6 +38,8 @@ public class Pet : Form {
     double Floor { get { return Area.Bottom - Height; } }
 
     public void Say(string s, Mood m) { if (!Visible) return; bubble = s; bubbleEnds = DateTime.Now.AddSeconds(m == Mood.Alert ? 15 : 7); if (!held) Act(m, m == Mood.Alert || m == Mood.Dance ? 6 : 2.5); }
+    /// A quiet note about what it's doing, without changing its mood.
+    public void Tell(string s) { if (!Visible) return; bubble = s; bubbleEnds = DateTime.Now.AddSeconds(20); }
     public void Trick(string n) { if (held) return; if (n == "chase") { moodEnds = null; calm = DateTime.MinValue; chase = DateTime.Now.AddSeconds(20); } else Act(n == "juggle" ? Mood.Juggle : n == "trip" ? Mood.Trip : Mood.Dance, 6); }
     void Act(Mood m, double s) { Mood = m; moodEnds = DateTime.Now.AddSeconds(s); }
     void Set(Mood m, double s) { Mood = m; until = DateTime.Now.AddSeconds(s); }
@@ -55,10 +57,11 @@ public class Pet : Form {
 
     public void Step() {
         var now = DateTime.Now; double dt = Math.Min(0.1, (now - last).TotalSeconds); last = now; bool moving = false;
-        if ((now - checkedFull).TotalSeconds > 1) { checkedFull = now; covered = FullScreen(); }
+        if ((now - checkedFull).TotalSeconds > 1) { checkedFull = now; covered = flight == null && FullScreen(); }
         if (covered) { timer.Interval = 500; if (Opacity0 != true) { Opacity0 = true; Paint0(true); } return; } Opacity0 = false;
         if (bubble != null && now > bubbleEnds) bubble = null;
         if (held) moving = true;
+        else if (flight != null) { moving = true; double k = 1 - Math.Pow(0.0002, dt); if (Math.Abs(flight.Value.X - x) > 3) dir = flight.Value.X > x ? 1 : -1; x += (flight.Value.X - x) * k; y += (flight.Value.Y - y) * k; }
         else if (y < Floor - 1 || vy < 0) { moving = true; vy += 1500 * K * dt; x += vx * dt; y += vy * dt; var a = Area; if (x < a.Left || x > a.Right - Width) vx = -vx * 0.6; if (y >= Floor) { y = Floor; if (vy > 260 * K) { vy = -vy * 0.35; vx *= 0.5; } else { vx = vy = 0; Set(Mood.Stand, 1); } } Clamp(); }
         else {
             y = Floor;
@@ -78,6 +81,14 @@ public class Pet : Form {
         var w = Pc.GetForegroundWindow(); if (w == IntPtr.Zero) return false; var c = new System.Text.StringBuilder(60); GetClassName(w, c, 60); string n = c.ToString(); if (n == "Progman" || n == "WorkerW" || n == "Shell_TrayWnd") return false;
         Rect r; if (!GetWindowRect(w, out r)) return false; var s = Screen.FromHandle(w).Bounds; return r.L <= s.Left && r.T <= s.Top && r.R >= s.Right && r.B >= s.Bottom;
     }
+
+    /// Pilot mode: hover just above a button. Null lets it float home.
+    Point? flight;
+    public void FlyOver(Rectangle? r) {
+        if (r == null) { if (flight != null) { flight = null; vx = vy = 0; moodEnds = null; Set(Mood.Stand, 2); } return; }
+        var s = Screen.FromRectangle(r.Value).Bounds; flight = new Point(r.Value.X + r.Value.Width / 2 - Width / 2, Math.Max(s.Top + (int)(17 * Px) - Height, r.Value.Top - Height + (int)(3 * K))); moodEnds = null; covered = false; if (!held) Mood = Mood.Happy; timer.Interval = 33;
+    }
+    public Point At { get { return new Point((int)x, (int)y); } }
 
     public Bitmap Render() {
         var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb); float s = Px;

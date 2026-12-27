@@ -65,6 +65,9 @@ final class Pet: ObservableObject {
         if !held { act(m, for: m == .alert || m == .dance ? 6 : 2.5) }
     }
 
+    /// A quiet note about what it's doing, without changing its mood.
+    func tell(_ t: String) { guard visible else { return }; bubbleAction = nil; bubble = t; bubbleEnds = Date().addingTimeInterval(20) }
+
     /// Pressed: stop at once and stay put for a minute. It also stays while its panel is open.
     func stay() {
         calmUntil = Date().addingTimeInterval(60); chaseUntil = .distantPast
@@ -91,6 +94,16 @@ final class Pet: ObservableObject {
         clampToScreen()
     }
 
+    /// Pilot mode: hover just above a button, in the screen's own top-down coordinates. Nil lets it float home.
+    private var flight: CGPoint?
+    func fly(over r: CGRect?) {
+        guard visible, let r else { if flight != nil { flight = nil; vel = .zero; moodEnds = nil; set(.stand, for: 2) }; return }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let p = CGPoint(x: r.midX - Pet.size.width / 2, y: top - r.minY - 4)
+        let s = (NSScreen.screens.first { $0.frame.contains(CGPoint(x: r.midX, y: top - r.midY)) } ?? NSScreen.main ?? NSScreen.screens[0]).frame
+        flight = CGPoint(x: p.x, y: min(p.y, s.maxY - 16 * Pet.scale - 8)); if !held { mood = .happy }; resume()
+    }
+
     private func tick(_ g: Int) {
         guard g == generation else { return }
         let now = Date(), dt = min(now.timeIntervalSince(last), 0.1)
@@ -101,6 +114,10 @@ final class Pet: ObservableObject {
         if store.busyCount > 0 { lastBusy = now }
         var moving = false
         if held { moving = true }
+        else if let f = flight {
+            moving = true; let k = 1 - pow(0.0002, dt); if abs(f.x - pos.x) > 3 { dir = f.x > pos.x ? 1 : -1 }
+            pos.x += (f.x - pos.x) * k; pos.y += (f.y - pos.y) * k; place()
+        }
         else if pos.y > floor + 0.5 || vel.dy > 0 {
             moving = true
             vel.dy -= 1500 * dt

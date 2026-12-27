@@ -79,7 +79,7 @@ enum Mac {
     // MARK: doing
 
     private static func script(_ s: String...) -> (code: Int32, out: String) { Store.sh("/usr/bin/osascript", s.flatMap { ["-e", $0] }) }
-    static let pages: [(String, String)] = [("wi-?fi|internet", "com.apple.wifi-settings-extension"), ("bluetooth|headphone|pair", "com.apple.BluetoothSettings"), ("vpn|network|airplane|hotspot", "com.apple.Network-Settings.extension"), ("wallpaper|background", "com.apple.Wallpaper-Settings.extension"),
+    static let pages: [(String, String)] = [("^storage$", "com.apple.settings.Storage"), ("^startup apps$", "com.apple.LoginItems-Settings.extension"), ("wi-?fi|internet", "com.apple.wifi-settings-extension"), ("bluetooth|headphone|pair", "com.apple.BluetoothSettings"), ("vpn|network|airplane|hotspot", "com.apple.Network-Settings.extension"), ("wallpaper|background", "com.apple.Wallpaper-Settings.extension"),
         ("dark mode|light mode|appearance|theme|accent", "com.apple.Appearance-Settings.extension"), ("sound|volume|speaker|mic", "com.apple.Sound-Settings.extension"), ("display|screen|bright|night shift|resolution", "com.apple.Displays-Settings.extension"), ("print", "com.apple.Print-Scan-Settings.extension"), ("update", "com.apple.Software-Update-Settings.extension"),
         ("mouse", "com.apple.Mouse-Settings.extension"), ("trackpad", "com.apple.Trackpad-Settings.extension"), ("keyboard", "com.apple.Keyboard-Settings.extension"), ("text|font|bigger|accessib", "com.apple.Accessibility-Settings.extension"), ("battery|power", "com.apple.Battery-Settings.extension"), ("notification", "com.apple.Notifications-Settings.extension"), ("privacy|permission", "com.apple.settings.PrivacySecurity.extension")]
 
