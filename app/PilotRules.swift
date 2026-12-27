@@ -200,7 +200,12 @@ enum PilotRules {
     }
     /// The button that ends a form. Sending counts too, and that one always asks you first.
     static func sender(_ s: Screen) -> Thing? { s.things.first { $0.kind == .button && $0.enabled && $0.visible && has($0.name, "^(?:send|reply|post|send message)$") } }
-    static func finisher(_ s: Screen) -> Thing? { s.things.first { $0.kind == .button && $0.enabled && $0.visible && has(plain($0.name).isEmpty ? $0.name : $0.name.trimmingCharacters(in: .whitespaces), finish + "|^turn on$") } }
+    /// The one after the box comes first. A Create or Go button that sits above every box belongs to the page, not the form.
+    static func finisher(_ s: Screen) -> Thing? {
+        func ends(_ t: Thing, _ p: String) -> Bool { t.kind == .button && t.enabled && t.visible && has(plain(t.name).isEmpty ? t.name : t.name.trimmingCharacters(in: .whitespaces), p) }
+        guard let i = s.things.firstIndex(where: { $0.kind == .field && !$0.search }) else { return s.things.first { ends($0, finish + "|^turn on$") } }
+        return s.things[i...].first { ends($0, finish + "|^turn on$") } ?? s.things[..<i].first { ends($0, finish) && !has($0.name, "^ *(?:create|add|go) *$") }
+    }
     /// What's worth offering next: not what was just done, no way back out unless you asked, and no search box when you want something made or changed.
     static func ahead(_ goal: String, _ s: Screen, _ did: [String]) -> Screen {
         let u = used(did), make = has(goal, "^(?:please )?(?:make|create|add|write|new|set|save|start|turn|switch|change|put|draw|show|hide|sort|insert|rename)\\b"); var o = s
@@ -214,10 +219,13 @@ enum PilotRules {
     private static func stems(_ t: String) -> Set<String> { Set(plain(t).split(separator: " ").filter { $0.count > 2 && !has(String($0), "^(?:turn|make|create|add|new|set|show|use|put|this|that|called|named|for|and|with|from|into|its|all|please|open|start|save|change|switch|play|get|write|more|some|off)$") }.map { String($0.prefix(5)) }) }
     static func words(_ s: Screen) -> [String] { s.things.filter { $0.kind == .text || $0.on == true || has($0.name, ", (?:on|selected)$") }.map(\.name) }
     /// The window now says the last press happened: words that weren't there before, about the thing that was pressed.
-    static func happened(_ did: [String], _ before: [String], _ s: Screen) -> Bool {
-        guard let last = did.last.flatMap({ m($0, "pressed (.+)")?[1] }), !before.isEmpty || !s.things.isEmpty else { return false }
-        let w = plain(last).split(separator: " ").filter { $0.count > 2 || $0.contains(where: \.isNumber) }.map { $0.prefix(5) }, was = Set(before)
-        return words(s).contains { t in !was.contains(t) && plain(t) != plain(s.title) && (plain(t).split(separator: " ").contains { w.contains($0.prefix(5)) } || has(t, "\\b(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))\\b")) }
+    static func happened(_ goal: String, _ did: [String], _ before: [String], _ s: Screen) -> Bool {
+        guard let last = did.last.flatMap({ m($0, "pressed (.+)")?[1] }) else { return false }
+        let n = plain(last), w = n.split(separator: " ").filter { $0.count > 2 || $0.contains(where: \.isNumber) }.map { $0.prefix(5) }, was = Set(before)
+        let fresh = words(s).filter { !was.contains($0) && plain($0) != plain(s.title) && plain($0) != n }; if fresh.isEmpty || leads(goal, s, did) { return false }
+        // You asked to see something, and the page this opened has the facts on it.
+        if has(goal, "^(?:please )?(?:see|show me|check|view|look at|find out|let me see|how|what|which|when)\\b"), !has(last, "^(?:insert|edit|view|settings|options|preferences|more|new|library|format|tools|file|home|menu|browse|customi[sz]e|filters?|sort|share|data)$"), fresh.contains(where: { $0.contains(where: \.isNumber) }) { return true }
+        return fresh.contains { t in plain(t).split(separator: " ").contains { w.contains($0.prefix(5)) } || has(t, "^(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))\\b|\\b(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))[.!]?$") && !has(t, "^(?:date|last|time|recently)\\b") }
     }
     /// Something here is named in the job and hasn't been used yet, so there's still a way to go.
     static func leads(_ goal: String, _ s: Screen, _ did: [String]) -> Bool {
@@ -230,8 +238,6 @@ enum PilotRules {
         let n = plain(last), t = plain(s.title)
         // Telling someone something isn't done until it has been written or sent.
         if has(goal, "^(?:please )?(?:pass|forward|send|reply|answer|tell|email|message|text|let \\w+)\\b"), !did.contains(where: { has($0, "^typed|^pressed (?:send|share|save)\\b") }) { return false }
-        // You asked to see something, and the page this opened has the facts on it.
-        if has(goal, "^(?:please )?(?:see|show me|check|view|look at|find out|let me see|how|what|which|when)\\b"), !leads(goal, s, did), s.things.contains(where: { $0.kind == .text && $0.name.contains(where: \.isNumber) }) { return true }
         if !n.isEmpty, t == n || t.hasPrefix(n + " ") || t.hasSuffix(" " + n) || !t.isEmpty && (" " + n + " ").contains(" " + t + " ") { return false }   // the page is called what was pressed
         // "New Slide" with nothing to fill in afterwards has already made the slide.
         if has(goal, "^(?:please )?(?:add|create|make|insert|new|start)\\b"), has(last, "^(?:new|add) \\w"), !stems(last).isDisjoint(with: stems(goal)), finisher(s) == nil, !s.things.contains(where: { $0.kind == .field && !$0.search }) { return true }
@@ -261,12 +267,15 @@ enum PilotRules {
         guard has(box.trimmingCharacters(in: .whitespaces), "(?:^| )(?:title|name|label)$|^(?:task|event|reminder|what)$") else {
             let n = goal.matches(of: #/\d+/#).map { String($0.0) }; return n.count == 1 && has(box, "\\b(?:number|page|minutes|hours|amount|percent|how many)\\b") ? n[0] : nil
         }
-        if let x = m(goal, "\\b(?:rename|change)\\b.* to (.+)$") { return x[1].trimmingCharacters(in: .whitespaces) }
-        if let x = m(goal, "\\b(?:called|named|titled) (.+)$") { return x[1].trimmingCharacters(in: .whitespaces) }
-        guard var t = m(goal, "^(?:please )?(?:add|put|make|create|set|schedule) (?:(?:a|an|the|my|new|another) )*(?:(?:reminder|task|event|appointment|to-?do)(?: (?:to|for|about))? )?(.+)$")?[1] else { return nil }
-        for r in [" (?:(?:at|on|by|for|from) )?(?:\\d{1,2}(?::\\d\\d)? ?(?:am|pm)|noon|midnight|today|tonight|tomorrow|(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b.*$", " (?:to|in|into|on|onto) (?:my|the) \\w+$"] { t = t.replacingOccurrences(of: r, with: "", options: [.regularExpression, .caseInsensitive]) }
-        let kind = plain(box).split(separator: " ").first.map(String.init) ?? ""; if t.lowercased().hasPrefix(kind + " ") { t = String(t.dropFirst(kind.count + 1)) }   // "the tag recipes"
-        t = t.trimmingCharacters(in: .whitespaces); return t.isEmpty || t.count > 60 ? nil : t
+        func clean(_ v: String, _ when: Bool) -> String? {
+            var t = " " + v.trimmingCharacters(in: .whitespaces)
+            for r in when ? [" (?:(?:at|on|by|for|from) )?(?:\\d{1,2}(?::\\d\\d)? ?(?:am|pm)|noon|midnight|today|tonight|tomorrow|(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b.*$", " (?:to|in|into|on|onto) (?:my|the) (?:\\w+ ){0,2}(?:list|calendar|diary|notes|reminders|tasks|planner|schedule|places|playlist|library|album|folder|group|favou?rites)$"] : [] { t = t.replacingOccurrences(of: r, with: "", options: [.regularExpression, .caseInsensitive]) }
+            t = t.trimmingCharacters(in: .whitespaces); let kind = plain(box).split(separator: " ").first.map(String.init) ?? ""; if t.lowercased().hasPrefix(kind + " ") { t = String(t.dropFirst(kind.count + 1)) }   // "the tag recipes"
+            return t.isEmpty || t.count > 60 || has(t, "^(?:folder|file|note|playlist|album|event|task|reminder|alarm|list|group|label|tag|page|document|one|it|this|that)s?$") ? nil : t
+        }
+        if let x = m(goal, ".*\\b(?:rename\\b.*|change\\b.*\\b(?:name|called|title)\\b.*) to (.+)") { return clean(x[1], false) }
+        if !has(goal, "^(?:please )?\\w+ (?:(?:a|an|the|my|new|another) )*(?:reminder|task|to-?do) (?:to|for|about)\\b"), let x = m(goal, ".*?\\b(?:called|named|titled) (.+)") { return clean(x[1], has(goal, "\\b(?:event|reminder|alarm|appointment|meeting|task)\\b")) }
+        return m(goal, "(?:please )?(?:add|put|make|create|set|schedule) (?:(?:a|an|the|my|new|another) )*(?:(?:reminder|task|event|appointment|to-?do)(?: (?:to|for|about))? )?(.+)").flatMap { clean($0[1], true) }
     }
     /// What usually lives behind a common menu, or what a short name means. A small AI doesn't know, and guesses from the name alone.
     private static let inside: [String: String] = ["recycle bin": "deleted files, get them back", "trash": "deleted files, get them back", "bin": "deleted files, get them back", "about": "this computer's name, version", "bookmark this page": "save this site for later", "night light": "warmer screen, less blue", "night shift": "warmer screen, less blue", "automatic replies": "answers people while you are away", "orientation": "portrait or landscape, sideways", "group options": "mute, members, leave", "compress": "make smaller, zip", "background effects": "blur or hide the room", "report junk": "scam or spam email", "mark as junk": "scam or spam email", "group info": "members, mute notifications, leave", "chat info": "mute notifications, block, media", "file": "new, open, save, print, export as PDF, share", "edit": "undo, copy, paste, find, change", "view": "zoom, ruler, grid lines, layout, what is shown", "insert": "add a picture, table, link, chart, page number", "format": "font, bold, line spacing, columns, number style", "tools": "spelling, word count, options", "data": "sort, filter, remove duplicates", "layout": "margins, paper direction and size, columns", "review": "spelling, word count, comments", "slide show": "present", "display": "brightness, screen, night light, text size", "sound": "volume, microphone", "system": "display, sound, battery, storage", "personalization": "background, colors, themes, lock screen", "personalisation": "background, colours, themes, lock screen", "appearance": "dark mode, colors, text size", "accessibility": "text size, contrast, captions, read aloud", "ease of access": "text size, contrast, captions", "network and internet": "wi-fi, airplane mode, vpn", "network & internet": "wi-fi, airplane mode, vpn", "privacy": "permissions, camera, location", "notifications": "alerts, sounds", "general": "language, updates, storage", "adjust": "brightness, contrast, color", "filters": "black and white, vivid, warm", "playback": "speed, quality, subtitles", "layers": "satellite, traffic", "settings": "options, sounds, text size, units, theme", "options": "settings", "preferences": "settings", "menu": "private window, history, downloads, zoom, print, settings", "more": "lock, pin, delete, effects, settings", "rotate": "turn round", "crop": "cut the edges", "undo": "take back the last change", "forward": "pass an email on to someone else", "shuffle": "mixed-up order", "freeze panes": "keep headings in sight while scrolling", "mute": "stop sounds or alerts", "archive": "put away, not delete"]

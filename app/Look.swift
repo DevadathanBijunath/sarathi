@@ -21,7 +21,7 @@ enum Look {
             DispatchQueue.global(qos: .userInitiated).async {
                 let x = Shot(); x.done = f; now = x
                 guard let d = AVCaptureDevice.default(for: .video), let i = try? AVCaptureDeviceInput(device: d), x.s.canAddInput(i), x.s.canAddOutput(x.out) else { x.end(nil); return }
-                x.s.addInput(i); x.s.addOutput(x.out); x.s.startRunning(); usleep(1_200_000); x.out.capturePhoto(with: AVCapturePhotoSettings(), delegate: x)
+                x.s.addInput(i); x.s.addOutput(x.out); x.s.startRunning(); usleep(1_200_000); guard x.out.connection(with: .video)?.isActive == true else { x.end(nil); return }; x.out.capturePhoto(with: AVCapturePhotoSettings(), delegate: x)
                 DispatchQueue.global().asyncAfter(deadline: .now() + 8) { x.end(nil) }
             }
         }

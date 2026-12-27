@@ -129,12 +129,13 @@ public class Pilot {
     }
     /// The app doesn't name this button, so look for its words in a picture of the window, and click there.
     string See(string n, Hands h) {
-        if (!h.Front()) return null; Status("Looking for " + n + "\u2026"); Pause(200); var r = Where(h.Win); List<List<Sight.Words>> l;
+        if (!h.Front() || Sight.Zoomed(h.Win)) return null; Status("Looking for " + n + "\u2026"); Pause(200); var r = Where(h.Win); List<List<Sight.Words>> l;
         try { using (var b = Extras.Picture(h.Win)) l = Extras.Lines(b); } catch (Halt) { throw; } catch (Exception) { return null; }   // no text reader on this PC
         var hits = Sight.Find(n, l); if (hits.Count == 0) return null; if (Sight.Secret(l)) throw new Halt("This window seems to ask for a password or a card, so I stopped. Please do this part yourself.");
         if (hits.Count > 1) throw new Halt("I can see \"" + n + "\" in " + hits.Count + " places, so I didn't guess. Please press it yourself.");
         var x = hits[0].Box; var t = new Thing { Kind = "button", Name = hits[0].Text, Box = new Rectangle(r.X + (int)x.X, r.Y + (int)x.Y, (int)x.Width, (int)x.Height) }; Hover(t); Status("Pressing " + t.Name + "\u2026");
-        if (PilotRules.NeedsYes(t.Name, h.S)) Confirm("Press \"" + t.Name + "\" in " + h.S.App + "?", "\"" + t.Name + "\""); Pause(Pace); var p = new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2);
+        // A picture can't say what a button does, so this always asks, and shows everything written there: "my account" may be part of "Delete my account".
+        string line = hits[0].Line; Confirm("I can only see this one as words in a picture. Press \"" + (line.Length > 60 ? line.Substring(0, 60) : line) + "\" in " + h.S.App + "?", "\"" + line + "\""); Pause(Pace); var p = new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2);
         if (!h.Front() || Where(h.Win) != r || Sight.Top(p) != h.Win) throw new Halt("The window moved or something covered it, so I didn't press anything.");
         Sight.Click(p); mouse = Cursor.Position; Pause(400); return "found the words \"" + t.Name + "\" on the screen and clicked them";
     }
@@ -273,7 +274,7 @@ public static class PilotAi {
     static Step Typed(Step f, string w) { w = w.Trim(' ', '"', '\u201c', '\u201d', '\n'); return w == "" ? null : new Step("type", w.Length > 500 ? w.Substring(0, 500) : w, f.Field) { Guess = f.Guess }; }
 
     static Step Local(string goal, Scr s, List<string> did) {
-        if (did.Count == 0 || lostFor != goal) { lostFor = goal; looked = ""; duds = 0; said = new List<string>(); } var before = said; said = PilotRules.Words(s); if (PilotRules.Happened(did, before, s)) return null;
+        if (did.Count == 0 || lostFor != goal) { lostFor = goal; looked = ""; duds = 0; said = new List<string>(); } var before = said; said = PilotRules.Words(s); if (PilotRules.Happened(goal, did, before, s)) return null;
         // A small AI loses its way in long jobs. So the shape of a job (open a form, fill it in, save it) is worked out here, and it only answers small questions.
         bool looking = Regex.IsMatch(goal, @"^(?:please )?(?:find|look|search)\b", RegexOptions.IgnoreCase); string last = did.Count == 0 ? "" : did[did.Count - 1];
         if (last.StartsWith("typed") && (did.Count == 1 || looking) && s.Focus != null && s.Focus.Kind == "field" && (s.Focus.Search || looking) && !PilotRules.EnterNeedsYes(s)) return new Step("press", "enter");

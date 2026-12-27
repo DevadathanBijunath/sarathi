@@ -166,11 +166,14 @@ public static class PilotRules {
     public static string Subject(string goal, string box) {
         if (Has(box.Trim(), "^(?:message|text|write a message|type a message)$")) { var say = M(goal, @"^(?:please )?(?:tell|text|message) (?:my )?\w+ (?:that )?((?:i|we|he|she|they|it|the|my|our|to)\b.+)$"); return say == null ? null : say.Groups[1].Value.Trim(); }
         if (!Has(box.Trim(), "(?:^| )(?:title|name|label)$|^(?:task|event|reminder|what)$")) { var n = Regex.Matches(goal, @"\d+"); return n.Count == 1 && Has(box, @"\b(?:number|page|minutes|hours|amount|percent|how many)\b") ? n[0].Value : null; }
-        var m = M(goal, @".*\b(?:rename|change)\b.* to (.+)$"); if (m != null) return m.Groups[1].Value.Trim(); m = M(goal, @".*\b(?:called|named|titled) (.+)$"); if (m != null) return m.Groups[1].Value.Trim();
-        m = M(goal, @"^(?:please )?(?:add|put|make|create|set|schedule) (?:(?:a|an|the|my|new|another) )*(?:(?:reminder|task|event|appointment|to-?do)(?: (?:to|for|about))? )?(.+)$"); if (m == null) return null; string t = m.Groups[1].Value.Trim();
-        t = Regex.Replace(t, @" (?:(?:at|on|by|for|from) )?(?:\d{1,2}(?::\d\d)? ?(?:am|pm)|noon|midnight|today|tonight|tomorrow|(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b.*$", "", RegexOptions.IgnoreCase); t = Regex.Replace(t, @" (?:to|in|into|on|onto) (?:my|the) \w+$", "", RegexOptions.IgnoreCase).Trim();
-        string kind = Plain(box).Split(' ')[0]; if (t.ToLower().StartsWith(kind + " ")) t = t.Substring(kind.Length + 1).Trim();   // "the tag recipes"
-        return t == "" || t.Length > 60 ? null : t;
+        Func<string, bool, string> clean = (v, when) => {
+            string t = " " + v.Trim(); if (when) { t = Regex.Replace(t, @" (?:(?:at|on|by|for|from) )?(?:\d{1,2}(?::\d\d)? ?(?:am|pm)|noon|midnight|today|tonight|tomorrow|(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b.*$", "", RegexOptions.IgnoreCase); t = Regex.Replace(t, @" (?:to|in|into|on|onto) (?:my|the) (?:\w+ ){0,2}(?:list|calendar|diary|notes|reminders|tasks|planner|schedule|places|playlist|library|album|folder|group|favou?rites)$", "", RegexOptions.IgnoreCase); }
+            t = t.Trim(); string kind = Plain(box).Split(' ')[0]; if (t.ToLower().StartsWith(kind + " ")) t = t.Substring(kind.Length + 1).Trim();   // "the tag recipes"
+            return t == "" || t.Length > 60 || Has(t, "^(?:folder|file|note|playlist|album|event|task|reminder|alarm|list|group|label|tag|page|document|one|it|this|that)s?$") ? null : t;
+        };
+        var m = M(goal, @".*\b(?:rename\b.*|change\b.*\b(?:name|called|title)\b.*) to (.+)"); if (m != null) return clean(m.Groups[1].Value, false);
+        m = Has(goal, @"^(?:please )?\w+ (?:(?:a|an|the|my|new|another) )*(?:reminder|task|to-?do) (?:to|for|about)\b") ? null : M(goal, @".*?\b(?:called|named|titled) (.+)"); if (m != null) return clean(m.Groups[1].Value, Has(goal, @"\b(?:event|reminder|alarm|appointment|meeting|task)\b"));
+        m = M(goal, @"(?:please )?(?:add|put|make|create|set|schedule) (?:(?:a|an|the|my|new|another) )*(?:(?:reminder|task|event|appointment|to-?do)(?: (?:to|for|about))? )?(.+)"); return m == null ? null : clean(m.Groups[1].Value, true);
     }
     static HashSet<string> Used(List<string> did) { return new HashSet<string>(did.Select(d => M(d, "pressed (.+)") ?? M(d, "typed .+ in (.+)")).Where(x => x != null).Select(x => x.Groups[1].Value)); }
     /// Empty boxes that belong to a form: there's a Save or Create next to them, or it's the only thing to write in.
@@ -181,7 +184,11 @@ public static class PilotRules {
     }
     /// The button that ends a form. Sending counts too, and that one always asks you first.
     public static Thing Sender(Scr s) { return s.Things.FirstOrDefault(t => t.Kind == "button" && t.Enabled && t.Visible && Has(t.Name, "^(?:send|reply|post|send message)$")); }
-    public static Thing Finisher(Scr s) { return s.Things.FirstOrDefault(t => t.Kind == "button" && t.Enabled && t.Visible && Has(t.Name.Trim(), Finish + "|^turn on$")); }
+    /// The one after the box comes first. A Create or Go button that sits above every box belongs to the page, not the form.
+    public static Thing Finisher(Scr s) {
+        Func<Thing, string, bool> ends = (t, p) => t.Kind == "button" && t.Enabled && t.Visible && Has(t.Name.Trim(), p); int i = s.Things.FindIndex(t => t.Kind == "field" && !t.Search);
+        if (i < 0) return s.Things.FirstOrDefault(t => ends(t, Finish + "|^turn on$")); return s.Things.Skip(i).FirstOrDefault(t => ends(t, Finish + "|^turn on$")) ?? s.Things.Take(i).FirstOrDefault(t => ends(t, Finish) && !Has(t.Name.Trim(), "^(?:create|add|go)$"));
+    }
     /// What's worth offering next: not what was just done, no way back out unless you asked, and no search box when you want something made or changed.
     public static Scr Ahead(string goal, Scr s, List<string> did) {
         var u = Used(did); bool make = Has(goal, @"^(?:please )?(?:make|create|add|write|new|set|save|start|turn|switch|change|put|draw|show|hide|sort|insert|rename)\b"), on = Has(goal, @"\b(?:turn|switch) .*\bon\b|^(?:enable|show|start|use)\b");
@@ -192,10 +199,12 @@ public static class PilotRules {
     static HashSet<string> Stems(string t) { return new HashSet<string>(Plain(t).Split(' ').Where(w => w.Length > 2 && !Has(w, "^(?:turn|make|create|add|new|set|show|use|put|this|that|called|named|for|and|with|from|into|its|all|please|open|start|save|change|switch|play|get|write|more|some|off)$")).Select(w => Cut(w, 5))); }
     public static List<string> Words(Scr s) { return s.Things.Where(t => t.Kind == "text" || t.On == true || Has(t.Name, ", (?:on|selected)$")).Select(t => t.Name).ToList(); }
     /// The window now says the last press happened: words that weren't there before, about the thing that was pressed.
-    public static bool Happened(List<string> did, List<string> before, Scr s) {
-        var m = did.Count == 0 ? null : M(did[did.Count - 1], "pressed (.+)"); if (m == null) return false; Func<string, string> cut = x => x.Length > 5 ? x.Substring(0, 5) : x;
-        var w = new HashSet<string>(Plain(m.Groups[1].Value).Split(' ').Where(x => x.Length > 2 || x.Any(char.IsDigit)).Select(cut));
-        return Words(s).Any(t => !before.Contains(t) && Plain(t) != Plain(s.Title) && (Plain(t).Split(' ').Any(x => w.Contains(cut(x))) || Has(t, @"\b(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))\b")));
+    public static bool Happened(string goal, List<string> did, List<string> before, Scr s) {
+        var m = did.Count == 0 ? null : M(did[did.Count - 1], "pressed (.+)"); if (m == null) return false; Func<string, string> cut = x => x.Length > 5 ? x.Substring(0, 5) : x; string last = m.Groups[1].Value, n = Plain(last);
+        var w = new HashSet<string>(n.Split(' ').Where(x => x.Length > 2 || x.Any(char.IsDigit)).Select(cut)); var fresh = Words(s).Where(t => !before.Contains(t) && Plain(t) != Plain(s.Title) && Plain(t) != n).ToList(); if (fresh.Count == 0 || Leads(goal, s, did)) return false;
+        // You asked to see something, and the page this opened has the facts on it.
+        if (Has(goal, @"^(?:please )?(?:see|show me|check|view|look at|find out|let me see|how|what|which|when)\b") && !Has(last, "^(?:insert|edit|view|settings|options|preferences|more|new|library|format|tools|file|home|menu|browse|customi[sz]e|filters?|sort|share|data)$") && fresh.Any(t => t.Any(char.IsDigit))) return true;
+        return fresh.Any(t => Plain(t).Split(' ').Any(x => w.Contains(cut(x))) || Has(t, @"^(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))\b|\b(?:added|removed|saved|sent|done|changed|applied|turned (?:on|off))[.!]?$") && !Has(t, @"^(?:date|last|time|recently)\b"));
     }
     /// Something here is named in the job and hasn't been used yet, so there's still a way to go.
     public static bool Leads(string goal, Scr s, List<string> did) { var g = Stems(goal); g.ExceptWith(Stems(string.Join(" ", Used(did)))); g.ExceptWith(Stems(s.Title)); return Ahead(goal, s, did).Things.Any(t => t.Kind != "text" && Stems(t.Name).Overlaps(g)); }
@@ -204,8 +213,6 @@ public static class PilotRules {
         var m = did.Count == 0 ? null : M(did[did.Count - 1], "pressed (.+)"); if (m == null) return false; string last = m.Groups[1].Value, n = Plain(last), t = Plain(s.Title);
         // Telling someone something isn't done until it has been written or sent.
         if (Has(goal, @"^(?:please )?(?:pass|forward|send|reply|answer|tell|email|message|text|let \w+)\b") && !did.Any(d => Has(d, @"^typed|^pressed (?:send|share|save)\b"))) return false;
-        // You asked to see something, and the page this opened has the facts on it.
-        if (Has(goal, @"^(?:please )?(?:see|show me|check|view|look at|find out|let me see|how|what|which|when)\b") && !Leads(goal, s, did) && s.Things.Any(x => x.Kind == "text" && x.Name.Any(char.IsDigit))) return true;
         if (n != "" && (t == n || t.StartsWith(n + " ") || t.EndsWith(" " + n) || t != "" && (" " + n + " ").Contains(" " + t + " "))) return false;   // the page is called what was pressed
         // "New Slide" with nothing to fill in afterwards has already made the slide.
         if (Has(goal, @"^(?:please )?(?:add|create|make|insert|new|start)\b") && Has(last, @"^(?:new|add) \w") && Stems(last).Overlaps(Stems(goal)) && Finisher(s) == null && !s.Things.Any(x => x.Kind == "field" && !x.Search)) return true;

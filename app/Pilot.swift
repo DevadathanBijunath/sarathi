@@ -177,7 +177,9 @@ import FoundationModels
         if hits.count > 1 { throw Halt(why: "I can see “\(n)” in \(hits.count) places, so I didn't guess. Please press it yourself.") }
         let b = hits[0].box, f = CGRect(x: w.frame.minX + b.minX * w.frame.width, y: w.frame.minY + b.minY * w.frame.height, width: b.width * w.frame.width, height: b.height * w.frame.height), t = Thing(kind: .button, name: hits[0].text, frame: f)
         hover(t); status = "Pressing \(t.name.prefix(40))…"
-        if PilotRules.needsYes(t.name, s) { try confirm("Press “\(t.name.prefix(60))” in \(s.app)?", "“\(t.name)”"); r.activate(); try await pause(0.4) }
+        // A picture can't say what a button does, so this always asks, and shows everything written there: "my account" may be part of "Delete my account".
+        let line = hits[0].line; try confirm("I can only see this one as words in a picture. Press “\(line.prefix(60))” in \(s.app)?", "“\(line)”")
+        for x in NSApp.windows where x is KeyPanel { x.orderOut(nil) }; r.activate(); try await pause(0.4)   // so the click can't land on Sarathi's own box
         try await pause(pace)
         let p = CGPoint(x: f.midX, y: f.midY)
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, let now = Sight.front(pid), now.0 == w.id, now.1 == w.frame, Sight.top(at: p) == w.id else { throw Halt(why: "The window moved or something covered it, so I didn't press anything.") }
@@ -404,7 +406,7 @@ enum PilotAI {
     }
     static func local(_ goal: String, _ s: Screen, _ did: [String]) async throws -> Step? {
         if past.goal != goal || did.isEmpty { past = (goal, "", 0, []) }; let before = past.words; defer { past.words = PilotRules.words(s) }
-        if !did.isEmpty, PilotRules.happened(did, before, s) { return nil }
+        if !did.isEmpty, PilotRules.happened(goal, did, before, s) { return nil }
         // A small AI loses its way in long jobs. So the shape of a job (open a form, fill it in, save it) is worked out here, and it only answers small questions.
         let looking = PilotRules.has(goal, "^(?:please )?(?:find|look|search)\\b")
         if let last = did.last {

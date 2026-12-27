@@ -4,7 +4,7 @@ import Vision
 /// Clicking by sight: when an app doesn't name its buttons, read the words in a picture of that one
 /// window and press where the words are. The picture is deleted at once and never leaves this Mac.
 enum Sight {
-    struct Words { let text: String, box: CGRect }   // box: 0 to 1 across the picture, from the top left
+    struct Words { let text: String, box: CGRect, line: String }   // box: 0 to 1 across the picture, from the top left. line: everything written there
 
     /// Where the words you asked for are. A whole label beats the same words inside a longer line, and
     /// long lines are left out, because a sentence that mentions "save" is not a Save button.
@@ -12,8 +12,8 @@ enum Sight {
         let w = plain(want); var whole: [Words] = [], part: [Words] = []; if w.isEmpty { return [] }
         for l in lines(p) where l.string.split(separator: " ").count <= 6 {
             let t = plain(l.string)
-            if t == w { whole.append(Words(text: l.string, box: flip(l.box))) }
-            else if (" " + t + " ").contains(" " + w + " "), let r = l.string.range(of: want, options: [.caseInsensitive, .diacriticInsensitive]), let b = try? l.top.boundingBox(for: r)?.boundingBox { part.append(Words(text: String(l.string[r]), box: flip(b))) }
+            if t == w { whole.append(Words(text: l.string, box: flip(l.box), line: l.string)) }
+            else if (" " + t + " ").contains(" " + w + " "), let r = l.string.range(of: want, options: [.caseInsensitive, .diacriticInsensitive]), let b = try? l.top.boundingBox(for: r)?.boundingBox { part.append(Words(text: String(l.string[r]), box: flip(b), line: l.string)) }
         }
         return whole.isEmpty ? part : whole
     }
@@ -46,6 +46,7 @@ enum Sight {
         for w in list() where w[kCGWindowOwnerPID as String] as? pid_t == pid && w[kCGWindowLayer as String] as? Int == 0 { if let id = w[kCGWindowNumber as String] as? Int, let f = frame(w), f.width > 60, f.height > 60 { return (id, f) } }
         return nil
     }
-    /// The window you would really hit there, so a click never lands on something lying on top. The genie itself lets clicks through.
-    static func top(at p: CGPoint) -> Int? { list().first { ($0[kCGWindowOwnerPID as String] as? pid_t != getpid() || testing) && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0.05 && frame($0)?.contains(p) == true }?[kCGWindowNumber as String] as? Int }
+    /// The window you would really hit there, so a click never lands on something lying on top. The genie itself lets clicks through, but Sarathi's box and panel don't. A point past the edge of every screen has no window.
+    @MainActor static func top(at p: CGPoint) -> Int? { var n: UInt32 = 0; guard CGGetDisplaysWithPoint(p, 0, nil, &n) == .success, n > 0 else { return nil }
+        let genie = NSApp.windows.first { $0.contentView is PetView }?.windowNumber; return list().first { $0[kCGWindowNumber as String] as? Int != genie && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0.05 && frame($0)?.contains(p) == true }?[kCGWindowNumber as String] as? Int }
 }

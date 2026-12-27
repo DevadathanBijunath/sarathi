@@ -5,7 +5,7 @@ namespace Sarathi {
 /// window and press where the words are. The picture is only ever in memory and never leaves this PC.
 /// The Mac version is app/Sight.swift, and tests/sight checks both.
 public static class Sight {
-    public class Words { public string Text; public RectangleF Box; }   // Box: in the picture's own dots
+    public class Words { public string Text, Line; public RectangleF Box; }   // Box: in the picture's own dots. Line: everything written there
     public static string Plain(string s) { return string.Join(" ", Regex.Split(s.ToLowerInvariant().Normalize(NormalizationForm.FormD).Replace("\u0301", ""), @"[^\p{L}\p{N}]+").Where(x => x != "")); }
 
     /// Where the words you asked for are. A whole label beats the same words inside a longer line, and
@@ -15,7 +15,7 @@ public static class Sight {
         foreach (var l in lines.SelectMany(Runs).Where(x => x.Count <= 6)) {
             var t = l.Select(x => Plain(x.Text)).ToList();
             for (int i = 0; i + w.Length <= t.Count; i++) if (w.SequenceEqual(t.Skip(i).Take(w.Length))) {
-                var hit = l.Skip(i).Take(w.Length).ToList(); (w.Length == t.Count ? whole : part).Add(new Words { Text = string.Join(" ", hit.Select(x => x.Text)), Box = hit.Select(x => x.Box).Aggregate(RectangleF.Union) }); break;
+                var hit = l.Skip(i).Take(w.Length).ToList(); (w.Length == t.Count ? whole : part).Add(new Words { Text = string.Join(" ", hit.Select(x => x.Text)), Line = string.Join(" ", l.Select(x => x.Text)), Box = hit.Select(x => x.Box).Aggregate(RectangleF.Union) }); break;
             }
         }
         return whole.Count > 0 ? whole : part;
@@ -35,6 +35,9 @@ public static class Sight {
     /// The window you would really hit there, so a click never lands on something lying on top.
     public static IntPtr Top(Point p) { return GetAncestor(WindowFromPoint(new Pt { X = p.X, Y = p.Y }), 2); }
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr w);
+    /// On a second screen with its own zoom, Windows gives positions that don't match the picture.
+    public static bool Zoomed(IntPtr w) { try { uint d = GetDpiForWindow(w); return d != 0 && Math.Abs(d - 96f * Ui.K) > 1; } catch (EntryPointNotFoundException) { return false; } }
     /// One real click. Only used when the app gives no other way to press something.
     public static void Click(Point p) { SetCursorPos(p.X, p.Y); Thread.Sleep(60); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); }
 
