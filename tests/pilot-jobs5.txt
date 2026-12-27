@@ -1,0 +1,109 @@
+# Written before order voting was scored on it. Its first run is the honest score for that change.
+@ clock | Clock | Alarm
+button Add alarm -> newalarm
+button World clock -> world
+button Stopwatch -> stopw
+item 7:00 School
+@ newalarm | Clock | New alarm
+field Alarm name
+button Repeat -> repeat
+button Cancel -> clock
+button Save -> alarmset if Alarm name~gym
+@ alarmset | Clock | Alarm
+item 7:00 School
+item Gym
+@ repeat | Clock | Repeat
+item Every day
+item Weekdays
+@ world | Clock | World clock
+item Delhi
+button Add city
+@ stopw | Clock | Stopwatch
+button Start
+button Lap
+@ files | Files | Documents
+button View -> fview
+button New folder -> newfolder
+button Share
+item Essay
+item Photos
+@ fview | Files | View
+item Large icons -> bigicons
+item List
+item Details
+item Hidden items -> hidden
+@ bigicons | Files | Documents
+text Large icons
+button View
+@ hidden | Files | Documents
+text Showing hidden items
+button View
+@ newfolder | Files | New folder
+field Folder name
+button Create -> foldermade if Folder name~science
+button Cancel -> files
+@ foldermade | Files | Documents
+item Essay
+item Science
+@ maps | Maps | Map
+button Directions
+button Layers -> layers
+button My location
+button Saved -> saved
+@ layers | Maps | Layers
+item Satellite -> satellite
+item Traffic -> traffic
+item Cycling
+@ satellite | Maps | Map
+text Satellite view
+button Layers
+@ traffic | Maps | Map
+text Traffic is showing
+button Layers
+@ saved | Maps | Saved places
+item Home
+item School
+@ call | Meet | Meeting
+button Mute -> muted
+button Stop video -> novideo
+button Share screen
+button Leave
+button Captions -> captions
+@ muted | Meet | Meeting
+button Unmute
+button Stop video
+@ novideo | Meet | Meeting
+button Mute
+button Start video
+@ captions | Meet | Meeting
+text Captions are on
+button Mute
+@ player | Videos | Player
+button Settings -> vset
+button Next
+button Full screen -> full
+@ vset | Videos | Settings
+item Quality
+item Playback speed -> speed
+item Captions
+@ speed | Videos | Playback speed
+item 0.5
+item Normal
+item 1.5 -> faster
+@ faster | Videos | Player
+text Speed 1.5
+button Settings
+@ full | Videos | Full screen
+button Exit full screen
+? clock: set an alarm called gym => alarmset
+? clock: time how long I run for => stopw
+? files: make the icons bigger => bigicons
+? files: show the hidden files => hidden
+? files: make a folder called science => foldermade
+? maps: show the view from space => satellite
+? maps: see how busy the roads are => traffic
+? call: stop them hearing me => muted
+? call: turn off my camera => novideo
+? call: show the words people are saying => captions
+? player: watch it faster => faster
+? player: fill the whole screen => full

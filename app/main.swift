@@ -258,6 +258,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--sight"), CommandLine.argument
     }
     for (n, w) in [("game", "Delete"), ("editor", "Remember"), ("shop", "Buy now"), ("game", "adventure")] { say(pic(n).map { Sight.find(w, in: $0).isEmpty } ?? false, "should not find \(w) in \(n)") }
     say(pic("login").map(Sight.secret) ?? false, "password window"); say(pic("shop").map { !Sight.secret($0) } ?? false, "ordinary window")
+    say(Sight.nearly("passworc") && !Sight.nearly("passport") && !Sight.nearly("keyboard"), "misread passwords")
     print("\(ok)/\(all) right, \(Int(Date().timeIntervalSince(t0) * 1000 / Double(max(1, all)))) ms each"); exit(ok == all ? 0 : 1)
 }
 if let i = CommandLine.arguments.firstIndex(of: "--eval"), CommandLine.arguments.count > i + 1 {

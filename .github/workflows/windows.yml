@@ -24,6 +24,7 @@ jobs:
         shell: cmd
         run: |
           windows\SARATHI.exe --pilot tests\pilot.txt || exit /b 1
+          windows\SARATHI.exe --sight tests\sight || exit /b 1
           windows\SARATHI.exe --pilotform out > form.txt
           type form.txt
           findstr /C:"failures: 0" form.txt || exit /b 1

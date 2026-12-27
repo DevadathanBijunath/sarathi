@@ -18,7 +18,12 @@ enum Sight {
         return whole.isEmpty ? part : whole
     }
     /// True if the picture seems to ask for a password, a PIN or a card.
-    static func secret(_ p: CGImage) -> Bool { lines(p).contains { PilotRules.has($0.string, "\\b(?:password|passcode|pin code|enter (?:your )?pin|card number|cvv|cvc|one[- ]time code|otp)\\b") } }
+    static func secret(_ p: CGImage) -> Bool { lines(p).contains { PilotRules.has($0.string, "\\b(?:password|passcode|pin code|enter (?:your )?pin|card number|cvv|cvc|one[- ]time code|otp)\\b") || plain($0.string).split(separator: " ").contains { nearly(String($0)) } } }
+    /// Reading a picture gets letters wrong ("Passworc"), and this check must not depend on luck.
+    static func nearly(_ w: String) -> Bool { w.count > 5 && w.count < 12 && w != "passport" && ["password", "passcode"].contains { off(Array(w), Array($0)) <= 2 } }
+    private static func off(_ a: [Character], _ b: [Character]) -> Int {
+        var r = Array(0...b.count); for i in 1...a.count { var d = r[0]; r[0] = i; for j in 1...b.count { let t = r[j]; r[j] = min(t + 1, r[j - 1] + 1, d + (a[i - 1] == b[j - 1] ? 0 : 1)); d = t } }; return r[b.count]
+    }
 
     private struct Line { let top: VNRecognizedText, box: CGRect; var string: String { top.string } }
     private static func lines(_ p: CGImage) -> [Line] {
