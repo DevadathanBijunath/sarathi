@@ -150,6 +150,12 @@ public static class PilotRules {
     public const string Finish = "^(?:save|add|create|ok|okay|done|apply|set|finish|confirm|save changes|add event|create event)$";
     const string Retreat = "^(?:cancel|back|close|undo|stop|delete|remove|exit|quit|dismiss|not now|no|skip|previous)$";
     /// The names already pressed or typed in, so nothing is done twice.
+    /// What usually lives behind a common menu. A small AI doesn't know this, and guesses from the name alone.
+    static readonly Dictionary<string, string> Inside = new Dictionary<string, string> {
+        {"file","new, open, save, print, export as PDF, share"},{"edit","undo, copy, paste, find, change"},{"view","zoom, ruler, grid lines, layout, what is shown"},{"insert","add a picture, table, link, chart, page number"},{"format","font, bold, line spacing, columns, number style"},{"tools","spelling, word count, options"},{"data","sort, filter, remove duplicates"},{"layout","margins, page size, columns"},{"review","comments, spelling"},{"slide show","present"},
+        {"display","brightness, screen, night light, text size"},{"sound","volume, microphone"},{"system","display, sound, battery, storage"},{"personalization","background, colors, themes, lock screen"},{"personalisation","background, colours, themes, lock screen"},{"appearance","dark mode, colors, text size"},{"accessibility","text size, contrast, captions, read aloud"},{"ease of access","text size, contrast, captions"},{"network and internet","wi-fi, airplane mode, vpn"},{"network & internet","wi-fi, airplane mode, vpn"},{"privacy","permissions, camera, location"},{"notifications","alerts, sounds"},{"general","language, updates, storage"},
+        {"adjust","brightness, contrast, color"},{"filters","black and white, vivid, warm"},{"playback","speed, quality, subtitles"},{"layers","satellite, traffic"},{"settings","options, sounds, text size, units, theme"},{"options","settings"},{"preferences","settings"} };
+    public static string Hint(string name) { string h; return Inside.TryGetValue(name.Trim().TrimEnd('\u2026', '.').ToLowerInvariant(), out h) ? " (" + h + ")" : ""; }
     static HashSet<string> Used(List<string> did) { return new HashSet<string>(did.Select(d => M(d, "pressed (.+)") ?? M(d, "typed .+ in (.+)")).Where(x => x != null).Select(x => x.Groups[1].Value)); }
     /// Empty boxes that belong to a form: there's a Save or Create next to them, or it's the only thing to write in.
     public static List<Thing> Form(string goal, Scr s, List<string> did) {

@@ -283,14 +283,9 @@ public static class PilotAi {
         var left = PilotRules.Ahead(goal, s, did);
         var easy = PilotRules.Obvious(goal, left); if (easy != null) return easy; if (!Ai.Ready) { if (did.Count > 0) return null; throw new Halt("I need an AI to work that out. Get the offline one in the AI tab, or name the button, like: click New."); }
         var list = PilotRules.Shortlist(goal, left, 30); if (list.Count == 0 || did.Count > 0 && Finished(goal, s, did)) return null; var all = PilotRules.Choices(list, false);
-        string pick = Vote(goal, list, all.Select(c => c.Key).Distinct().ToArray());
+        string pick = (string)Ai.Fill(Tiny, "Buttons: " + string.Join("; ", list.Select(t => (t.Name.Length > 60 ? t.Name.Substring(0, 60) : t.Name) + PilotRules.Hint(t.Name))) + "\nJob: " + goal, Form("step", new { type = "string", @enum = all.Select(c => c.Key).Distinct().ToArray() }))["step"];
         var hit = all.First(c => c.Key == pick).Value; if (hit == null) return null; hit.Guess = true; if (hit.Kind != "type") return hit;
         return Typed(hit, (string)Ai.Fill(WordRules, "Job: " + goal + "\nBox: " + hit.Field, Form("words", new { type = "string", maxLength = 200 }))["words"]);
-    }
-    /// A small AI leans towards some places in a list. So ask twice with the buttons in a different order, and a third time if the answers differ.
-    static string Vote(string goal, List<Thing> list, string[] choices) {
-        Func<IEnumerable<Thing>, string> ask = l => (string)Ai.Fill(Tiny, "Buttons: " + string.Join("; ", l.Select(t => t.Name.Length > 60 ? t.Name.Substring(0, 60) : t.Name)) + "\nJob: " + goal, Form("step", new { type = "string", @enum = choices }))["step"];
-        string a = ask(list); if (list.Count < 3) return a; string b = ask(Enumerable.Reverse(list)); if (a == b) return a; string c = ask(list.Skip(list.Count / 2).Concat(list.Take(list.Count / 2))); return c == b ? b : a;
     }
     static bool Finished(string goal, Scr s, List<string> did) {
         if (PilotRules.Leads(goal, s, did)) return false; var sure = PilotRules.Arrived(goal, s, did); if (sure != null) return sure.Value; string last = Regex.Replace(did[did.Count - 1], "^pressed ", "");

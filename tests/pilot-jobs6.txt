@@ -1,0 +1,99 @@
+# Written by the same hand, at the same time, as the menu hints, so it checks them but is not a fair score. tests/pilot-blind.txt is.
+@ slides | Slides | Untitled
+button File -> sfile
+button Edit
+button View -> sview
+button Insert -> sinsert
+button Format
+button Slide Show -> show
+@ sfile | Slides | File
+item New
+item Print -> sprint
+item Export -> sexport
+@ sprint | Slides | Print
+button Print
+@ sexport | Slides | Export
+item PDF -> spdf
+item Video
+@ spdf | Slides | Untitled
+text Exported as PDF
+@ sview | Slides | View
+item Zoom
+item Ruler -> ruler
+item Notes
+@ ruler | Slides | Untitled
+text Ruler is showing
+@ sinsert | Slides | Insert
+item Picture
+item Page number -> pagenum
+item Link
+@ pagenum | Slides | Untitled
+text Page numbers added
+@ show | Slides | Presenting
+button End show
+@ calc | Sheets | Budget
+button Edit
+button Data -> cdata
+button Format -> cformat
+button Insert
+button Help
+@ cdata | Sheets | Data
+item Sort
+item Filter
+item Remove duplicates -> nodup
+@ nodup | Sheets | Budget
+text Duplicates removed
+@ cformat | Sheets | Format
+item Currency -> money
+item Bold
+item Borders
+@ money | Sheets | Budget
+text Currency format
+@ mail | Mail | Inbox
+button Compose
+button Settings -> mset
+button Junk
+item Bank statement
+@ mset | Mail | Settings
+item Signature -> sig
+item Accounts
+item Notifications
+@ sig | Mail | Signature
+field Signature
+button Save -> sigsaved if Signature~thanks
+@ sigsaved | Mail | Settings
+text Signature saved
+@ pc | Settings | Settings
+item System -> psys
+item Personalization -> pers
+item Network and internet -> pnet
+item Accounts
+item Accessibility
+@ psys | Settings | System
+item Sound
+item Battery -> pbat
+item Display
+@ pbat | Settings | Battery
+button Turn on battery saver -> saver
+@ saver | Settings | Battery
+button Turn off battery saver
+@ pers | Settings | Personalization
+item Background -> back
+item Lock screen
+@ back | Settings | Background
+button Browse photos
+@ pnet | Settings | Network and internet
+button Turn on airplane mode -> plane
+item Wi-Fi
+@ plane | Settings | Network and internet
+button Turn off airplane mode
+? slides: save this as a pdf => spdf
+? slides: show the ruler => ruler
+? slides: number the pages => pagenum
+? slides: start presenting => show
+? calc: get rid of rows that repeat => nodup
+? calc: show these numbers as money => money
+? mail: end my emails with the words thanks from Asha => sigsaved
+? pc: make the battery last longer => saver
+? pc: change the picture behind my icons => back
+? pc: turn on airplane mode => plane
