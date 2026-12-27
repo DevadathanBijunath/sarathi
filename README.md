@@ -65,7 +65,7 @@ Off until you turn it on: type `pilot mode on`. On a Mac, macOS also asks you to
 
 **Staying safe:** it asks before buttons like Send, Buy or Delete. It stops at password boxes, and stays out of password, money and command-line apps. Press **Esc twice** or move the mouse to stop it. These checks go by names, so a badly named button could slip through. Watch it while it works.
 
-**How good is it?** Naming the button works best. For jobs in your own words, I wrote 11 new ones in made-up apps, each needing 1 to 4 steps. On the first try, the Mac finished all 11 and Windows finished 8. Real apps are messier, so expect less. On Windows, where the AI is smaller, it asks before its first guess. For harder jobs you can add your own [OpenRouter](https://openrouter.ai) key. The words in the window it's using then go to OpenRouter and the AI it picks, with long numbers and email addresses taken out. I tested that part with a stand-in, not a real key.
+**How good is it?** Naming the button works best. For jobs in everyday words, like "take back the last line I drew", it's hit and miss. On 20 made-up jobs written by an AI that hadn't seen how Sarathi works, version 1.4 finished 13 on a Mac and only 4 on Windows. An earlier version of this page gave higher numbers, from easier jobs I wrote myself. When it gets lost, it stops and says so. On Windows, where the AI is smaller, it asks before its first guess. For harder jobs you can add your own [OpenRouter](https://openrouter.ai) key. The words in the window it's using then go to OpenRouter and the AI it picks, with long numbers and email addresses taken out. I tested that part with a stand-in, not a real key.
 
 ## Your calendar, Gmail and Telegram
 

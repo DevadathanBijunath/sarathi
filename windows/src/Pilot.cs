@@ -283,10 +283,13 @@ public static class PilotAi {
         var left = PilotRules.Ahead(goal, s, did);
         var easy = PilotRules.Obvious(goal, left); if (easy != null) return easy; if (!Ai.Ready) { if (did.Count > 0) return null; throw new Halt("I need an AI to work that out. Get the offline one in the AI tab, or name the button, like: click New."); }
         var list = PilotRules.Shortlist(goal, left, 30); if (list.Count == 0 || did.Count > 0 && Finished(goal, s, did)) return null; var all = PilotRules.Choices(list, false);
+        // Two presses in a row that changed nothing: it's lost, so stop rather than try everything nearby.
+        string now = PilotRules.Looks(s); if (did.Count == 0 || lostFor != goal) { lostFor = goal; looked = ""; duds = 0; } if (now == looked && ++duds > 1) throw new Halt("I'm not sure how to do the rest here, so I stopped. Try naming the button you want."); looked = now;
         string pick = (string)Ai.Fill(Tiny, "Buttons: " + string.Join("; ", list.Select(t => (t.Name.Length > 60 ? t.Name.Substring(0, 60) : t.Name) + PilotRules.Hint(t.Name))) + "\nJob: " + goal, Form("step", new { type = "string", @enum = all.Select(c => c.Key).Distinct().ToArray() }))["step"];
         var hit = all.First(c => c.Key == pick).Value; if (hit == null) return null; hit.Guess = true; if (hit.Kind != "type") return hit;
         return Typed(hit, (string)Ai.Fill(WordRules, "Job: " + goal + "\nBox: " + hit.Field, Form("words", new { type = "string", maxLength = 200 }))["words"]);
     }
+    static string lostFor = "", looked = ""; static int duds;
     static bool Finished(string goal, Scr s, List<string> did) {
         if (PilotRules.Leads(goal, s, did)) return false; var sure = PilotRules.Arrived(goal, s, did); if (sure != null) return sure.Value; string last = Regex.Replace(did[did.Count - 1], "^pressed ", "");
         string a = (string)Ai.Fill("Say whether the button did the job, or only opened more choices.\n\nJob: make the picture brighter\nPressed: Adjust\n{\"it\":\"opened more choices\"}\n\nJob: make the picture brighter\nPressed: Brighten\n{\"it\":\"did the job\"}\n\nJob: use the blue theme\nPressed: Colors\n{\"it\":\"opened more choices\"}\n\nJob: use a cool color\nPressed: Blue\n{\"it\":\"did the job\"}", "Job: " + goal + "\nPressed: " + last, Form("it", new { type = "string", @enum = new[] { "opened more choices", "did the job" } }))["it"]; return a == "did the job";
@@ -296,7 +299,7 @@ public static class PilotAi {
     static Dictionary<string, string> Values(string goal, List<Thing> f) {
         f = f.Take(8).ToList(); if (filledFor == goal && f.All(t => filled.ContainsKey(t.Name))) return filled; var kv = new List<object>(); foreach (var t in f) if (!kv.Contains(t.Name)) { kv.Add(t.Name); kv.Add(new { type = "string", maxLength = 200 }); }
         var r = Ai.Fill("Fill in the boxes using only what the job says. Write just the value. If the job doesn't mention a box, write NONE.\n\nJob: put a trip to Delhi on Monday in my calendar\nBoxes: Title; Date; Place\n{\"Title\":\"Trip to Delhi\",\"Date\":\"Monday\",\"Place\":\"Delhi\"}\n\nJob: create an album called holidays\nBoxes: Album name; Description\n{\"Album name\":\"holidays\",\"Description\":\"NONE\"}\n\nJob: write a note that says call Ravi\nBoxes: Note\n{\"Note\":\"call Ravi\"}", "Job: " + goal + "\nBoxes: " + string.Join("; ", f.Select(t => t.Name)), Form(kv.ToArray()));
-        filledFor = goal; filled = new Dictionary<string, string>(); foreach (var t in f) { string v = r.ContainsKey(t.Name) ? (r[t.Name] as string ?? "").Trim() : ""; filled[t.Name] = v.ToUpper().StartsWith("NONE") ? "" : v; } return filled;
+        filledFor = goal; filled = new Dictionary<string, string>(); foreach (var t in f) { string v = r.ContainsKey(t.Name) ? (r[t.Name] as string ?? "").Trim() : ""; filled[t.Name] = v.ToUpper().StartsWith("NONE") || !PilotRules.FromJob(v, goal) ? "" : v; } return filled;
     }
     /// Sends the job and the names on this one window. Card numbers, long codes and email addresses are taken out first.
     public static Step Online(string goal, Scr s, List<string> did) {

@@ -202,7 +202,7 @@ enum PilotRules {
     static func ahead(_ goal: String, _ s: Screen, _ did: [String]) -> Screen {
         let u = used(did), make = has(goal, "^(?:please )?(?:make|create|add|write|new|set|save|start|turn|switch|change|put|draw|show|hide|sort|insert|rename)\\b"); var o = s
         let on = has(goal, "\\b(?:turn|switch) .*\\bon\\b|^(?:enable|show|start|use)\\b")
-        o.things = s.things.filter { t in t.kind == .text || !(on && has(t.name, "\\b(?:turn|switch) off\\b|^(?:disable|off)$")) && !u.contains(t.name) && !(has(t.name, retreat) && !has(goal, "\\b\(NSRegularExpression.escapedPattern(for: t.name))\\b")) && !(make && t.kind == .field && (t.search || has(t.name, "\\bsearch\\b"))) && !(t.kind == .field && has(t.name, "\\b(?:address|url)\\b") && !has(goal, "\\b(?:address|url|website|site|go to|visit)\\b")) }
+        o.things = s.things.filter { t in t.kind == .text || !(on && has(t.name, "\\b(?:turn|switch) off\\b|^(?:disable|off)$")) && !u.contains(t.name) && !(has(t.name, retreat) && !(has(t.name, "^undo$") && has(goal, "\\b(?:take back|reverse|mistake|go back|last)\\b")) && !has(goal, "\\b\(NSRegularExpression.escapedPattern(for: t.name))\\b")) && !(make && t.kind == .field && (t.search || has(t.name, "\\bsearch\\b"))) && !(t.kind == .field && has(t.name, "\\b(?:address|url)\\b") && !has(goal, "\\b(?:address|url|website|site|go to|visit)\\b")) }
         return o
     }
 
@@ -239,10 +239,17 @@ enum PilotRules {
     static func choices(_ list: [Thing], started: Bool) -> [(String, Step?)] {
         list.map { t in t.kind == .field ? ("type in \(t.name.prefix(60))", .type("", t.name)) : ("press \(t.name.prefix(60))", .click(t.name)) } + (started ? [("press the Return key", .press("enter")), ("nothing, the job is done", nil)] : []) + [("nothing here helps", nil)]
     }
+    /// What usually lives behind a common menu, or what a short name means. A small AI doesn't know, and guesses from the name alone.
+    private static let inside: [String: String] = ["file": "new, open, save, print, export as PDF, share", "edit": "undo, copy, paste, find, change", "view": "zoom, ruler, grid lines, layout, what is shown", "insert": "add a picture, table, link, chart, page number", "format": "font, bold, line spacing, columns, number style", "tools": "spelling, word count, options", "data": "sort, filter, remove duplicates", "layout": "margins, paper direction and size, columns", "review": "spelling, word count, comments", "slide show": "present", "display": "brightness, screen, night light, text size", "sound": "volume, microphone", "system": "display, sound, battery, storage", "personalization": "background, colors, themes, lock screen", "personalisation": "background, colours, themes, lock screen", "appearance": "dark mode, colors, text size", "accessibility": "text size, contrast, captions, read aloud", "ease of access": "text size, contrast, captions", "network and internet": "wi-fi, airplane mode, vpn", "network & internet": "wi-fi, airplane mode, vpn", "privacy": "permissions, camera, location", "notifications": "alerts, sounds", "general": "language, updates, storage", "adjust": "brightness, contrast, color", "filters": "black and white, vivid, warm", "playback": "speed, quality, subtitles", "layers": "satellite, traffic", "settings": "options, sounds, text size, units, theme", "options": "settings", "preferences": "settings", "menu": "private window, history, downloads, zoom, print, settings", "more": "less used actions, settings", "rotate": "turn round", "crop": "cut the edges", "undo": "take back the last change", "forward": "pass an email on to someone else", "shuffle": "mixed-up order", "freeze panes": "keep headings in sight while scrolling", "mute": "stop sounds or alerts", "archive": "put away, not delete"]
+    static func hint(_ n: String) -> String { inside[n.trimmingCharacters(in: CharacterSet(charactersIn: " ….")).lowercased()].map { ": \($0)" } ?? "" }
+    /// The window in one line, to notice when a press changed nothing.
+    static func looks(_ s: Screen) -> String { s.title + "|" + s.things.map { $0.name + ($0.on == true ? "+" : "") + $0.value }.joined(separator: "|") }
+    /// Whether something about to be typed comes from the job's own words. A small AI sometimes makes things up.
+    static func fromJob(_ v: String, _ goal: String) -> Bool { let g = Set(plain(goal).split(separator: " ")); return plain(v).split(separator: " ").contains { g.contains($0) && ($0.count > 2 || $0.contains(where: \.isNumber)) } || goal.lowercased().contains(v.lowercased()) }
     static func describe(_ goal: String, _ s: Screen, _ list: [Thing], _ did: [String]) -> String {
         let text = s.things.filter { $0.kind == .text && $0.visible }.map(\.name).joined(separator: " / ").prefix(300)
         return "Job: \(goal)\nAlready done: " + (did.isEmpty ? "nothing yet" : did.joined(separator: "; ")) + "\n\nApp: \(s.app). Window: \(s.title.prefix(80))\n" + (text.isEmpty ? "" : "Words on screen: \(text)\n")
-            + "On screen:\n" + list.map { t in "- \(t.name.prefix(60)) (\(t.kind.rawValue)\(t.on.map { $0 ? ", on" : ", off" } ?? (t.kind == .field && !t.value.isEmpty ? ", has \"\(t.value.prefix(40))\"" : "")))" }.joined(separator: "\n")
+            + "On screen:\n" + list.map { t in "- \(t.name.prefix(60))\(hint(t.name)) (\(t.kind.rawValue)\(t.on.map { $0 ? ", on" : ", off" } ?? (t.kind == .field && !t.value.isEmpty ? ", has \"\(t.value.prefix(40))\"" : "")))" }.joined(separator: "\n")
             + "\n\nWhich one step moves this job forward: \(goal)?"
     }
 }

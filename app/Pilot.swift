@@ -420,7 +420,9 @@ enum PilotAI {
         if let easy = PilotRules.obvious(goal, left) { return easy }
         let list = PilotRules.shortlist(goal, left, 40); if list.isEmpty { return nil }
         if !did.isEmpty, try await finished(goal, s, did) { return nil }
-        let all = PilotRules.choices(list, started: false).filter { did.isEmpty || list.count > 30 || $0.1 != nil }; var names: [String] = []; for c in all where !names.contains(c.0) { names.append(c.0) }
+        let all = PilotRules.choices(list, started: false); var names: [String] = []; for c in all where !names.contains(c.0) { names.append(c.0) }
+        // Two presses in a row that changed nothing: it's lost, so stop rather than try everything nearby.
+        let now = PilotRules.looks(s); if did.isEmpty || past.goal != goal { past = (goal, "", 0) }; if now == past.looks { past.duds += 1; if past.duds > 1 { throw Pilot.Halt(why: lost) } }; past.looks = now
         let pick: String
         do { pick = try await ask(rules, PilotRules.describe(goal, left, list, did), DynamicGenerationSchema(name: "Step", anyOf: names)) }
         catch LanguageModelSession.GenerationError.guardrailViolation {   // Apple's filter sometimes trips on harmless words, so ask once more with only the names
@@ -428,8 +430,10 @@ enum PilotAI {
         }
         guard case .type(_, let f)? = all.first(where: { $0.0 == pick })?.1 else { return all.first { $0.0 == pick }?.1 }
         let w = try await ask(wordRules, "Job: \(goal)\nBox: \(f)", DynamicGenerationSchema(type: String.self), short: true).trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n"))
-        return w.isEmpty ? nil : .type(String(w.prefix(500)), f)
+        return w.isEmpty || !PilotRules.fromJob(w, goal) ? nil : .type(String(w.prefix(500)), f)
     }
+    private static var past = (goal: "", looks: "", duds: 0)
+    static let lost = "I'm not sure how to do the rest here, so I stopped. Try naming the button you want."
     private static func ask(_ rules: String, _ q: String, _ f: DynamicGenerationSchema, short: Bool = false) async throws -> String {
         let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Reply", properties: (short ? [] : [.init(name: "reason", description: "what the job needs, in under 12 words", schema: DynamicGenerationSchema(type: String.self))]) + [.init(name: "step", schema: f)]), dependencies: [])
         return try await AppleAI.limited(30) { try await LanguageModelSession(instructions: rules).respond(to: q, schema: schema, options: GenerationOptions(sampling: .greedy)).content }.value(String.self, forProperty: "step")
@@ -449,7 +453,7 @@ enum PilotAI {
         var out: [String: String] = [:]
         let props = f.prefix(8).enumerated().map { DynamicGenerationSchema.Property(name: "box\($0.offset)", description: "\($0.element.name): the words from the job for this box, or NONE", schema: DynamicGenerationSchema(type: String.self)) }
         let r = try await AppleAI.limited(30) { try await LanguageModelSession(instructions: "Fill in a form using only what the job says. Write just the value, never the whole job. If the job doesn't mention something for a box, write NONE.").respond(to: "Job: \(goal)\nBoxes: \(f.prefix(8).map(\.name).joined(separator: ", "))", schema: try GenerationSchema(root: DynamicGenerationSchema(name: "Form", properties: props), dependencies: []), options: GenerationOptions(sampling: .greedy)).content }
-        for (i, x) in f.prefix(8).enumerated() { let v = ((try? r.value(String.self, forProperty: "box\(i)")) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n")); out[x.name] = v.uppercased().hasPrefix("NONE") ? "" : v }
+        for (i, x) in f.prefix(8).enumerated() { let v = ((try? r.value(String.self, forProperty: "box\(i)")) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n")); out[x.name] = v.uppercased().hasPrefix("NONE") || !PilotRules.fromJob(v, goal) ? "" : v }
         filled = (key, out); return out
     }
 
@@ -472,6 +476,6 @@ enum PilotAI {
         guard let c = (((try JSONSerialization.jsonObject(with: d) as? [String: Any])?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String,
               let a = c.firstIndex(of: "{"), let z = c.lastIndex(of: "}"), a < z, let o = try JSONSerialization.jsonObject(with: Data(c[a...z].utf8)) as? [String: Any], let pick = o["step"] as? String, let hit = all.first(where: { PilotRules.hide($0.0) == pick }) else { throw URLError(.cannotParseResponse) }
         guard case .type(_, let f)? = hit.1 else { return hit.1 }
-        let w = o["words"] as? String ?? ""; return w.isEmpty ? nil : .type(String(w.prefix(500)), f)
+        let w = o["words"] as? String ?? ""; return w.isEmpty || !PilotRules.fromJob(w, goal) ? nil : .type(String(w.prefix(500)), f)
     }
 }
