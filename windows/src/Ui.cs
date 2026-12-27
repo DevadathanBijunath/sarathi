@@ -158,7 +158,7 @@ public class Main : Form {
     TextBox KeyBox(string hint) { var k = new TextBox { Font = Ui.F(13), BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Text0, AccessibleName = hint }; k.HandleCreated += delegate { SendMessage(k.Handle, 0x1501, (IntPtr)1, hint); }; return k; }
     void PilotPage() {
         Title("Pilot mode"); Check("Let the genie press buttons in my apps", life.S.Pilot, v => { life.S.Pilot = v; BeginInvoke((Action)Build); });
-        Words("It reads the names of the buttons in a window, never a picture of your screen, and does one step at a time. It asks before sending, buying or deleting, and stays out of password and money apps.", 56);
+        Words("It reads the names of the buttons in a window and does one step at a time. If a button has no name, it reads the words in a picture of that window, on this PC. It asks before sending, buying or deleting, and stays out of password and money apps.", 56);
         Words("To stop it, press Esc twice or move the mouse.", 20); if (!life.S.Pilot) return;
         Title("Try"); Pills(0, new[] { "open Calculator and add 12 and 30", "open Notepad and type hello" }.Select(s => new Pill(s, () => Submit(s), 11, 13)).ToArray()); row += Ui.S(32);
         Title("A bigger AI for harder jobs (optional)");

@@ -3,8 +3,8 @@ import AppKit
 import FoundationModels
 
 /// Pilot mode: the genie uses other apps for you, one small step at a time. It reads the names of
-/// buttons and boxes through macOS's Accessibility service (never a picture of the screen), does a
-/// step, then looks again. Off until you turn it on. PilotRules.swift holds the safety rules.
+/// buttons and boxes through macOS's Accessibility service does a
+/// step, then looks again. Only if a button you named isn't listed does it read a picture of that window (Sight.swift). Off until you turn it on. PilotRules.swift holds the safety rules.
 @MainActor final class Pilot: ObservableObject {
     nonisolated static var on: Bool { UserDefaults.standard.bool(forKey: "pilot") }
     nonisolated static var allowed: Bool { AXIsProcessTrusted() }
@@ -120,6 +120,7 @@ import FoundationModels
                 var hit = PilotRules.find(n, scr.things), list = scr.things
                 if case .none = hit { list = await h.menus(); hit = PilotRules.find(n, list) }
                 if case .one(let i) = hit { try await press(list[i], h, scr); return "pressed \(list[i].name)" }
+                if case .none = hit, Date().timeIntervalSince(t0) >= wait, let done = try await sight(n, scr, h.pid) { return done }
                 try missing(n, hit)
             case .turn(let n, let on):
                 let hit = PilotRules.find(n, scr.things, kinds: [.toggle])
@@ -161,6 +162,27 @@ import FoundationModels
             }
             try await pause(0.35)
         }
+    }
+    /// The app doesn't name this button, so look for its words in a picture of the window, and click there.
+    private func sight(_ n: String, _ s: Screen, _ pid: pid_t) async throws -> String? {
+        if pid == getpid() { return nil }
+        guard CGPreflightScreenCaptureAccess() else { throw Halt(why: "\(s.app) doesn't tell me about “\(n)”. I could look for it on the screen instead: in System Settings, Privacy & Security, Screen & System Audio Recording, switch on SARATHI, then ask me again.") }
+        guard let r = NSRunningApplication(processIdentifier: pid) else { return nil }
+        if !r.isActive { r.activate(); try await pause(0.5) }
+        status = "Looking for \(n.prefix(40))…"
+        guard let w = await Task.detached(operation: { Sight.window(pid) }).value else { return nil }
+        let (hits, secret) = await Task.detached(operation: { (Sight.find(n, in: w.picture), Sight.secret(w.picture)) }).value
+        if hits.isEmpty { return nil }
+        if secret { throw Halt(why: "This window seems to ask for a password or a card, so I stopped. Please do this part yourself.") }
+        if hits.count > 1 { throw Halt(why: "I can see “\(n)” in \(hits.count) places, so I didn't guess. Please press it yourself.") }
+        let b = hits[0].box, f = CGRect(x: w.frame.minX + b.minX * w.frame.width, y: w.frame.minY + b.minY * w.frame.height, width: b.width * w.frame.width, height: b.height * w.frame.height), t = Thing(kind: .button, name: hits[0].text, frame: f)
+        hover(t); status = "Pressing \(t.name.prefix(40))…"
+        if PilotRules.needsYes(t.name, s) { try confirm("Press “\(t.name.prefix(60))” in \(s.app)?", "“\(t.name)”"); r.activate(); try await pause(0.4) }
+        try await pause(pace)
+        let p = CGPoint(x: f.midX, y: f.midY)
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, let now = Sight.front(pid), now.0 == w.id, now.1 == w.frame, Sight.top(at: p) == w.id else { throw Halt(why: "The window moved or something covered it, so I didn't press anything.") }
+        await Hands(pid).click(p); mouse = NSEvent.mouseLocation; try await pause(0.4)
+        return "found the words “\(t.name)” on the screen and clicked them"
     }
     private func hover(_ t: Thing) { if t.frame.width > 0 { fly(t.frame) } }
     private func confirm(_ q: String, _ what: String) throws {
@@ -226,6 +248,13 @@ struct Hands {
             send(.mouseMoved, p); usleep(80000); send(.leftMouseDown, p); usleep(250000)
             for i in 1...25 { let f = CGFloat(i) / 25; send(.leftMouseDragged, CGPoint(x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f)); usleep(16000) }
             usleep(400000); send(.leftMouseUp, q); usleep(100000); c.resume(returning: true)
+        } }
+    }
+    /// One real click. Only used when the app gives no other way to press something.
+    func click(_ p: CGPoint) async {
+        await withCheckedContinuation { c in DispatchQueue.global(qos: .userInitiated).async {
+            func send(_ t: CGEventType) { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
+            send(.mouseMoved); usleep(60000); send(.leftMouseDown); usleep(60000); send(.leftMouseUp); usleep(60000); c.resume()
         } }
     }
     /// Calls to another app can be slow, so they stay off the main thread. The tests drive this app's own window, which has to be on it.

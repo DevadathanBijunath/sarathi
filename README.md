@@ -60,7 +60,7 @@ Off until you turn it on: type `pilot mode on`. On a Mac, macOS also asks you to
 | `drag Essay into the Science folder` | drags it with the mouse |
 | `open Clock and set an alarm for 7` | works out the steps by itself, and carries on until it's done |
 
-**How it works:** it reads the names of the buttons in one window, never a picture of your screen. It does one step, looks again, and tells you what it really pressed.
+**How it works:** it reads the names of the buttons in one window. If the button you named isn't listed, it takes a picture of that window, finds the words on your computer, clicks them, and throws the picture away. It does one step, looks again, and tells you what it really pressed.
 
 **Staying safe:** it asks before buttons like Send, Buy or Delete. It stops at password boxes, and stays out of password, money and command-line apps. Press **Esc twice** or move the mouse to stop it. These checks go by names, so a badly named button could slip through. Watch it while it works.
 

@@ -246,6 +246,20 @@ if let i = CommandLine.arguments.firstIndex(of: "--more"), CommandLine.arguments
     Task { @MainActor in if a[i + 1] == "about" { print((try? await AppleAI.about(a.dropFirst(i + 2).joined(separator: " "), "summarize this")) ?? "nothing"); exit(0) }; print(await b.more(a[i + 1], a.dropFirst(i + 2).joined(separator: " "))); exit(0) }
     RunLoop.main.run()
 }
+// --sight folder: finds each label in made-up windows, and checks the words around them don't fool it
+if let i = CommandLine.arguments.firstIndex(of: "--sight"), CommandLine.arguments.count > i + 1 {
+    let d = URL(fileURLWithPath: CommandLine.arguments[i + 1]); var ok = 0, all = 0; let t0 = Date()
+    func pic(_ n: String) -> CGImage? { (try? Data(contentsOf: d.appendingPathComponent(n + ".png"))).flatMap { NSBitmapImageRep(data: $0)?.cgImage } }
+    func say(_ good: Bool, _ s: String) { all += 1; if good { ok += 1 } else { print("MISS", s) } }
+    for l in ((try? String(contentsOf: d.appendingPathComponent("words.txt"), encoding: .utf8)) ?? "").split(separator: "\n") {
+        let p = l.components(separatedBy: "|"), b = p[2].split(separator: ",").compactMap { Double($0) }; guard let g = pic(p[0]) else { say(false, "no picture \(p[0])"); continue }
+        let h = Sight.find(p[1], in: g); let c = h.first.map { CGPoint(x: $0.box.midX * Double(g.width), y: $0.box.midY * Double(g.height)) }
+        say(h.count == 1 && c!.x > b[0] && c!.x < b[2] && c!.y > b[1] && c!.y < b[3], "\(p[0]) \(p[1]) found \(h.count) \(c.map { "\($0)" } ?? "")")
+    }
+    for (n, w) in [("game", "Delete"), ("editor", "Remember"), ("shop", "Buy now"), ("game", "adventure")] { say(pic(n).map { Sight.find(w, in: $0).isEmpty } ?? false, "should not find \(w) in \(n)") }
+    say(pic("login").map(Sight.secret) ?? false, "password window"); say(pic("shop").map { !Sight.secret($0) } ?? false, "ordinary window")
+    print("\(ok)/\(all) right, \(Int(Date().timeIntervalSince(t0) * 1000 / Double(max(1, all)))) ms each"); exit(ok == all ? 0 : 1)
+}
 if let i = CommandLine.arguments.firstIndex(of: "--eval"), CommandLine.arguments.count > i + 1 {
     let f = CommandLine.arguments[i + 1]; Rules.clock = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: Date())
     Task { await evaluate(f); exit(0) }

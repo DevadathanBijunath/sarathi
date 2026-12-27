@@ -18,7 +18,8 @@ namespace Sarathi {
 public class Halt : Exception { public Halt(string why) : base(why) { } }
 
 /// Pilot mode: the genie uses other apps for you, one small step at a time. It reads the names of buttons
-/// and boxes through Windows' UI Automation (never a picture of the screen), does a step, then looks again.
+/// and boxes through Windows' UI Automation, does a step, then looks again.
+/// Only if a button you named isn't listed does it read a picture of that window (Sight.cs).
 /// Off until you turn it on. PilotRules.cs holds the safety rules. Runs away from the window's thread.
 public class Pilot {
     public Action<string> Status = s => { }; public Action<Rectangle?> Fly = r => { }; public Func<string, bool> Sure = q => false; public Func<string, string> OpenApp = n => "";
@@ -100,7 +101,7 @@ public class Pilot {
                 if (k.Many != null) throw new Halt("I can see more than one: " + string.Join(", ", k.Many) + ". Which one?"); if (t0.Elapsed.TotalSeconds < wait) return;
                 if (k.Off != null) throw new Halt("\"" + k.Off + "\" is greyed out right now."); throw new Halt("I can't find \"" + n + "\" in " + h.S.App + ".");
             };
-            if (s.Kind == "click") { var k = PilotRules.Find(s.Text, all); if (k.One >= 0) { Press(all[k.One], h); return "pressed " + all[k.One].Name; } missing(s.Text, k); }
+            if (s.Kind == "click") { var k = PilotRules.Find(s.Text, all); if (k.One >= 0) { Press(all[k.One], h); return "pressed " + all[k.One].Name; } if (k.Many == null && k.Off == null && t0.Elapsed.TotalSeconds >= wait) { string done = See(s.Text, h); if (done != null) return done; } missing(s.Text, k); }
             else if (s.Kind == "drag") {
                 var a = PilotRules.Find(s.Text, all); var b = PilotRules.Find(s.Field, all);
                 if (a.One >= 0 && b.One >= 0) {
@@ -126,6 +127,19 @@ public class Pilot {
             Pause(350);
         }
     }
+    /// The app doesn't name this button, so look for its words in a picture of the window, and click there.
+    string See(string n, Hands h) {
+        if (!h.Front()) return null; Status("Looking for " + n + "\u2026"); Pause(200); var r = Where(h.Win); List<List<Sight.Words>> l;
+        try { using (var b = Extras.Picture(h.Win)) l = Extras.Lines(b); } catch (Halt) { throw; } catch (Exception) { return null; }   // no text reader on this PC
+        var hits = Sight.Find(n, l); if (hits.Count == 0) return null; if (Sight.Secret(l)) throw new Halt("This window seems to ask for a password or a card, so I stopped. Please do this part yourself.");
+        if (hits.Count > 1) throw new Halt("I can see \"" + n + "\" in " + hits.Count + " places, so I didn't guess. Please press it yourself.");
+        var x = hits[0].Box; var t = new Thing { Kind = "button", Name = hits[0].Text, Box = new Rectangle(r.X + (int)x.X, r.Y + (int)x.Y, (int)x.Width, (int)x.Height) }; Hover(t); Status("Pressing " + t.Name + "\u2026");
+        if (PilotRules.NeedsYes(t.Name, h.S)) Confirm("Press \"" + t.Name + "\" in " + h.S.App + "?", "\"" + t.Name + "\""); Pause(Pace); var p = new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2);
+        if (!h.Front() || Where(h.Win) != r || Sight.Top(p) != h.Win) throw new Halt("The window moved or something covered it, so I didn't press anything.");
+        Sight.Click(p); mouse = Cursor.Position; Pause(400); return "found the words \"" + t.Name + "\" on the screen and clicked them";
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Side { public int L, T, R, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Side b);
+    static Rectangle Where(IntPtr w) { Side s; GetWindowRect(w, out s); return Rectangle.FromLTRB(s.L, s.T, s.R, s.B); }
     static readonly Dictionary<char, string> Calc = new Dictionary<char, string> { {'0',"0|zero"},{'1',"1|one"},{'2',"2|two"},{'3',"3|three"},{'4',"4|four"},{'5',"5|five"},{'6',"6|six"},{'7',"7|seven"},{'8',"8|eight"},{'9',"9|nine"},{'+',"add|plus|+"},{'-',"subtract|minus|-"},{'*',"multiply|multiply by|\u00d7"},{'/',"divide|divide by|\u00f7"},{'.',"point|decimal separator|decimal|."},{'=',"equals|="},{'c',"clear|all clear"} };
     /// Presses the calculator's own buttons, then reads the answer off its display.
     string Calculate(string e, IntPtr w) {
@@ -229,7 +243,8 @@ public class Hands {
     }
     /// Keys go to whatever is in front, so make sure that's still the right window.
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
-    bool Front() { for (int i = 0; i < 4; i++) { var f = Pc.GetForegroundWindow(); uint p; Pc.GetWindowThreadProcessId(f, out p); if (f == win || f != IntPtr.Zero && p == pid) return true; SetForegroundWindow(win); Thread.Sleep(60); } return false; }
+    public IntPtr Win { get { return win; } }
+    public bool Front() { for (int i = 0; i < 4; i++) { var f = Pc.GetForegroundWindow(); uint p; Pc.GetWindowThreadProcessId(f, out p); if (f == win || f != IntPtr.Zero && p == pid) return true; SetForegroundWindow(win); Thread.Sleep(60); } return false; }
     static void SendKey(ushort k, bool ctrl) { if (ctrl) Input(0x11, 0, 0); Input(k, 0, 0); Input(k, 0, 2); if (ctrl) Input(0x11, 0, 2); }
     static void Unicode(char c) { if (c == '\n') { SendKey(0x0D, false); return; } Input(0, c, 4); Input(0, c, 6); }
     [StructLayout(LayoutKind.Sequential)] struct KeyIn { public uint Type; public uint pad; public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; public long pad2; }

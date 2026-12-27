@@ -1,0 +1,15 @@
+game|New Game|380,180,500,214
+game|Continue|380,240,500,274
+game|Options|380,300,500,334
+game|Quit|380,360,500,394
+editor|Export|740,20,860,54
+editor|Undo|20,20,90,54
+editor|Redo|100,20,170,54
+editor|Add Layer|20,520,140,554
+editor|Brush Size|160,520,280,554
+editor|Save|600,20,720,54
+shop|Add to Cart|700,300,820,334
+shop|Details|560,300,680,334
+shop|Reviews|420,300,540,334
+login|Sign In|380,360,500,394
+login|Cancel|520,360,640,394

@@ -149,16 +149,18 @@ public static class Extras {
 
     // --- the screen. The picture is only ever in memory and never leaves this PC.
     [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Box b); [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr w, IntPtr dc, uint how);
-    static Bitmap Picture(IntPtr w) { Box r; GetWindowRect(w, out r); var b = new Bitmap(Math.Max(40, Math.Min(5000, r.R - r.L)), Math.Max(40, Math.Min(5000, r.B - r.T))); using (var g = Graphics.FromImage(b)) { var dc = g.GetHdc(); try { PrintWindow(w, dc, 2); } finally { g.ReleaseHdc(dc); } } return b; }
+    public static Bitmap Picture(IntPtr w) { Box r; GetWindowRect(w, out r); var b = new Bitmap(Math.Max(40, Math.Min(5000, r.R - r.L)), Math.Max(40, Math.Min(5000, r.B - r.T))); using (var g = Graphics.FromImage(b)) { var dc = g.GetHdc(); try { PrintWindow(w, dc, 2); } finally { g.ReleaseHdc(dc); } } return b; }
     public static string Read(Bitmap b) { using (var s = new MemoryStream()) { b.Save(s, ImageFormat.Png); return Ocr(s.ToArray()); } }
     /// Waits for one of Windows' own background jobs.
     static T Done<T>(Windows.Foundation.IAsyncOperation<T> o) { var t = Stopwatch.StartNew(); while (o.Status == Windows.Foundation.AsyncStatus.Started) { if (t.ElapsedMilliseconds > 15000) { o.Cancel(); throw new Exception("It took too long."); } Thread.Sleep(5); } return o.GetResults(); }
-    static string Ocr(byte[] png) {
+    static string Ocr(byte[] png) { return string.Join("\n", Lines(png).Select(l => string.Join(" ", l.Select(w => w.Text)))); }
+    public static List<List<Sight.Words>> Lines(Bitmap b) { using (var s = new MemoryStream()) { b.Save(s, ImageFormat.Png); return Lines(s.ToArray()); } }
+    public static List<List<Sight.Words>> Lines(byte[] png) {
         var e = Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages(); if (e == null) throw new Exception("Windows has no text reader for your language.");
         using (var s = new Windows.Storage.Streams.InMemoryRandomAccessStream()) {
             using (var w = new Windows.Storage.Streams.DataWriter(s.GetOutputStreamAt(0))) { w.WriteBytes(png); Done((Windows.Foundation.IAsyncOperation<uint>)w.StoreAsync()); }
             var d = Done(Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(s));
-            using (var b = Done(d.GetSoftwareBitmapAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied))) return string.Join("\n", Done(e.RecognizeAsync(b)).Lines.Select(l => l.Text));
+            using (var b = Done(d.GetSoftwareBitmapAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied))) return Done(e.RecognizeAsync(b)).Lines.Select(l => l.Words.Select(w => new Sight.Words { Text = w.Text, Box = new RectangleF((float)w.BoundingRect.X, (float)w.BoundingRect.Y, (float)w.BoundingRect.Width, (float)w.BoundingRect.Height) }).ToList()).ToList();
         }
     }
 
