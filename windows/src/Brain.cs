@@ -67,6 +67,7 @@ public static class Brain {
 
     public static List<Act> Plan(string text) {
         var parts = Rules.Parts(text); var whole = Rules.Parse(text); var o = new List<Act>(); string context = "";
+        if (Web.NewsTopic(text) != null) { o.Add(new Act("ask", text)); return o; }
         if (whole != null && parts.Count < 2) { o.Add(whole); return o; }
         if (parts.Count == 0) { o.Add(new Act("ask", text)); return o; }
         // "I have a test tomorrow, put revising on my list": the first part only explains the rest.

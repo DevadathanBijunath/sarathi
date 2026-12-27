@@ -67,12 +67,17 @@ struct BoxView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(brain.lines.filter { !$0.text.isEmpty }) { l in
-                                Text(l.text).font(.system(size: 13)).textSelection(.enabled)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(l.text).textSelection(.enabled)
+                                    ForEach(Array(l.links.enumerated()), id: \.offset) { _, n in
+                                        if let u = URL(string: n.url), ["http", "https"].contains(u.scheme?.lowercased() ?? "") { Link(destination: u) { Label("\(n.title), \(u.host() ?? "")", systemImage: "link").lineLimit(1) }.font(.system(size: 11)).help(n.url) }
+                                    }
+                                }.font(.system(size: 13))
                                     .padding(.horizontal, 10).padding(.vertical, 6)
                                     .background(RoundedRectangle(cornerRadius: 10).fill(l.me ? style.tint.opacity(0.25) : Color.primary.opacity(0.07)))
                                     .frame(maxWidth: .infinity, alignment: l.me ? .trailing : .leading).id(l.id)
                             }
-                            if brain.thinking { Text("Thinking… (free, on this Mac)").font(.system(size: 12)).foregroundStyle(.secondary) }
+                            if brain.thinking { Text(brain.looking ? "Looking it up online…" : "Thinking… (free, on this Mac)").font(.system(size: 12)).foregroundStyle(.secondary) }
                         }.padding(12)
                     }.frame(maxHeight: 280).fixedSize(horizontal: false, vertical: brain.lines.count < 5)
                         .onChange(of: brain.lines.count) { if let i = brain.lines.last?.id { withAnimation { sv.scrollTo(i, anchor: .bottom) } } }

@@ -11,8 +11,8 @@ public class Reminder { public string Text { get; set; } public DateTime At { ge
 public class Saved {
     public string Phase { get; set; } public DateTime Ends { get; set; } public int Length { get; set; } public string Task { get; set; }
     public List<Todo> Todos { get; set; } public List<Reminder> Reminders { get; set; } public Dictionary<string, int> Log { get; set; }
-    public string Hide { get; set; } public string Outfit { get; set; } public int Tint { get; set; } public bool Walks { get; set; } public bool Visible { get; set; } public int Size { get; set; }
-    public Saved() { Phase = "off"; Length = 25; Task = ""; Todos = new List<Todo>(); Reminders = new List<Reminder>(); Log = new Dictionary<string, int>(); Hide = "Roblox, Discord, Steam, Instagram, Netflix"; Outfit = "auto"; Walks = true; Visible = true; Size = 1; }
+    public string Hide { get; set; } public string Outfit { get; set; } public int Tint { get; set; } public bool Walks { get; set; } public bool Web { get; set; } public bool Visible { get; set; } public int Size { get; set; }
+    public Saved() { Phase = "off"; Length = 25; Task = ""; Todos = new List<Todo>(); Reminders = new List<Reminder>(); Log = new Dictionary<string, int>(); Hide = "Roblox, Discord, Steam, Instagram, Netflix"; Outfit = "auto"; Walks = true; Web = true; Visible = true; Size = 1; }
 }
 
 /// Focus timer, to-dos and reminders.

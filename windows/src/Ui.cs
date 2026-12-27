@@ -114,9 +114,16 @@ public class Main : Form {
     void Words(string s, int h) { Put(new Label { Text = s, Font = Ui.F(13), ForeColor = Ui.Soft }, 0, page.Width, Ui.S(h)); row += Ui.S(h + 6); }
     void AiPage() {
         Title(Ai.Ready ? "Your offline AI is ready" : "Get the offline AI"); 
-        if (Ai.Ready) { Words("Ask me anything. It runs on this PC, for free, and nothing you ask leaves it. It's small, so check important facts.", 40); if (aiState == "") Pills(0, new Pill("Remove it", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); })); }
-        else { Words("Commands, timers and to-dos already work without it. This adds answers to questions, with a small free AI that runs on this PC. It's a " + Ai.DownloadSize + " download from GitHub and Hugging Face, and uses about 1 GB of memory while you're asking.", 58); if (aiState == "") Pills(0, new Pill("Download it", GetAi) { On = true }); }
+        if (Ai.Ready) { Words("Ask me anything. It runs on this PC, for free, and it only goes online to look up general questions. It's small, so check important facts.", 40); if (aiState == "") Pills(0, new Pill("Remove it", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); })); }
+        else { Words("Commands, timers and to-dos already work without it. This adds answers to questions, with a small free AI that runs on this PC. It's a " + Ai.DownloadSize + " download from GitHub and Hugging Face, and uses about 1 GB of memory while you're asking.", 74); if (aiState == "") Pills(0, new Pill("Download it", GetAi) { On = true }); }
         if (aiState != "") Words(aiState, 20); else row += Ui.S(34);
+        Title("Web answers"); Check("Look up questions online", life.S.Web, v => { life.S.Web = v; BeginInvoke((Action)Build); });
+        Words("General questions and news go to Wikipedia. Turn this off to keep every question on this PC.", 38);
+        if (!life.S.Web) return;
+        if (Web.HasKey) { Words("Also searching the whole web with Brave.", 20); Pills(0, new Pill("Remove key", () => { Web.SaveKey(""); Build(); })); row += Ui.S(34); return; }
+        var k = new TextBox { Font = Ui.F(13), BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Text0, UseSystemPasswordChar = true, AccessibleName = "Brave Search key, optional" }; k.HandleCreated += delegate { SendMessage(k.Handle, 0x1501, (IntPtr)1, "Brave Search key (optional)"); }; Put(k, 0, page.Width - Ui.S(70), Ui.S(26));
+        Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() == "") return; try { Web.SaveKey(k.Text.Trim()); } catch (Exception e) { Bubble("I couldn't save the key. " + e.Message, false); } Build(); }) { Width = Ui.S(60) }); row += Ui.S(32);
+        Words("Searches the whole web. Brave may charge you if you go past its free monthly credit.", 38);
     }
     void On(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch (InvalidOperationException) { } }
     void GetAi() { aiState = "Starting\u2026"; Build(); new Thread(() => { string end = "Your offline AI is ready. Ask me something!"; try { Ai.Install(s => On(() => { aiState = s; })); } catch (Exception e) { end = "I couldn't get the AI. " + e.Message; } On(() => { aiState = ""; Bubble(end, false); Build(); pet.Say(end, Mood.Happy); }); }) { IsBackground = true }.Start(); }
@@ -128,7 +135,7 @@ public class Main : Form {
         var b = new Art((g, a) => { using (var p = Ui.Round(new RectangleF(0, 0, a.Width - 1, a.Height - 1), 9 * Ui.K)) using (var br = new SolidBrush(me ? Ui.Mix(Ui.Back, Ui.Accent, 0.35) : Ui.Card)) g.FillPath(br, p); TextRenderer.DrawText(g, a.Text, a.Font, new Rectangle(Ui.S(10), Ui.S(6), a.Width - Ui.S(18), a.Height - Ui.S(10)), Ui.Text0, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); }) { Font = Ui.F(13), Top = y, Tag = me };
         b.ContextMenuStrip = new ContextMenuStrip(); b.ContextMenuStrip.Items.Add("Copy", null, delegate { if (b.Text != "") Clipboard.SetText(b.Text); }); chat.Controls.Add(b); Write(b, text); return b;
     }
-    void Write(Art b, string text) { b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
+    void Write(Art b, string text) { int before = b.AccessibleName == null ? 0 : b.Height; b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); if (before > 0) foreach (Control c in chat.Controls) if (c.Top > b.Top) c.Top += b.Height - before; b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
 
     public void Submit(string text) {
         text = text.Trim(); if (text == "") return; Bubble(text, true); List<Act> plan;
@@ -141,10 +148,29 @@ public class Main : Form {
         if (Stamp() != stamp) Build();
     }
     void Answer(string q) {
-        if (!Ai.Ready) { Bubble("I need my offline AI to answer that. Open the AI tab to get it, or type \"search " + (q.Length > 40 ? "\u2026" : q) + "\" to look it up.", false); return; }
+        bool web = life.S.Web && Web.Wants(q);
+        if (!web && !Ai.Ready) { Bubble("I need my offline AI to answer that. Open the AI tab to get it, or type \"search " + (q.Length > 40 ? "\u2026" : q) + "\" to look it up.", false); return; }
         if (asking) { Bubble("One question at a time, please. I'm still thinking.", false); return; }
-        asking = pet.Thinking = true; thinking = Bubble("Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue;
-        new Thread(() => { string a; try { a = Ai.Ask(q, s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (!b.IsDisposed) Write(b, s); }); }); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; if (!b.IsDisposed) Write(b, a); }); }) { IsBackground = true }.Start();
+        asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue;
+        Action<string> live = s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (!b.IsDisposed) Write(b, s); }); };
+        new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; if (!b.IsDisposed) { Write(b, a); if (links != null) Sources(links); } }); }) { IsBackground = true }.Start();
+    }
+    /// The web first, then the AI's own memory. Without the AI, the best passage found is still an answer.
+    public static string Think(string q, bool web, Action<string> live, out List<Note> links) {
+        links = null; Found f = null; bool news = Web.NewsTopic(q) != null;
+        if (web) try { f = Web.Look(q, 1800); } catch (Exception) { if (news) return "I couldn't reach the news. Check your internet connection, or try again in a minute."; if (!Ai.Ready) return "I couldn't look that up just now. Check your internet connection, or try again in a minute."; }
+        if (f != null && f.Ready != null) { links = f.Notes; return f.Ready; }
+        if (f == null || f.Notes.Count == 0) { if (Ai.Ready) { string why = !web ? "" : f == null ? "I couldn't look that up just now, so this is from memory. " : "I didn't find that online, so this is from memory. "; return why + Ai.Ask(q, s => live(why + s)); } return "I couldn't find that. Try: search " + q; }
+        links = f.Notes.Take(3).ToList(); string first = f.Notes[0].Text.Split('\n')[0], a = "The closest I found: " + first;
+        if (Ai.Ready) try { a = Ai.Ask(q, live, f.Notes); if (a == null) { const string own = "I didn't find that online, so this is from memory. "; a = own + Ai.Ask(q, s => live(own + s)); } } catch (Exception) { a = "The closest I found: " + first; }
+        return a + (f.Warning == null ? "" : "\n" + f.Warning);
+    }
+    void Sources(List<Note> n) {
+        foreach (var x in n) {
+            Uri u; if (!Uri.TryCreate(x.Url, UriKind.Absolute, out u) || u.Scheme != "http" && u.Scheme != "https") continue; string go = u.AbsoluteUri;
+            var l = new LinkLabel { Text = x.Title + ", " + u.Host, Font = Ui.F(11), LinkColor = Ui.Dark ? Ui.Accent : Color.FromArgb(88, 62, 170), ActiveLinkColor = Ui.Text0, AutoEllipsis = true, UseMnemonic = false, Bounds = new Rectangle(Ui.S(8), chat.Controls.Cast<Control>().Max(c => c.Bottom) + Ui.S(3), chat.Width - Ui.S(40), Ui.S(18)) };
+            l.LinkClicked += delegate { try { System.Diagnostics.Process.Start(go); } catch (Exception) { } }; chat.Controls.Add(l); Fit(); chat.ScrollControlIntoView(l);
+        }
     }
 }
 }

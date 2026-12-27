@@ -3,7 +3,7 @@ param([string]$out = "$PSScriptRoot\SARATHI.exe")
 $ErrorActionPreference = 'Stop'
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $examples = "$PSScriptRoot\..\app\examples.txt"
-$refs = 'System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Management.dll','System.Data.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','Microsoft.CSharp.dll' | ForEach-Object { "/r:$_" }
+$refs = 'System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Management.dll','System.Security.dll','System.Data.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','Microsoft.CSharp.dll' | ForEach-Object { "/r:$_" }
 & "$net\csc.exe" /nologo /codepage:65001 /optimize /platform:x64 /target:winexe "/out:$out" "/resource:$examples,examples.txt" $refs "$PSScriptRoot\src\*.cs"
 if ($LASTEXITCODE) { throw 'The build failed.' }
 Write-Output "Built $out"

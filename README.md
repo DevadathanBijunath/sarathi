@@ -27,7 +27,8 @@ Press **Control-Option-C** on a Mac, or **Ctrl+Alt+C** on Windows, and type:
 | `email my teacher that I'm ill` | opens a draft. You press Send |
 | `make a birthday invitation` | opens free designs to start from |
 | `open notes and remind me at 5pm to call sam` | does both |
-| `why is the sky blue` | answers, with a free AI that runs on your computer |
+| `why is the sky blue` | looks it up, answers in a sentence or two, and links the pages it used |
+| `what's the news`, `latest news about India` | today's stories, each with a link to the newspaper |
 
 **What it won't do:** send messages, call people, pay, book, post or delete. It opens the right place or a draft and leaves the last step to you. It can't click around inside other apps.
 
@@ -39,7 +40,9 @@ Three steps, fastest first:
 2. **A tiny brain** learns from [`app/examples.txt`](app/examples.txt), a plain list of example sentences. It trains in under a second when the app opens. Both versions learn from the same list.
 3. **An AI on your computer** answers questions: Apple's own model on a Mac, or a small open model (Qwen3.5) on Windows.
 
-Whatever step understands you, the result is always one of a fixed list of skills. The AI never runs commands of its own.
+Whatever step understands you, the result is always one of a fixed list of skills. The AI never runs commands of its own, and nothing it reads online can make it do something.
+
+**Looking things up:** facts and news come from Wikipedia, with no account needed. To search the whole web, add your own [Brave Search key](https://brave.com/search/api/) in the **Home** tab on a Mac or the **AI** tab on Windows. Brave asks for a card and may charge you if you go past its free monthly credit. I tested that part with a stand-in for Brave, not a real key, so please tell me how it goes.
 
 **How good is it?** On 30 requests it had never seen, the Windows version got 25 right and the Mac version 26. I then fixed what it missed. When it gets yours wrong, [tell me the sentence](https://github.com/DevadathanBijunath/sarathi/issues/new/choose) or teach it yourself.
 
@@ -55,7 +58,7 @@ You need 64-bit Windows 10 or 11. Commands, timers and to-dos use about 40 MB of
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-To get answers to questions, open the **AI** tab and press **Download it**. It's a 0.6 GB download and uses about 0.9 GB of memory, only while you're asking. On a 2019 laptop processor, most answers took 2 to 6 seconds. It's sized for PCs with 4 GB of memory, though I haven't tried it on one yet, so please tell me how it goes.
+Web answers work straight away, showing the closest passage it finds. For proper answers in a sentence or two, open the **AI** tab and press **Download it**. It's a 0.6 GB download and uses about 0.9 GB of memory, only while you're asking. On a 2019 laptop processor, most answers took 2 to 6 seconds. It's sized for PCs with 4 GB of memory, though I haven't tried it on one yet, so please tell me how it goes.
 
 ## Install on a Mac
 
@@ -100,7 +103,7 @@ Settings are in `~/.config/sarathi/config`, which the gear button opens. Press r
 
 ## Privacy
 
-What you type, your to-dos and your reminders stay on your computer. There's no analytics. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
+Your commands, to-dos and reminders stay on your computer. There's no analytics. General questions, like "how deep is the ocean", are sent to Wikipedia, or to Brave Search if you added a key. Questions with words like I, my, you, he or she aren't sent, but a name you type in a general question is. Turn off **Look up questions online** to keep every question on your computer. A Brave key is kept in the Mac's Keychain, or encrypted for your Windows account. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
 
 ## Good to know
 
@@ -116,4 +119,4 @@ What you type, your to-dos and your reminders stay on your computer. There's no 
 
 ## Credits
 
-Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. [MIT licence](LICENSE).
+Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. Web answers use text from [Wikipedia](https://en.wikipedia.org), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [MIT licence](LICENSE).

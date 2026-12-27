@@ -30,6 +30,7 @@ jobs:
           Start-Sleep 6; Pic 1-genie
           Keys '^%c'; Keys "we're out of milk{ENTER}"; Keys "start a 25 minute maths timer{ENTER}"; Keys "what's 15{%} of 240{ENTER}"; Pic 2-asked
           Keys "open notepad{ENTER}"; Start-Sleep 4; Pic 3-notepad
+          Keys '^%c'; Keys "what's the news{ENTER}"; Start-Sleep 6; Pic 4-news
           if (-not (Get-Process SARATHI -ErrorAction SilentlyContinue)) { throw 'Sarathi stopped.' }
           if (Test-Path "$env:LOCALAPPDATA\Sarathi\errors.txt") { Get-Content "$env:LOCALAPPDATA\Sarathi\errors.txt"; throw 'Sarathi had an error.' }
           $s = Get-Content "$env:LOCALAPPDATA\Sarathi\life.json" -Raw; $s

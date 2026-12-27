@@ -39,6 +39,7 @@ struct Panel: View {
                     if store.hasPhone { Tile(icon: "iphone", label: "Phone", busy: store.isRunning("phone", "mirror")) { store.phoneDo("mirror") } }
                     if store.hasLaptop { Tile(icon: "laptopcomputer", label: "Laptop", busy: store.isRunning("laptop", "screen")) { store.laptopDo("screen") } }
                 }
+                WebCard()
             }
             HStack(spacing: 14) {
                 Text(life.today > 0 ? "\(life.today) min focused today" : "Double-click the helper for a dance").font(.system(size: 10)).foregroundStyle(.secondary)

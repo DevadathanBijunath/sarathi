@@ -182,6 +182,10 @@ extension App {
         _ = brain.run("open youtube.com"); _ = brain.run("open Notes"); check("open", opened == ["https://youtube.com", "Notes"])
         check("unknown things are refused or asked", brain.run("open nonsense")!.contains("can't find") && brain.run("what is a monad") == nil && brain.run("add 2 and 3") == nil)
         if let s = store.sessions.first(where: { $0.host != nil }) { check("chat link", store.jump(s)?.absoluteString.hasPrefix("claude://code/continue?session=local_") == true) }
+        check("general questions may go online, personal ones never do", ["why is the sky blue", "who wrote hamlet", "tell me about lions", "what's the news"].allSatisfy(Web.wants) && !["what should i cook tonight", "how tall is he", "what is my password", "who are you", "write a poem about rain", "do you like me"].contains(where: Web.wants))
+        let day = "'''Science'''\n*[[Moon]]\n**The [[NASA|space agency]] lands a ''probe'' on the Moon. [https://example.org/moon (Reuters)]\n'''Sport'''\n*[[Cricket]]\n**India win the match. [https://example.org/a (AP)] [https://example.org/b (BBC)]\n*No source here", news = Web.stories(day, [])
+        check("reads the news page", news.count == 2 && news[0].text == "The space agency lands a probe on the Moon." && news[0].title == "Reuters" && news[1].url == "https://example.org/a" && Web.stories(day, Web.newsTopic("latest news about cricket")!).count == 1)
+        check("keeps and removes a search key", Web.save("abc-123") && Web.key == "abc-123" && Web.save("") && Web.key == nil)
         let old = Style.shared.outfit; _ = brain.run("wear the wizard hat"); check("outfit", Style.shared.outfit == .wizard); Style.shared.outfit = old
         opened = []; _ = brain.perform(.open("../../bin/sh")); _ = brain.perform(.search("a&b=c #1", "youtube")); check("odd names and searches are safe", opened == ["https://www.youtube.com/results?search_query=a%26b%3Dc%20%231"])
         for i in 0..<16 where i % 2 == 0 { at(Double(i) + 0.4) { print("t=\(i) pet x=\(Int(self.pet.origin.x)) \(self.pet.mood)") } }
@@ -204,6 +208,11 @@ testing = CommandLine.arguments.contains("--selftest")
 if let i = CommandLine.arguments.firstIndex(of: "--eval"), CommandLine.arguments.count > i + 1 {
     let f = CommandLine.arguments[i + 1]
     Task { await evaluate(f); exit(0) }
+    dispatchMain()
+}
+if let i = CommandLine.arguments.firstIndex(of: "--web") {
+    let a = Array(CommandLine.arguments.dropFirst(i + 1))
+    Task { await webTest(a); exit(0) }
     dispatchMain()
 }
 let delegate = App()

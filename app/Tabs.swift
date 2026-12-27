@@ -133,3 +133,23 @@ struct StyleTab: View {
         }.toggleStyle(.switch).controlSize(.mini).font(.system(size: 12))
     }
 }
+
+struct WebCard: View {
+    @AppStorage("webAnswers") var on = true
+    @AppStorage("braveKeySaved") var saved = false
+    @State private var key = ""
+    @State private var failed = false
+    var body: some View {
+        Card {
+            Toggle("Look up questions online", isOn: $on).toggleStyle(.switch).controlSize(.mini)
+            Text("General questions and news go to Wikipedia. Turn this off to keep every question on this Mac.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if on {
+                if saved { HStack { Text("Also searching the whole web with Brave."); Spacer(); Button("Remove key") { Web.save("") } } }
+                else {
+                    HStack { SecureField("Brave Search key (optional)", text: $key).textFieldStyle(.roundedBorder); Button("Save") { failed = !Web.save(key.trimmingCharacters(in: .whitespacesAndNewlines)); key = "" }.disabled(key.isEmpty) }
+                    Text(failed ? "The Keychain didn't save it. Please try again." : "Searches the whole web. Brave may charge you if you go past its free monthly credit.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }.font(.system(size: 11)).controlSize(.small)
+    }
+}
