@@ -246,6 +246,10 @@ if let i = CommandLine.arguments.firstIndex(of: "--more"), CommandLine.arguments
     Task { @MainActor in if a[i + 1] == "about" { print((try? await AppleAI.about(a.dropFirst(i + 2).joined(separator: " "), "summarize this")) ?? "nothing"); exit(0) }; print(await b.more(a[i + 1], a.dropFirst(i + 2).joined(separator: " "))); exit(0) }
     RunLoop.main.run()
 }
+// --look file: what the camera skill would say about a picture you already have
+if let i = CommandLine.arguments.firstIndex(of: "--look"), CommandLine.arguments.count > i + 1 {
+    for f in CommandLine.arguments[(i + 1)...] { if let g = (try? Data(contentsOf: URL(fileURLWithPath: f))).flatMap({ NSBitmapImageRep(data: $0)?.cgImage }) { print((f as NSString).lastPathComponent, "->", Look.tell(Look.see(g), reading: false).replacingOccurrences(of: "\n", with: " / ")) } }; exit(0)
+}
 // --sight folder: finds each label in made-up windows, and checks the words around them don't fool it
 if let i = CommandLine.arguments.firstIndex(of: "--sight"), CommandLine.arguments.count > i + 1 {
     let d = URL(fileURLWithPath: CommandLine.arguments[i + 1]); var ok = 0, all = 0; let t0 = Date()

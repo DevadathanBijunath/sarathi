@@ -22,6 +22,7 @@ cat > "$b/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>NSLocalNetworkUsageDescription</key><string>Connects to your phone and laptop on your home network.</string>
+<key>NSCameraUsageDescription</key><string>Takes one photo when you ask what’s in front of the camera. It stays on this Mac and isn’t saved.</string>
 <key>NSMicrophoneUsageDescription</key><string>Listens for “Sarathi”, only when you turn that on. No sound is saved or sent.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Turns what you say into words, on this Mac.</string>
 <key>NSAppleEventsUsageDescription</key><string>Shows notices and file pickers.</string>

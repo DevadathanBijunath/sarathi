@@ -33,6 +33,7 @@ public static class Extras {
         if (f("good morning|(?:give me |show me |what's |tell me )?(?:my |the )?(?:morning |daily )(?:brief|briefing|update|summary)|brief me|(?:what's|how's|what does|how does) my day(?: look(?:ing)?)?(?: like)?(?: today)?")) return new Act("brief");
         if (f("(?:read|show|what's (?:on|in)|what is (?:on|in))(?: me)? (?:my |the )?clipboard|what did i (?:just )?copy")) return new Act("clip");
         if (f("(summari[sz]e|explain|translate|simplify|fix|rewrite|shorten)(?: what's (?:on|in))? (?:my |the )?(?:clipboard|what i (?:just )?copied|copied text)(.*)")) return new Act("clipsum", g(1).ToLower() + " this" + g(2));
+        if (f("what(?:'s| is| am i| do i have)(?: (?:this|that|it))?(?: i'm| am i)? (?:holding|in my hand|in front of (?:the |my )?(?:camera|webcam|you))(?: up)?|(?:look|have a look|take a look) (?:at (?:this|me|what i'm holding)|through (?:the |my )?(?:camera|webcam))|(?:what (?:do|can) you see|read this|what does this say|look|see)(?: (?:with|through|on|in|using)) (?:the |my )?(?:camera|webcam)|(?:use|open) (?:the |my )?(?:camera|webcam) (?:to|and) (?:read|look|see|tell) .+|scan (?:this |a |the )?(?:qr|bar)(?: ?code)?(?: with (?:the |my )?(?:camera|webcam))?|read (?:this |the )?(?:paper|page|label|note|book|card|sign|qr code) (?:i'm holding|with (?:the |my )?(?:camera|webcam)|to the camera)")) return new Act("look", t);
         if (f("(?:what's|what is|read|explain|summari[sz]e|look at|describe)(?: (?:on|what's on))? (?:my |the |this )(?:screen|window|page)(?: say| for me)?|what am i looking at|what does (?:this|my|the) (?:screen|window|page|error) (?:say|mean)")) return new Act("screen", t);
         if (f("(?:how's|how is|check) (?:my |the |this )?(?:mac|pc|computer|laptop)(?: doing)?|(?:system|computer|mac|pc) (?:status|health)|(?:what's|what is|which apps? (?:is|are)|why is) .*(?:using (?:up )?(?:all )?(?:my |the )?(?:memory|ram|cpu)|(?:computer|mac|pc|laptop) (?:so )?slow)|how much (?:storage|disk space|space|memory|ram) (?:do i have|is|have i got)(?: left| free)?")) return new Act("status");
         if (f("(?:clean up|clear|delete|free up) (?:some |my |the |old )?(?:temp(?:orary)? files|disk space|storage|space|junk(?: files)?|cache)")) return new Act("settings", "storage");
@@ -92,7 +93,7 @@ public static class Extras {
     }
 
     // --- the ones that take a moment. Run away from the window's own thread.
-    public static bool Slow(Act a, Life life) { return a.Skill == "diary" || a.Skill == "mail" || a.Skill == "brief" || a.Skill == "clip" || a.Skill == "clipsum" || a.Skill == "screen" || a.Skill == "status" || a.Skill == "weather" && life.S.Web; }
+    public static bool Slow(Act a, Life life) { return a.Skill == "diary" || a.Skill == "mail" || a.Skill == "brief" || a.Skill == "clip" || a.Skill == "clipsum" || a.Skill == "screen" || a.Skill == "look" || a.Skill == "status" || a.Skill == "weather" && life.S.Web; }
     /// What's needed from the window's own thread, before the work starts.
     public static string Clip() {
         try { var d = Clipboard.GetDataObject(); if (d != null && (d.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing") || d.GetDataPresent("Clipboard Viewer Ignore"))) return null; return Clipboard.ContainsText() ? Clipboard.GetText().Trim() : ""; } catch (ExternalException) { return ""; }
@@ -119,6 +120,10 @@ public static class Extras {
                 string words; try { using (var b = Picture(w)) words = Read(b); } catch (Exception e) { return "I couldn't read that window. " + e.Message; }
                 if (words == "") return "I'm looking at " + title + ", but there are no words in it I can read. I can't describe pictures yet.";
                 return Help("What is this window, and what matters in it?", title, words) ?? "In " + title + " I can read:\n" + Cut(words, 500); }
+            case "look": {
+                byte[] shot; try { shot = Photo(); } catch (UnauthorizedAccessException) { return "Windows doesn't let me use the camera. Open Settings, Privacy & security, Camera, and switch on desktop apps, then ask me again."; } catch (Exception) { return "I couldn't use a camera on this PC."; }
+                string said; try { said = Ocr(shot); } catch (Exception e) { return "I couldn't read the photo. " + e.Message; }
+                return said == "" ? "I took a look, but there were no words I could read. On Windows I can only read with the camera, not recognise things." : "I can read:\n" + Cut(said, 700); }
             default: return Status();
         }
     }
@@ -153,6 +158,17 @@ public static class Extras {
     public static string Read(Bitmap b) { using (var s = new MemoryStream()) { b.Save(s, ImageFormat.Png); return Ocr(s.ToArray()); } }
     /// Waits for one of Windows' own background jobs.
     static T Done<T>(Windows.Foundation.IAsyncOperation<T> o) { var t = Stopwatch.StartNew(); while (o.Status == Windows.Foundation.AsyncStatus.Started) { if (t.ElapsedMilliseconds > 15000) { o.Cancel(); throw new Exception("It took too long."); } Thread.Sleep(5); } return o.GetResults(); }
+    static void Done(Windows.Foundation.IAsyncAction o) { var t = Stopwatch.StartNew(); while (o.Status == Windows.Foundation.AsyncStatus.Started) { if (t.ElapsedMilliseconds > 15000) { o.Cancel(); throw new Exception("It took too long."); } Thread.Sleep(5); } o.GetResults(); }
+    /// One photo from the camera, only ever in memory. The camera needs about a second to get used to the light.
+    static byte[] Photo() {
+        using (var c = new Windows.Media.Capture.MediaCapture()) {
+            Done(c.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings { StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Video })); Thread.Sleep(1200);
+            using (var s = new Windows.Storage.Streams.InMemoryRandomAccessStream()) {
+                Done(c.CapturePhotoToStreamAsync(Windows.Media.MediaProperties.ImageEncodingProperties.CreateJpeg(), s)); var b = new byte[s.Size];
+                using (var r = new Windows.Storage.Streams.DataReader(s.GetInputStreamAt(0))) { Done((Windows.Foundation.IAsyncOperation<uint>)r.LoadAsync((uint)s.Size)); r.ReadBytes(b); } return b;
+            }
+        }
+    }
     static string Ocr(byte[] png) { return string.Join("\n", Lines(png).Select(l => string.Join(" ", l.Select(w => w.Text)))); }
     public static List<List<Sight.Words>> Lines(Bitmap b) { using (var s = new MemoryStream()) { b.Save(s, ImageFormat.Png); return Lines(s.ToArray()); } }
     public static List<List<Sight.Words>> Lines(byte[] png) {

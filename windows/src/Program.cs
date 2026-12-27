@@ -20,6 +20,7 @@ static class Program {
         SetProcessDPIAware(); using (var g = Graphics.FromHwnd(IntPtr.Zero)) Ui.K = g.DpiX / 96f; Application.EnableVisualStyles();
         if (a.Length > 1 && a[0] == "--eval") { Rules.Clock = DateTime.Today.AddHours(10); Brain.Evaluate(a[1]); return 0; }
         if (a.Length > 1 && a[0] == "--pilot") { if (a.Length > 3) Ai.Folder = a[3]; return PilotCheck.File(a[1], a.Length > 2 ? int.Parse(a[2]) : -1); }
+        if (a.Length > 1 && a[0] == "--tongue") { if (a.Length > 2) Ai.Folder = a[2]; Rules.Clock = DateTime.Today.AddHours(10); int r = Tongue.Check(a[1]); Ai.Stop(); return r; }
         if (a.Length > 1 && a[0] == "--sight") return Sight.Check(a[1]);
         if (a.Length > 0 && a[0] == "--pilotwindow") return PilotCheck.Target();
         if (a.Length > 1 && a[0] == "--pilotform") return PilotCheck.Form0(a[1]);

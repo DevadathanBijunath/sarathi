@@ -274,7 +274,7 @@ final class Brain: ObservableObject {
     }
     private func read(_ from: Int, _ l: String? = nil) { if Voice.on, from <= lines.count { Voice.say(lines[from...].filter { !$0.me }.map(\.text).joined(separator: "\n"), l) } }
 
-    static let slow: Set<String> = ["diary", "mail", "weather", "brief", "clip", "clipsum", "screen", "status"]
+    static let slow: Set<String> = ["diary", "mail", "weather", "brief", "clip", "clipsum", "screen", "look", "status"]
     /// The skills that take a moment: they look something up, or read what's in front of you.
     @MainActor func more(_ k: String, _ x: String) async -> String {
         func help(_ job: String, _ words: String) async -> String? { AppleAI.problem != nil ? nil : try? await AppleAI.limited(40) { try await AppleAI.about(words, job) } }
@@ -306,6 +306,11 @@ final class Brain: ObservableObject {
             guard let r = await Task.detached(operation: { await Extras.readScreen() }).value else { return "I can't see a window to read." }
             if r.text.isEmpty { return "I'm looking at \(r.app), but there are no words in it I can read. I can't describe pictures yet." }
             return await help("These are the words in a \(r.app) window. \(x)? Say what it is and what matters, in plain words", r.text) ?? "In \(r.app) I can read:\n" + String(r.text.prefix(500))
+        case "look":
+            if let no = await Look.ready() { return no }
+            guard let g = await Look.photo() else { return "The camera didn't give me a picture. Is another app using it?" }
+            let s = await Task.detached { Look.see(g) }.value, reading = PilotRules.has(x, "\\b(?:read|say|scan|code)\\b")
+            return Look.tell(s, reading: reading)
         default: return await Task.detached { Extras.status() }.value
         }
     }

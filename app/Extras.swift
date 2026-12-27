@@ -6,7 +6,7 @@ import Vision
 /// Memory, routines, weather, the morning brief, the clipboard, the screen and looking after the Mac.
 /// The Windows version of this is windows/src/Extras.cs.
 enum Extras {
-    static let kinds: Set<String> = ["remember", "recall", "forget", "routine", "routines", "unroutine", "city", "weather", "brief", "clip", "clipsum", "screen", "status", "usage", "talk", "again", "wake"]
+    static let kinds: Set<String> = ["remember", "recall", "forget", "routine", "routines", "unroutine", "city", "weather", "brief", "clip", "clipsum", "screen", "look", "status", "usage", "talk", "again", "wake"]
 
     // MARK: understanding
 
@@ -26,6 +26,7 @@ enum Extras {
         if m("good morning|(?:give me |show me |what's |tell me )?(?:my |the )?(?:morning |daily )(?:brief|briefing|update|summary)|brief me|(?:what's|how's|what does|how does) my day(?: look(?:ing)?)?(?: like)?(?: today)?") != nil { return .mac("brief", "", 0) }
         if m("(?:read|show|what's (?:on|in)|what is (?:on|in))(?: me)? (?:my |the )?clipboard|what did i (?:just )?copy") != nil { return .mac("clip", "", 0) }
         if let x = m("(summari[sz]e|explain|translate|simplify|fix|rewrite|shorten)(?: what's (?:on|in))? (?:my |the )?(?:clipboard|what i (?:just )?copied|copied text)(.*)") { return .mac("clipsum", x[1].lowercased() + " this" + x[2], 0) }
+        if m("what(?:'s| is| am i| do i have)(?: (?:this|that|it))?(?: i'm| am i)? (?:holding|in my hand|in front of (?:the |my )?(?:camera|webcam|you))(?: up)?|(?:look|have a look|take a look) (?:at (?:this|me|what i'm holding)|through (?:the |my )?(?:camera|webcam))|(?:what (?:do|can) you see|read this|what does this say|look|see)(?: (?:with|through|on|in|using)) (?:the |my )?(?:camera|webcam)|(?:use|open) (?:the |my )?(?:camera|webcam) (?:to|and) (?:read|look|see|tell) .+|scan (?:this |a |the )?(?:qr|bar)(?: ?code)?(?: with (?:the |my )?(?:camera|webcam))?|read (?:this |the )?(?:paper|page|label|note|book|card|sign|qr code) (?:i'm holding|with (?:the |my )?(?:camera|webcam)|to the camera)") != nil { return .mac("look", t, 0) }
         if m("(?:what's|what is|read|explain|summari[sz]e|look at|describe)(?: (?:on|what's on))? (?:my |the |this )(?:screen|window|page)(?: say| for me)?|what am i looking at|what does (?:this|my|the) (?:screen|window|page|error) (?:say|mean)") != nil { return .mac("screen", t, 0) }
         if m("(?:how's|how is|check) (?:my |the |this )?(?:mac|pc|computer|laptop)(?: doing)?|(?:system|computer|mac|pc) (?:status|health)|(?:what's|what is|which apps? (?:is|are)|why is) .*(?:using (?:up )?(?:all )?(?:my |the )?(?:memory|ram|cpu)|(?:computer|mac|pc|laptop) (?:so )?slow)|how much (?:storage|disk space|space|memory|ram) (?:do i have|is|have i got)(?: left| free)?") != nil { return .mac("status", "", 0) }
         if m("(?:clean up|clear|delete|free up) (?:some |my |the |old )?(?:temp(?:orary)? files|disk space|storage|space|junk(?: files)?|cache)") != nil { return .mac("settings", "storage", 0) }
