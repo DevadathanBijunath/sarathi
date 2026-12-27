@@ -1,0 +1,552 @@
+# Written blind, by someone who had not seen the brain, its hints or the other job sets.
+@ writer | Writer | Report
+button File
+button Insert -> winsert
+button Layout -> wlayout
+button Review -> wreview
+button View
+@ winsert | Writer | Insert
+item Table
+item Picture
+item Link
+item Header
+item Page number -> wpagenum
+@ wpagenum | Writer | Report
+text Page numbers added at the bottom
+button File
+button Insert
+button Layout
+@ wlayout | Writer | Layout
+item Margins
+item Orientation -> worient
+item Size
+item Columns -> wcols
+item Breaks
+@ worient | Writer | Orientation
+item Portrait
+item Landscape -> wland
+button Back -> wlayout
+@ wland | Writer | Report
+text Page is now landscape
+button File
+button Insert
+button Layout
+@ wcols | Writer | Columns
+item One
+item Two -> wtwo
+item Three
+@ wtwo | Writer | Report
+text Two columns
+button File
+button Insert
+button Layout
+@ wreview | Writer | Review
+item Spelling and grammar
+item Word count -> wcount
+item New comment
+item Track changes -> wtrack
+item Read aloud
+@ wcount | Writer | Word count
+text 1,204 words
+button Close -> writer
+button Copy
+button Help
+@ wtrack | Writer | Report
+text Track changes is on
+button File
+button Insert
+button Review
+@ photo | Photos | IMG 2041
+button Edit -> pedit
+button Favourite -> pfav
+button Share
+button Delete -> pdel
+button Info
+@ pfav | Photos | IMG 2041
+text Added to favourites
+button Edit
+button Unfavourite
+button Share
+@ pdel | Photos | Delete photo
+text Move this photo to the bin?
+button Delete
+button Cancel -> photo
+button Learn more
+@ pedit | Photos | Edit
+button Crop
+button Rotate -> protate
+button Filters -> pfilter
+button Adjust
+button Cancel -> photo
+@ protate | Photos | Edit
+text Rotated 90 degrees
+button Crop
+button Filters
+button Save
+@ pfilter | Photos | Filters
+item Original
+item Vivid -> pvivid
+item Warm
+item Mono -> pmono
+item Fade
+@ pvivid | Photos | Edit
+text Vivid filter applied
+button Crop
+button Rotate
+button Save
+@ pmono | Photos | Edit
+text Mono filter applied
+button Crop
+button Rotate
+button Save
+@ settings | Settings | Home
+item Display -> sdisplay
+item Sound
+item Network -> snet
+item Bluetooth -> sbt
+item Accounts
+item Date and time
+@ sdisplay | Settings | Display
+item Brightness
+item Night light -> snight
+item Dark mode -> sdark
+item Scale
+item Resolution
+@ snight | Settings | Display
+text Night light is on
+item Brightness
+item Dark mode
+item Scale
+@ sdark | Settings | Display
+text Dark mode is on
+item Brightness
+item Night light
+item Scale
+@ snet | Settings | Network
+item Wi-Fi
+item Ethernet
+item VPN
+item Mobile hotspot -> shot
+item Airplane mode -> splane
+@ shot | Settings | Network
+text Mobile hotspot is on
+item Wi-Fi
+item VPN
+item Airplane mode
+@ splane | Settings | Network
+text Airplane mode is on
+item Wi-Fi
+item VPN
+item Mobile hotspot
+@ sbt | Settings | Bluetooth
+button Add device
+item Keyboard
+item Headphones
+@ mail | Mail | Team lunch
+button Reply -> mreply
+button Forward -> mfwd
+button Archive -> march
+button Delete
+button More -> mmore
+@ mreply | Mail | Reply
+field Message
+button Send -> msent if Message~thanks
+button Attach file
+button Discard -> mail
+@ msent | Mail | Inbox
+text Reply sent
+button New mail
+button Search
+item Team lunch
+@ mfwd | Mail | Forward
+field To
+button Send -> mfwded if To~maria
+button Attach file
+button Discard -> mail
+@ mfwded | Mail | Inbox
+text Forwarded to Maria
+button New mail
+button Search
+item Team lunch
+@ march | Mail | Inbox
+text Moved to archive
+button Undo
+button New mail
+button Search
+@ mmore | Mail | More
+item Mark as unread -> munread
+item Move to folder
+item Report junk -> mjunk
+item Block sender -> mblock
+item Print
+@ munread | Mail | Inbox
+text Marked as unread
+button New mail
+button Search
+item Team lunch
+@ mjunk | Mail | Inbox
+text Reported as junk
+button Undo
+button New mail
+button Search
+@ mblock | Mail | Inbox
+text Sender blocked
+button Undo
+button New mail
+button Search
+@ browser | Browser | Daily news
+button Back
+button Reload
+button Bookmark this page -> bbook
+button New tab
+button Menu -> bmenu
+@ bbook | Browser | Daily news
+text Bookmark added
+button Edit bookmark
+button New tab
+button Menu
+@ bmenu | Browser | Menu
+item New private window -> bpriv
+item History -> bhist
+item Downloads -> bdown
+item Zoom
+item Print
+item Settings
+@ bpriv | Browser | Private window
+text You are in a private window
+button Back
+button New tab
+button Menu
+@ bhist | Browser | History
+button Clear history -> bclear
+item Daily news
+item Weather today
+item Cake recipes
+@ bclear | Browser | History
+text History cleared
+button Close
+button New tab
+button Menu
+@ bdown | Browser | Downloads
+button Open folder
+item Ticket.pdf
+item Form.docx
+@ sheet | Sheets | Guest list
+button Insert
+button Format
+button Data -> xdata
+button View -> xview
+button Rename sheet -> xname
+@ xdata | Sheets | Data
+item Sort A to Z -> xsort
+item Filter -> xfilter
+item Remove duplicates -> xdup
+item Text to columns
+@ xsort | Sheets | Guest list
+text Sorted A to Z
+button Insert
+button Format
+button Data
+@ xfilter | Sheets | Guest list
+text Filter is on
+button Insert
+button Format
+button Data
+@ xdup | Sheets | Guest list
+text 3 duplicates removed
+button Insert
+button Format
+button Data
+@ xview | Sheets | View
+item Freeze top row -> xfreeze
+item Gridlines -> xgrid
+item Formula bar
+item Zoom
+@ xfreeze | Sheets | Guest list
+text Top row frozen
+button Insert
+button Data
+button View
+@ xgrid | Sheets | Guest list
+text Gridlines hidden
+button Insert
+button Data
+button View
+@ xname | Sheets | Rename sheet
+field Sheet name
+button OK -> xnamed if Sheet name~budget
+button Cancel -> sheet
+button Help
+@ xnamed | Sheets | Budget
+text Sheet renamed
+button Insert
+button Data
+button View
+@ chat | Chat | Football group
+field Message
+button Send
+button Attach
+button Voice call -> ccall
+button Group info -> cinfo
+@ ccall | Chat | Calling
+text Calling Football group
+button End call -> chat
+button Speaker
+button Mute
+@ cinfo | Chat | Group info
+item Add members -> cadd
+item Mute notifications -> cmuted
+item Shared media
+item Change photo
+item Leave group -> cleft
+@ cadd | Chat | Add members
+field Name
+button Add -> cadded if Name~sam
+button Invite by link
+button Cancel -> cinfo
+@ cadded | Chat | Group info
+text Sam was added
+item Add members
+item Mute notifications
+item Leave group
+@ cmuted | Chat | Group info
+item Add members
+item Unmute notifications
+item Shared media
+item Leave group
+@ cleft | Chat | Chats
+text You left Football group
+button New chat
+item Mum
+item Work
+@ music | Music | Now playing
+button Pause
+button Next
+button Shuffle -> mushuf
+button Repeat -> murep
+button Lyrics -> mulyr
+button Add to playlist -> muadd
+@ mushuf | Music | Now playing
+text Shuffle is on
+button Pause
+button Next
+button Repeat
+@ murep | Music | Now playing
+text Repeat is on
+button Pause
+button Next
+button Shuffle
+@ mulyr | Music | Lyrics
+button Pause
+button Next
+button Close -> music
+@ muadd | Music | Add to playlist
+button New playlist -> munew
+item Party
+item Study
+button Cancel -> music
+@ munew | Music | New playlist
+field Playlist name
+button Create -> mumade if Playlist name~road trip
+button Add cover
+button Cancel -> muadd
+@ mumade | Music | Road trip
+text Playlist created
+button Play
+button Add songs
+button Share
+@ meet | Meetings | Weekly meeting
+button Mute
+button Stop video
+button Share screen -> vshare
+button Raise hand -> vhand
+button More -> vmore
+button Leave
+@ vshare | Meetings | Weekly meeting
+text You are sharing your screen
+button Mute
+button Stop sharing
+button Leave
+@ vhand | Meetings | Weekly meeting
+button Mute
+button Lower hand
+button Leave
+@ vmore | Meetings | More
+item Record -> vrec
+item Background effects
+item Captions -> vcap
+item Whiteboard
+item Settings
+@ vrec | Meetings | Weekly meeting
+text Recording
+button Mute
+button Stop recording
+button Leave
+@ vcap | Meetings | Weekly meeting
+text Captions are on
+button Mute
+button Share screen
+button Leave
+@ notes | Notes | All notes
+button New note -> nnew
+button Search
+button Folders -> nfold
+item Holiday plans
+item Wifi details
+@ nfold | Notes | Folders
+item Personal
+item Work
+button New folder
+@ nnew | Notes | New note
+field Note
+button Done -> nsaved if Note~milk
+button Checklist
+button Cancel -> notes
+@ nsaved | Notes | All notes
+text Note saved
+button New note
+item Buy milk
+item Holiday plans
+@ maps | Maps | City Museum
+button Directions -> gdir
+button Save -> gsaved
+button Share
+button Street view
+button Nearby
+@ gsaved | Maps | City Museum
+text Saved to your places
+button Directions
+button Share
+button Nearby
+@ gdir | Maps | Directions
+button Driving
+button Transit -> gbus
+button Walking -> gwalk
+button Cycling
+button Route options -> gopt
+@ gbus | Maps | Transit
+text Showing transit, 24 min
+button Driving
+button Walking
+button Start
+@ gwalk | Maps | Walking
+text Showing walking, 50 min
+button Driving
+button Transit
+button Start
+@ gopt | Maps | Route options
+item Avoid tolls -> gtoll
+item Avoid motorways -> gmot
+item Avoid ferries
+button Close -> gdir
+@ gtoll | Maps | Directions
+text Avoiding tolls
+button Driving
+button Transit
+button Start
+@ gmot | Maps | Directions
+text Avoiding motorways
+button Driving
+button Transit
+button Start
+@ files | Files | Team video selected
+button Copy -> fcopy
+button Move to
+button Rename
+button Compress -> fzip
+button Delete -> fdel
+button Properties
+@ fcopy | Files | Documents
+text Copied to clipboard
+button Paste
+button New folder
+item Team video
+@ fzip | Files | Documents
+text Team video.zip created
+button New folder
+item Team video
+item Team video.zip
+@ fdel | Files | Documents
+text Team video moved to the bin
+button Undo
+button New folder
+item Budget
+@ reader | Reader | Chapter 3
+button Contents
+button Bookmark -> rbook
+button Text size -> rsize
+button Theme -> rtheme
+button Search
+@ rbook | Reader | Chapter 3
+text Page bookmarked
+button Contents
+button Text size
+button Theme
+@ rsize | Reader | Text size
+button Smaller -> rsmall
+button Default
+button Larger -> rlarge
+@ rsmall | Reader | Chapter 3
+text Text size 90%
+button Contents
+button Text size
+button Theme
+@ rlarge | Reader | Chapter 3
+text Text size 125%
+button Contents
+button Text size
+button Theme
+@ rtheme | Reader | Theme
+item Light
+item Sepia
+item Dark
+@ todo | To Do | Today
+button Add task -> tadd
+button Sort
+button Completed -> tdone
+item Pay rent
+item Water plants
+@ tdone | To Do | Completed
+button Clear completed
+item Post parcel
+item Book train
+@ tadd | To Do | New task
+field Task
+button Due date
+button Save -> tadded if Task~dentist
+button Cancel -> todo
+@ tadded | To Do | Today
+text Task added
+button Add task
+item Call the dentist
+item Pay rent
+? writer: add page numbers to my report => wpagenum
+? writer: keep a record of every edit made to this => wtrack
+? writer: turn the paper sideways => wland
+? photo: turn this picture round => protate
+? photo: make this picture black and white => pmono
+? settings: switch on dark mode => sdark
+? settings: let my tablet use this computer's internet => shot
+? mail: reply saying thanks => msent
+? mail: pass this email on to maria => mfwded
+? mail: tell them this email is spam => mjunk
+? mail: make it look like I haven't opened this => munread
+? browser: wipe the list of sites I have been on => bclear
+? browser: look something up without the computer remembering it => bpriv
+? sheet: rename this sheet to budget => xnamed
+? sheet: put the names in alphabetical order => xsort
+? sheet: get rid of the repeated rows => xdup
+? sheet: keep the headings in sight when I scroll down => xfreeze
+? chat: add sam to the group => cadded
+? chat: quit this group => cleft
+? chat: stop my phone buzzing every time they write => cmuted
+? music: make a new playlist called road trip => mumade
+? music: play the songs in a random order => mushuf
+? meet: record this meeting => vrec
+? meet: let everyone see what is on my computer => vshare
+? notes: write a new note saying buy milk => nsaved
+? maps: get there by bus => gbus
+? maps: find a way there that avoids tolls => gtoll
+? files: squash this so it is small enough to email => fzip
+? reader: make the words bigger => rlarge
+? todo: add a task to call the dentist => tadded
