@@ -42,7 +42,7 @@ public static class Web {
     class Refused : Exception { public int Code; }
     static Dictionary<string, object> Json(string address, Dictionary<string, string> q, string key) {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        var r = (HttpWebRequest)WebRequest.Create(address + "?" + string.Join("&", q.Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value)))); r.UserAgent = "DesktopAssistant/1.2"; r.Timeout = r.ReadWriteTimeout = 10000; r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+        var r = (HttpWebRequest)WebRequest.Create(address + "?" + string.Join("&", q.Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value)))); r.UserAgent = "SarathiAssistant/1.2 (https://github.com/DevadathanBijunath/sarathi)"; r.Timeout = r.ReadWriteTimeout = 10000; r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         r.AllowAutoRedirect = false;   // so the search key can't travel to another site
         if (key != null) r.Headers["X-Subscription-Token"] = key;
         try { using (var a = (HttpWebResponse)r.GetResponse()) { if (a.StatusCode != HttpStatusCode.OK) throw new Refused { Code = (int)a.StatusCode }; using (var s = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) return new JavaScriptSerializer { MaxJsonLength = 20000000 }.Deserialize<Dictionary<string, object>>(s.ReadToEnd()); } }

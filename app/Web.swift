@@ -36,7 +36,7 @@ enum Web {
     private final class Stay: NSObject, URLSessionTaskDelegate {
         func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection r: HTTPURLResponse, newRequest q: URLRequest, completionHandler done: @escaping (URLRequest?) -> Void) { done(nil) }
     }
-    private static let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 10; c.timeoutIntervalForResource = 15; c.httpAdditionalHeaders = ["User-Agent": "DesktopAssistant/1.2"]; return URLSession(configuration: c, delegate: Stay(), delegateQueue: nil) }()
+    private static let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 10; c.timeoutIntervalForResource = 15; c.httpAdditionalHeaders = ["User-Agent": "SarathiAssistant/1.2 (https://github.com/DevadathanBijunath/sarathi)"]; return URLSession(configuration: c, delegate: Stay(), delegateQueue: nil) }()
     struct Refused: Error { let code: Int }
     private static func json(_ base: String, _ q: [String: String], _ headers: [String: String] = [:]) async throws -> [String: Any] {
         var u = URLComponents(string: base)!; u.queryItems = q.map { URLQueryItem(name: $0.key, value: $0.value) }
