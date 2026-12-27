@@ -1,0 +1,496 @@
+# Written blind, by someone who had not seen the brain or its hints.
+@ doc | Writer | Essay
+button File -> dfile
+button Insert -> dins
+button Layout -> dlay
+button Review -> drev
+button View -> dview
+@ dfile | Writer | File
+item Save as
+item Print
+item Export as PDF -> dpdf
+item Share
+item Close
+@ dpdf | Writer | Essay
+text Exported as Essay.pdf
+button File
+button Insert
+button Layout
+@ dins | Writer | Insert
+item Table
+item Picture
+item Page number -> dnum
+item Link
+item Comment
+@ dnum | Writer | Essay
+text Page numbers added
+button Insert
+button Layout
+button Review
+@ dlay | Writer | Layout
+item Margins
+item Orientation -> dori
+item Size
+item Columns -> dcol
+item Breaks
+@ dori | Writer | Orientation
+item Portrait
+item Landscape -> dland
+button Back -> dlay
+@ dland | Writer | Essay
+text Orientation: Landscape
+button File
+button Layout
+button Review
+@ dcol | Writer | Columns
+item One
+item Two
+item Three
+@ drev | Writer | Review
+item Spelling and grammar -> dspell
+item Thesaurus
+item Word count -> dcount
+item Track changes
+item New comment
+@ dspell | Writer | Spelling
+text 2 mistakes found
+button Change
+button Ignore
+button Add to dictionary
+@ dcount | Writer | Word count
+text Words 1,248
+text Pages 4
+button Copy
+button Options
+button Close
+@ dview | Writer | View
+item Read mode
+item Ruler
+item Zoom
+item Navigation pane
+@ photo | Photo Editor | Beach.jpg
+button Crop -> pcrop
+button Adjust -> padj
+button Filters -> pfil
+button Rotate -> prot
+button Markup
+button Save a copy
+@ pcrop | Photo Editor | Crop
+button Free
+button Square
+button Done
+button Cancel -> photo
+@ padj | Photo Editor | Adjust
+item Brightness
+item Contrast
+item Saturation
+item Warmth
+button Cancel -> photo
+@ pfil | Photo Editor | Filters
+item Original -> photo
+item Vivid -> pviv
+item Mono -> pmono
+item Sepia -> psep
+@ pviv | Photo Editor | Beach.jpg
+text Filter: Vivid
+button Adjust
+button Filters
+button Save a copy
+@ pmono | Photo Editor | Beach.jpg
+text Filter: Mono
+button Adjust
+button Filters
+button Save a copy
+@ psep | Photo Editor | Beach.jpg
+text Filter: Sepia
+button Adjust
+button Filters
+button Save a copy
+@ prot | Photo Editor | Beach.jpg
+text Rotated 90 degrees
+button Crop
+button Rotate
+button Save a copy
+@ set | Settings | Settings
+item System -> ssys
+item Bluetooth and devices -> sbt
+item Network and internet -> snet
+item Personalization -> spers
+item Accounts
+item Privacy and security
+@ ssys | Settings | System
+item Display -> sdisp
+item Sound
+item Notifications
+item Power and battery -> spow
+item Storage -> sstor
+item About
+@ sdisp | Settings | Display
+item Brightness
+item Night light -> snight
+item Scale
+item Display resolution
+button Back -> ssys
+@ snight | Settings | Display
+text Night light is on
+item Brightness
+item Scale
+item Display resolution
+@ spow | Settings | Power and battery
+item Screen and sleep
+item Battery saver
+item Battery usage
+@ sstor | Settings | Storage
+text 212 GB used of 256 GB
+item Installed apps 96 GB
+item Temporary files 41 GB
+item Documents 18 GB
+@ sbt | Settings | Bluetooth and devices
+button Add device -> sadd
+item Mouse
+item Printers and scanners
+item Touchpad
+button Back -> set
+@ sadd | Settings | Add a device
+text Looking for Bluetooth devices nearby
+item Headphones WH-20
+item Living room TV
+button Cancel
+@ snet | Settings | Network and internet
+item Wi-Fi
+item VPN
+item Mobile hotspot
+item Airplane mode
+@ spers | Settings | Personalization
+item Background
+item Colors
+item Lock screen
+item Taskbar
+@ inbox | Mail | Inbox
+button New message -> mnew
+button Settings -> mset
+item Landlord: Rent receipt -> mread
+item Library: Books due Friday -> mlib
+item Cinema: Weekend offers
+@ mnew | Mail | New message
+field To
+field Subject
+button Send
+button Attach
+button Discard -> inbox
+@ mread | Mail | Rent receipt
+text From Landlord
+button Reply -> mrep
+button Forward -> mfwd
+button Archive -> march
+button Delete -> mdel
+button Flag
+@ mlib | Mail | Books due Friday
+text From Library
+button Reply
+button Forward
+button Archive
+button Delete
+@ mrep | Mail | Re: Rent receipt
+text To Landlord
+field Message
+button Send
+button Attach
+button Discard -> mread
+@ mfwd | Mail | Fwd: Rent receipt
+field To
+button Send -> msent if To~priya
+button Attach
+button Discard -> mread
+@ msent | Mail | Inbox
+text Rent receipt forwarded to Priya
+button New message
+button Settings
+item Library: Books due Friday
+@ march | Mail | Inbox
+text Conversation archived
+button Undo
+button New message
+button Settings
+@ mdel | Mail | Inbox
+text Moved to Trash
+button Undo
+button New message
+button Settings
+@ mset | Mail | Settings
+item Accounts
+item Signature -> msig
+item Automatic replies -> mauto
+item Blocked senders
+item Rules
+@ msig | Mail | Signature
+field Signature
+button Save
+button Cancel -> mset
+button Insert picture
+@ mauto | Mail | Automatic replies
+field Message
+button Save -> mautoon if Message~holiday
+button Set dates
+button Cancel -> mset
+@ mautoon | Mail | Settings
+text Automatic replies are on
+item Accounts
+item Signature
+item Rules
+@ page | Browser | Pancake recipe
+button Back
+button Reload
+button Bookmark this page -> bmark
+button New tab -> btab
+button Menu -> bmenu
+@ bmark | Browser | Pancake recipe
+text Bookmark added
+button Reload
+button New tab
+button Menu
+@ btab | Browser | New tab
+field Search or type address
+button Close tab -> page
+button Customize
+button Menu
+@ bmenu | Browser | Menu
+item New private window -> bpriv
+item History -> bhist
+item Downloads -> bdown
+item Zoom in -> bzoom
+item Print
+item Settings
+@ bpriv | Browser | Private window
+text You are browsing privately
+button New tab
+button Menu
+button Close window
+@ bhist | Browser | History
+item Weather today
+item Train times
+button Clear browsing data
+@ bdown | Browser | Downloads
+item ticket.pdf
+item holiday.zip
+button Open folder
+@ bzoom | Browser | Pancake recipe
+text Zoom 125%
+button Reload
+button New tab
+button Menu
+@ sheet | Spreadsheet | Guest list
+button File
+button Insert -> xins
+button Format -> xfmt
+button Data -> xdata
+button View -> xview
+@ xins | Spreadsheet | Insert
+item Row above
+item Column left
+item Chart
+item Function
+@ xfmt | Spreadsheet | Format
+item Bold
+item Number
+item Wrap text
+item Merge cells
+@ xdata | Spreadsheet | Data
+item Sort A to Z -> xsort
+item Sort Z to A -> xsortz
+item Filter
+item Remove duplicates -> xdup
+item Split text to columns
+@ xsort | Spreadsheet | Guest list
+text Sorted A to Z
+button Insert
+button Data
+button View
+@ xsortz | Spreadsheet | Guest list
+text Sorted Z to A
+button Insert
+button Data
+button View
+@ xdup | Spreadsheet | Guest list
+text 3 duplicate rows removed
+button Insert
+button Data
+button View
+@ xview | Spreadsheet | View
+item Freeze top row -> xfreeze
+item Freeze first column -> xfreezec
+item Gridlines
+item Formula bar
+item Zoom
+@ xfreeze | Spreadsheet | Guest list
+text Top row frozen
+button Insert
+button Data
+button View
+@ xfreezec | Spreadsheet | Guest list
+text First column frozen
+button Insert
+button Data
+button View
+@ chats | Chat | Chats
+item Mum -> cmum
+item Football group -> cgrp
+button New chat -> cnew
+button Calls
+button Settings
+@ cmum | Chat | Mum
+field Message
+button Send -> csent if Message~late
+button Attach
+button Voice call -> ccall
+button Contact info
+@ csent | Chat | Mum
+text Message sent
+button Attach
+button Voice call
+button Contact info
+@ ccall | Chat | Calling Mum
+button Mute
+button Speaker
+button End call
+@ cgrp | Chat | Football group
+field Message
+button Send
+button Attach
+button Video call
+button Group info -> cinfo
+@ cinfo | Chat | Group info
+button Mute notifications -> cmute
+button Add members
+button Media and files
+button Leave group -> cleft
+@ cmute | Chat | Group info
+button Unmute notifications
+button Add members
+button Media and files
+button Leave group
+@ cleft | Chat | Chats
+text You left Football group
+item Mum
+button New chat
+button Settings
+@ cnew | Chat | New chat
+item Asha
+item Ben
+button New group
+@ music | Music | Now playing
+button Shuffle -> ushuf
+button Previous
+button Pause -> upause
+button Next
+button Repeat -> urep
+button Library -> ulib
+@ ushuf | Music | Now playing
+text Shuffle is on
+button Pause
+button Next
+button Library
+@ urep | Music | Now playing
+text Repeat is on
+button Pause
+button Next
+button Library
+@ upause | Music | Now playing
+button Shuffle
+button Play
+button Next
+button Library
+@ ulib | Music | Library
+item Artists
+item Albums
+item Liked songs
+button New playlist -> unew
+button Now playing -> music
+@ unew | Music | New playlist
+field Playlist name
+button Create -> umade if Playlist name~road trip
+button Add picture
+button Cancel -> ulib
+@ umade | Music | Road trip
+text Playlist created
+button Add songs
+button Share
+button Library
+@ paint | Paint | Untitled
+button Brush
+button Eraser -> gerase
+button Fill -> gfill
+button Text
+button Undo -> gundo
+button Clear canvas -> gclear
+@ gerase | Paint | Untitled
+text Eraser selected
+button Brush
+button Fill
+button Undo
+@ gfill | Paint | Untitled
+text Fill selected
+button Brush
+button Eraser
+button Undo
+@ gundo | Paint | Untitled
+text Last stroke undone
+button Brush
+button Eraser
+button Redo
+@ gclear | Paint | Untitled
+text Canvas is empty
+button Brush
+button Fill
+button Undo
+@ cal | Calendar | March
+button New event -> knew
+button Today
+button Day -> kday
+button Week -> kweek
+button Year -> kyear
+button Search
+@ knew | Calendar | New event
+field Title
+button Save -> kmade if Title~dentist
+button Add guests
+button Reminder
+button Cancel -> cal
+@ kmade | Calendar | March
+text Dentist added
+button New event
+button Day
+button Week
+@ kday | Calendar | Day view
+button New event
+button Week
+button Month
+@ kweek | Calendar | Week view
+text Monday 9 to Sunday 15 March
+button New event
+button Day
+button Month
+@ kyear | Calendar | Year view
+button New event
+button Week
+button Month
+? doc: turn the paper sideways => dland
+? doc: find out how long my essay is => dcount
+? photo: make this picture black and white => pmono
+? photo: the picture is lying on its side, turn it round => prot
+? set: make the screen less blue in the evenings => snight
+? set: see what is taking up all the room on my computer => sstor
+? set: connect my new wireless headphones => sadd
+? inbox: pass the rent email on to priya => msent
+? inbox: let anyone who writes to me know i am away on holiday => mautoon
+? page: browse without it remembering where i have been => bpriv
+? page: the writing on this page is too small, make it bigger => bzoom
+? sheet: get rid of people who are listed twice => xdup
+? sheet: keep the headings in sight when i scroll down => xfreeze
+? chats: tell mum i am running late => csent
+? chats: stop the football group from buzzing me all day => cmute
+? music: play the songs in a mixed up order => ushuf
+? music: make a playlist called road trip => umade
+? paint: take back the last line i drew => gundo
+? cal: put the dentist in my diary => kmade
+? cal: show me just these seven days => kweek
