@@ -1,6 +1,6 @@
 name: Windows
 on:
-  push: { branches: [main, try], tags: ['v*'] }
+  push: { branches: [main], tags: ['v*'] }
   pull_request:
 permissions:
   contents: read
