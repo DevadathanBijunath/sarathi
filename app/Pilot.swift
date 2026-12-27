@@ -455,7 +455,7 @@ enum PilotAI {
         var out: [String: String] = [:]
         let props = f.prefix(8).enumerated().map { DynamicGenerationSchema.Property(name: "box\($0.offset)", description: "\($0.element.name): the words from the job for this box, or NONE", schema: DynamicGenerationSchema(type: String.self)) }
         let r = try await AppleAI.limited(30) { try await LanguageModelSession(instructions: "Fill in a form using only what the job says. Write just the value, never the whole job. If the job doesn't mention something for a box, write NONE.").respond(to: "Job: \(goal)\nBoxes: \(f.prefix(8).map(\.name).joined(separator: ", "))", schema: try GenerationSchema(root: DynamicGenerationSchema(name: "Form", properties: props), dependencies: []), options: GenerationOptions(sampling: .greedy)).content }
-        for (i, x) in f.prefix(8).enumerated() { let v = ((try? r.value(String.self, forProperty: "box\(i)")) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n")); out[x.name] = v.uppercased().hasPrefix("NONE") || !PilotRules.fromJob(v, goal) ? "" : v }
+        for (i, x) in f.prefix(8).enumerated() { let v = ((try? r.value(String.self, forProperty: "box\(i)")) ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"“”\n")); out[x.name] = PilotRules.subject(goal, x.name) ?? (v.uppercased().hasPrefix("NONE") || !PilotRules.fromJob(v, goal) ? "" : v) }
         filled = (key, out); return out
     }
 
