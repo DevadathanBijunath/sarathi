@@ -1,44 +1,65 @@
 # SARATHI
 
-A tiny helper that lives at the bottom of your Mac's screen. Tell it what you need in plain words, and it does it. It runs on your Mac, for free, with no account and no API key.
+**A tiny genie that lives at the bottom of your screen.** Tell it what you need in plain words, and it does it. For **Mac** and **Windows**. Free, with no account and no API key.
 
-<img src="images/panel.png" width="420" alt="The SARATHI panel: three little agents at work, an ask box, limits and quick buttons, with the helper's outfits below">
+[![Windows](https://github.com/DevadathanBijunath/sarathi/actions/workflows/windows.yml/badge.svg)](https://github.com/DevadathanBijunath/sarathi/actions/workflows/windows.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-8b6ce0.svg)](LICENSE)
+
+<img src="images/demo.gif" width="640" alt="An animation: the genie adds milk to a list, starts a maths timer, works out 15% of 240, then dances">
+
+**[Get it for Windows](#install-on-windows)** · **[Get it for Mac](#install-on-a-mac)** · **[Teach it a sentence](#teach-it)**
+
+<img src="images/panel.png" width="420" alt="The SARATHI panel on a Mac, with small genies in different outfits"> <img src="images/windows.png" width="330" alt="SARATHI on Windows, showing a sum, a focus timer and a to-do list">
 
 *Sarathi* means charioteer: the one who guides you.
 
 ## What it does
 
-Press **Control-Option-C** anywhere and type:
+Press **Control-Option-C** on a Mac, or **Ctrl+Alt+C** on Windows, and type:
 
 | You type | It does |
 |---|---|
 | `we're out of milk` | adds milk to your to-do list |
 | `start a 25 minute maths timer` | starts a focus timer, and hides distracting apps |
 | `remind me tomorrow at 7am to pack my bag` | sets a reminder |
-| `play lofi` | searches YouTube |
+| `set volume to 30`, `pause the music`, `close chrome` | does it |
+| `find my essay file`, `open downloads`, `take a screenshot` | does it |
+| `what's 15% of 240`, `5 km to miles` | works it out exactly |
+| `email my teacher that I'm ill` | opens a draft. You press Send |
+| `make a birthday invitation` | opens free designs to start from |
 | `open notes and remind me at 5pm to call sam` | does both |
-| `why is the sky blue` | answers, using Apple's on-device AI |
-| `dance` | dances |
+| `why is the sky blue` | answers, with a free AI that runs on your computer |
 
-It also shows your **Claude Code** chats as little agents, tells you when one finishes or needs you, and opens it with a click. If you set them up, it can mirror an **Android phone** and control **another laptop**.
-
-It can't send messages, delete files, buy things or change Mac settings, and it says so if you ask.
+**What it won't do:** send messages, call people, pay, book, post or delete. It opens the right place or a draft and leaves the last step to you. It can't click around inside other apps.
 
 ## How it understands you
 
 Three steps, fastest first:
 
-1. **Rules** ([`app/Skills.swift`](app/Skills.swift)) catch clear commands at once.
-2. **A tiny brain** learns from [`app/examples.txt`](app/examples.txt), a plain list of example sentences. It's a small text classifier that trains in a moment when the app opens.
-3. **Apple's on-device model** answers questions, and helps when the tiny brain is unsure.
+1. **Rules** catch clear commands at once.
+2. **A tiny brain** learns from [`app/examples.txt`](app/examples.txt), a plain list of example sentences. It trains in under a second when the app opens. Both versions learn from the same list.
+3. **An AI on your computer** answers questions: Apple's own model on a Mac, or a small open model (Qwen3.5) on Windows.
 
 Whatever step understands you, the result is always one of a fixed list of skills. The AI never runs commands of its own.
 
-**How good is it?** On the last 40 requests it had never seen, it got 37 right. I wrote those test sentences myself with an AI's help, so expect it to do a bit worse with your own wording. When it gets something wrong, add your sentence to the examples (see below).
+**How good is it?** On 30 requests it had never seen, the Windows version got 25 right and the Mac version 26. I then fixed what it missed. When it gets yours wrong, [tell me the sentence](https://github.com/DevadathanBijunath/sarathi/issues/new/choose) or teach it yourself.
 
-## Install
+## Install on Windows
 
-You need a Mac with Apple silicon, macOS 26 or later, and Apple Intelligence turned on (for questions).
+You need 64-bit Windows 10 or 11. Commands, timers and to-dos use about 40 MB of memory.
+
+**Quick way:** download `SARATHI.exe` from the [latest release](https://github.com/DevadathanBijunath/sarathi/releases/latest) and open it. Windows may warn you that it doesn't know the app, because it isn't signed with a paid certificate. GitHub builds it from the code you see here.
+
+**Or build it yourself:** [download this project](https://github.com/DevadathanBijunath/sarathi/archive/refs/heads/main.zip), unzip it, open PowerShell in the `windows` folder, and run this. It uses the compiler that's already in Windows, so there's nothing else to install.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+To get answers to questions, open the **AI** tab and press **Download it**. It's a 0.6 GB download and uses about 0.9 GB of memory, only while you're asking. On a 2019 laptop processor, most answers took 2 to 6 seconds. It's sized for PCs with 4 GB of memory, though I haven't tried it on one yet, so please tell me how it goes.
+
+## Install on a Mac
+
+You need a Mac with Apple silicon, macOS 26 or later, and Apple Intelligence turned on (for questions). Apple Intelligence needs 8 GB of memory, which these Macs all have.
 
 ```bash
 xcode-select --install   # Apple's free developer tools, if you don't have them
@@ -47,25 +68,29 @@ cd sarathi
 bash install.sh
 ```
 
-To open it at login, add `~/Applications/SARATHI.app` in System Settings > General > Login Items.
+To open it at login, add `~/Applications/SARATHI.app` in System Settings > General > Login Items. macOS will ask before Sarathi can take screenshots, write notes or control Spotify.
 
 ## Teach it
 
 Open `app/examples.txt`, add your sentence under the right skill, and run `bash install.sh` again. Then check nothing else broke:
 
 ```bash
-~/Applications/SARATHI.app/Contents/MacOS/SARATHI --eval tests/requests.txt
+~/Applications/SARATHI.app/Contents/MacOS/SARATHI --eval tests/requests.txt   # Mac
 ```
+
+On Windows, run `windows\install.ps1` again, then `cmd /c "%LOCALAPPDATA%\Programs\Sarathi\SARATHI.exe --eval tests\requests.txt"`.
 
 That only checks understanding. Nothing is carried out. **Example sentences are the easiest way to contribute**, especially ones it got wrong.
 
-## The helper
+## The genie
 
 - Click it to open the panel. It stays still while you use it. Double-click for a trick, drag it to throw it, right-click for a menu.
-- Hats, colors, sizes and a "Walk around" switch are in the Style tab.
-- To turn on Do Not Disturb during focus time, make two shortcuts in the Shortcuts app named `Focus On` and `Focus Off`.
+- Hats, colors, sizes and a switch to stop it moving around are in the Style tab.
+- On a Mac, to turn on Do Not Disturb during focus time, make two shortcuts in the Shortcuts app named `Focus On` and `Focus Off`.
 
-## Phone and laptop (optional)
+## Claude chats, phone and laptop (Mac only, optional)
+
+It shows your **Claude Code** chats as little genies, tells you when one finishes or needs you, and opens it with a click.
 
 Settings are in `~/.config/sarathi/config`, which the gear button opens. Press refresh after you save.
 
@@ -75,18 +100,20 @@ Settings are in `~/.config/sarathi/config`, which the gear button opens. Press r
 
 ## Privacy
 
-What you type, your to-dos and your reminders stay on your Mac. There's no analytics. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
+What you type, your to-dos and your reminders stay on your computer. There's no analytics. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
 
 ## Good to know
 
-- Apple's small AI can get facts wrong. Check anything important.
+- Small AIs that run on your own computer can get facts wrong. Check anything important.
 - Reading chats and limits relies on how Claude Code works today, so an update could break that part.
 - Phone and laptop control has been tried with one Samsung phone and one Windows laptop.
 
 ## Remove it
 
-Quit SARATHI, then delete `~/Applications/SARATHI.app`, `~/.local/share/sarathi`, `~/.config/sarathi`, `~/.cache/sarathi` and `~/.cache/claude-usage`.
+**Windows:** turn off "Open when I sign in" in the Style tab, quit Sarathi, then delete `%LOCALAPPDATA%\Programs\Sarathi`, `%LOCALAPPDATA%\Sarathi` and its Start menu shortcut.
+
+**Mac:** quit Sarathi, then delete `~/Applications/SARATHI.app`, `~/.local/share/sarathi`, `~/.config/sarathi`, `~/.cache/sarathi` and `~/.cache/claude-usage`.
 
 ## Credits
 
-Made by [Devadathan B](https://github.com/DevadathanBijunath), built with Claude Code. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). This is an independent project, not made or endorsed by Anthropic, Apple or Tailscale. [MIT licence](LICENSE).
+Made by [Devadathan B](https://github.com/DevadathanBijunath), built with Claude Code. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. [MIT licence](LICENSE).

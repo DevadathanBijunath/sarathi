@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace Sarathi {
+public static class Ui {
+    public static bool Dark; public static Color Back, Card, Line, Text0, Soft, Accent; public static float K = 1;
+    public static void Theme(int tint) {
+        try { Dark = Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) ?? 1) == 0; } catch (Exception) { }
+        Back = Dark ? Color.FromArgb(32, 32, 36) : Color.FromArgb(250, 250, 252); Card = Dark ? Color.FromArgb(45, 45, 51) : Color.FromArgb(238, 238, 243); Line = Dark ? Color.FromArgb(70, 70, 78) : Color.FromArgb(214, 214, 222); Text0 = Dark ? Color.FromArgb(240, 240, 244) : Color.FromArgb(28, 28, 34); Soft = Dark ? Color.FromArgb(165, 165, 176) : Color.FromArgb(98, 98, 110); Accent = Sprite.Palette[Math.Abs(tint) % 6];
+    }
+    public static Font F(float size, bool bold = false) { return new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size * K, GraphicsUnit.Pixel); }
+    public static int S(double v) { return (int)Math.Round(v * K); }
+    public static GraphicsPath Round(RectangleF r, float d) { var p = new GraphicsPath(); d *= 2; p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure(); return p; }
+    public static Color Mix(Color a, Color b, double k) { return Color.FromArgb((int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k)); }
+}
+
+/// A rounded button. Works with the keyboard and screen readers like any other button.
+class Pill : Button {
+    public bool On; public Action<Graphics> Extra; bool over; readonly float r;
+    public Pill(string t, Action a, float size = 12, float round = 8) { Text = t; r = round; Font = Ui.F(size); FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); Click += delegate { a(); }; Cursor = Cursors.Hand; Height = Ui.S(28); var m = TextRenderer.MeasureText(t, Font); Width = m.Width + Ui.S(14); }
+    protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.Clear(Parent.BackColor); g.SmoothingMode = SmoothingMode.AntiAlias; var c = On ? Ui.Mix(Ui.Card, Ui.Accent, 0.45) : Ui.Card; if (over) c = Ui.Mix(c, Ui.Text0, 0.08);
+        using (var p = Ui.Round(new RectangleF(1, 1, Width - 3, Height - 3), r * Ui.K)) using (var b = new SolidBrush(c)) { g.FillPath(b, p); if (Focused && ShowFocusCues) using (var pen = new Pen(Ui.Accent, 2)) g.DrawPath(pen, p); }
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, Ui.Text0, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        if (Extra != null) Extra(g);
+    }
+}
+
+/// Anything drawn by hand: the genie, the timer ring, chat bubbles.
+class Art : Control {
+    readonly Action<Graphics, Art> draw;
+    public Art(Action<Graphics, Art> d) { draw = d; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); TabStop = false; }
+    protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(Parent.BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; draw(e.Graphics, this); }
+}
+
+public class Main : Form {
+    readonly Life life; readonly Pet pet; readonly int W = Ui.S(470), P = Ui.S(14); readonly TextBox ask = new TextBox(); readonly Panel chat = new Panel(), page = new Panel(); readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 500 };
+    Art face, ring; string tab = "Today"; Art thinking; string aiState = ""; int row; bool asking; string stamp = "";
+    public bool Pinned;   // stays open during tests
+
+    public Main(Life l, Pet p) {
+        life = l; pet = p; Text = "Sarathi"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; KeyPreview = true; AutoScaleMode = AutoScaleMode.None; BackColor = Ui.Back; ForeColor = Ui.Text0; Width = W;
+        face = new Art((g, a) => { g.SmoothingMode = SmoothingMode.None; Sprite.Draw(g, Ui.S(1), Ui.S(4), 2.2f * Ui.K, asking ? Mood.Work : Mood.Stand, Math.Floor(DateTime.Now.TimeOfDay.TotalSeconds * 8) / 8, 1, Ui.Accent, Sprite.Worn(life.S.Outfit), false); }) { Bounds = new Rectangle(P, P - Ui.S(4), Ui.S(38), Ui.S(42)) };
+        ask.BorderStyle = BorderStyle.None; ask.Font = Ui.F(18); ask.BackColor = Ui.Back; ask.ForeColor = Ui.Text0; ask.Bounds = new Rectangle(P + Ui.S(46), P + Ui.S(5), W - 2 * P - Ui.S(82), Ui.S(28)); ask.AccessibleName = "Ask Sarathi, or say what to do"; ask.MaxLength = 2000;
+        ask.HandleCreated += delegate { SendMessage(ask.Handle, 0x1501, (IntPtr)1, "Ask, or say what to do"); };
+        ask.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Submit(ask.Text); ask.Text = ""; } };
+        var shut = new Pill("\u2715", Hide, 11) { Width = Ui.S(28), AccessibleName = "Close" }; shut.Location = new Point(W - P - shut.Width, P);
+        chat.AutoScroll = true; chat.Bounds = new Rectangle(P, Ui.S(58), W - 2 * P, 0); page.Width = W - 2 * P; page.Left = P; page.BackColor = chat.BackColor = Ui.Back; Controls.AddRange(new Control[] { ask, face, shut, chat, page });
+        KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Hide(); }; Deactivate += delegate { if (!Pinned) Hide(); };
+        tick.Tick += delegate { if (!Visible) return; face.Invalidate(); if (ring != null) ring.Invalidate(); if (Stamp() != stamp) Build(); }; tick.Start(); Build();
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x80; c.ClassStyle |= 0x20000; return c; } }
+    protected override void OnPaint(PaintEventArgs e) { using (var p = new Pen(Ui.Line)) e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1); }
+    string Stamp() { return life.S.Phase + life.S.Todos.Count + "/" + life.S.Todos.Count(x => x.Done) + "/" + life.S.Reminders.Count + tab + aiState + Ai.Ready; }
+
+    public void Toggle() { if (Visible) Hide(); else Open(); }
+    public void Open() { var a = Screen.FromPoint(Cursor.Position).WorkingArea; if (Stamp() != stamp) Build(); Location = new Point(a.Left + (a.Width - W) / 2, a.Top + (int)(a.Height * 0.14)); Show(); Activate(); SetForegroundWindow(Handle); ask.Focus(); }
+
+    // --- the page under the ask box
+    T Put<T>(T c, int x, int w, int h) where T : Control { c.Bounds = new Rectangle(x, row, w, h); page.Controls.Add(c); return c; }
+    void Title(string s) { row += Ui.S(6); Put(new Label { Text = s, Font = Ui.F(13, true), ForeColor = Ui.Text0 }, 0, page.Width, Ui.S(22)); row += Ui.S(24); }
+    int Pills(int x, params Pill[] p) { foreach (var b in p) { if (x + b.Width > page.Width) { x = 0; row += Ui.S(33); } b.Location = new Point(x, row); page.Controls.Add(b); x += b.Width + Ui.S(6); } return x; }
+    void Build() {
+        stamp = Stamp(); page.SuspendLayout(); foreach (Control c in page.Controls.Cast<Control>().ToArray()) { page.Controls.Remove(c); c.Dispose(); } row = 0; ring = null;
+        Pills(0, new[] { "Today", "Style", "AI" }.Select(t => new Pill(t, () => { tab = t; Build(); }) { On = tab == t, Width = (page.Width - Ui.S(12)) / 3 }).ToArray()); row += Ui.S(36);
+        if (tab == "Today") Today(); else if (tab == "Style") Look(); else AiPage();
+        page.Height = row + Ui.S(6); page.ResumeLayout(); Fit();
+    }
+    void Fit() { chat.Height = chat.Controls.Count == 0 ? 0 : Math.Min(Ui.S(250), chat.Controls.Cast<Control>().Max(c => c.Bottom - chat.AutoScrollPosition.Y) + Ui.S(4)); page.Top = chat.Bottom + (chat.Height > 0 ? Ui.S(8) : 0); Height = page.Bottom + P; Invalidate(); }
+
+    void Today() {
+        bool off = life.S.Phase == "off";
+        ring = Put(new Art((g, a) => {
+            float t = 7 * Ui.K; var r = new RectangleF(t, t, a.Width - 2 * t, a.Height - 2 * t); using (var p = new Pen(Ui.Card, t)) g.DrawEllipse(p, r);
+            if (life.S.Phase != "off") using (var p = new Pen(life.Focusing ? Ui.Accent : Color.MediumSeaGreen, t)) g.DrawArc(p, r, -90, 360f * (1 - life.Left / Math.Max(1f, life.S.Length * 60f)));
+            TextRenderer.DrawText(g, life.S.Phase == "off" ? life.Minutes(DateTime.Now).ToString() : life.Clock, Ui.F(19, true), new Rectangle(0, 0, a.Width, a.Height - Ui.S(12)), Ui.Text0, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); TextRenderer.DrawText(g, life.S.Phase == "off" ? "min today" : life.Focusing ? "focus" : "break", Ui.F(10), new Rectangle(0, Ui.S(18), a.Width, a.Height - Ui.S(18)), Ui.Soft, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }), 0, Ui.S(92), Ui.S(92));
+        int top = row; row += Ui.S(12); int x = Ui.S(106);
+        Put(new Label { Text = off ? (life.Streak > 0 ? "Focus time. " + life.Streak + "-day streak!" : "Focus time") : life.Focusing ? (life.S.Task == "" ? "Focusing" : life.S.Task) : "Stretch, drink some water", Font = Ui.F(14, true), ForeColor = Ui.Text0, AutoEllipsis = true, UseMnemonic = false }, x, page.Width - x, Ui.S(24)); row += Ui.S(32);
+        if (off) Pills(x, new[] { 15, 25, 50 }.Select(m => new Pill(m + " min", () => { life.Focus(m, ""); Build(); })).ToArray()); else Pills(x, new Pill("+5 min", () => life.Extend(5)), new Pill("Stop", () => { life.Stop(); Build(); }));
+        row = top + Ui.S(98); Title("To-dos");
+        var box = new TextBox { Font = Ui.F(13), BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Text0, AccessibleName = "Add a to-do" }; box.HandleCreated += delegate { SendMessage(box.Handle, 0x1501, (IntPtr)1, "Add something"); };
+        box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && box.Text.Trim() != "") { e.SuppressKeyPress = true; life.S.Todos.Add(new Todo { Text = box.Text.Trim() }); life.Save(); Build(); page.Controls.OfType<TextBox>().First().Focus(); } }; Put(box, 0, page.Width, Ui.S(26)); row += Ui.S(32);
+        foreach (var t in life.S.Todos.OrderBy(k => k.Done).Take(7).ToArray()) { var k = t; var c = new CheckBox { Text = k.Text, Checked = k.Done, Font = Ui.F(13), ForeColor = k.Done ? Ui.Soft : Ui.Text0, AutoEllipsis = true, UseMnemonic = false }; c.CheckedChanged += delegate { k.Done = c.Checked; life.Save(); if (k.Done) pet.Say("Nice, that's done!", Mood.Happy); BeginInvoke((Action)Build); }; Put(c, Ui.S(4), page.Width - Ui.S(40), Ui.S(24)); var d = new Pill("\u2715", () => { life.S.Todos.Remove(k); life.Save(); Build(); }, 9) { Width = Ui.S(24), Height = Ui.S(24), AccessibleName = "Delete " + k.Text }; d.Location = new Point(page.Width - d.Width, row); page.Controls.Add(d); row += Ui.S(26); }
+        if (life.S.Todos.Count > 7) { Put(new Label { Text = "and " + (life.S.Todos.Count - 7) + " more. Type \"my list\" to see them all.", Font = Ui.F(11), ForeColor = Ui.Soft }, Ui.S(4), page.Width, Ui.S(18)); row += Ui.S(20); }
+        foreach (var r in life.S.Reminders.OrderBy(k => k.At).Take(5).ToArray()) { var k = r; Put(new Label { Text = "\u23F0  " + k.Text + ", " + (k.At.Date == DateTime.Today ? "" : k.At.ToString("ddd d MMM ")) + k.At.ToString("h:mm tt"), Font = Ui.F(12), ForeColor = Ui.Soft, AutoEllipsis = true, UseMnemonic = false }, Ui.S(4), page.Width - Ui.S(40), Ui.S(22)); var d = new Pill("\u2715", () => { life.S.Reminders.Remove(k); life.Save(); Build(); }, 9) { Width = Ui.S(24), Height = Ui.S(24), AccessibleName = "Cancel reminder " + k.Text }; d.Location = new Point(page.Width - d.Width, row); page.Controls.Add(d); row += Ui.S(26); }
+        Title("Try"); Pills(0, new[] { "help", "take a screenshot", "play lofi", "what's 18% of 1250", "show my desktop", "dance" }.Select(s => new Pill(s, () => Submit(s), 11, 13)).ToArray()); row += Ui.S(32);
+    }
+    void Look() {
+        Title("Outfit"); int w = (page.Width - Ui.S(24)) / 5, i = 0;
+        foreach (var o in Sprite.Outfits) { string k = o; var b = new Pill("", () => { life.S.Outfit = k; life.Save(); Build(); }) { On = life.S.Outfit == k, Bounds = new Rectangle(i % 5 * (w + Ui.S(6)), row + i / 5 * Ui.S(76), w, Ui.S(70)), AccessibleName = k + " outfit" };
+            b.Extra = g => { g.SmoothingMode = SmoothingMode.None; Sprite.Draw(g, b.Width / 2f - 8 * 2.4f * Ui.K, Ui.S(8), 2.4f * Ui.K, Mood.Stand, 1, 1, Ui.Accent, Sprite.Worn(k), false); TextRenderer.DrawText(g, k == "auto" ? "Seasonal" : char.ToUpper(k[0]) + k.Substring(1), Ui.F(10), new Rectangle(0, Ui.S(50), b.Width, Ui.S(16)), Ui.Text0, TextFormatFlags.HorizontalCenter); }; page.Controls.Add(b); i++; }
+        row += Ui.S(152); Title("Color and size"); int x = 0;
+        for (i = 0; i < 6; i++) { int k = i; var b = new Pill("", () => { life.S.Tint = k; life.Save(); Ui.Theme(k); Build(); }) { Width = Ui.S(30), On = life.S.Tint == k, AccessibleName = "Color " + (k + 1) }; b.Extra = g => { using (var br = new SolidBrush(Sprite.Palette[k])) g.FillEllipse(br, Ui.S(7), Ui.S(6), Ui.S(15), Ui.S(15)); }; x = Pills(x, b); }
+        Pills(x + Ui.S(20), new[] { "S", "M", "L" }.Select((s, k) => new Pill(s, () => { life.S.Size = k; life.Save(); Build(); }) { On = life.S.Size == k, Width = Ui.S(34) }).ToArray()); row += Ui.S(36);
+        Title("Genie"); Pills(0, new Pill("Dance", () => pet.Trick("dance")), new Pill("Juggle", () => pet.Trick("juggle")), new Pill("Chase me", () => pet.Trick("chase"))); row += Ui.S(34);
+        Check("Show the genie on the screen", life.S.Visible, v => { life.S.Visible = v; pet.Visible = v; }); Check("Float around", life.S.Walks, v => life.S.Walks = v); Check("Open when I sign in to Windows", Startup, v => Startup = v);
+        Title("Minimise these while I focus"); var h = new TextBox { Text = life.S.Hide, Font = Ui.F(12), BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Text0, AccessibleName = "Apps to minimise while focusing" }; h.TextChanged += delegate { life.S.Hide = h.Text; }; h.Leave += delegate { life.Save(); }; Put(h, 0, page.Width, Ui.S(24)); row += Ui.S(30);
+    }
+    void Check(string s, bool on, Action<bool> set) { var c = new CheckBox { Text = s, Checked = on, Font = Ui.F(13), ForeColor = Ui.Text0 }; c.CheckedChanged += delegate { set(c.Checked); life.Save(); }; Put(c, Ui.S(4), page.Width, Ui.S(24)); row += Ui.S(26); }
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static bool Startup { get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("Sarathi") != null; } set { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("Sarathi", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("Sarathi", false); } }
+
+    void Words(string s, int h) { Put(new Label { Text = s, Font = Ui.F(13), ForeColor = Ui.Soft }, 0, page.Width, Ui.S(h)); row += Ui.S(h + 6); }
+    void AiPage() {
+        Title(Ai.Ready ? "Your offline AI is ready" : "Get the offline AI"); 
+        if (Ai.Ready) { Words("Ask me anything. It runs on this PC, for free, and nothing you ask leaves it. It's small, so check important facts.", 40); if (aiState == "") Pills(0, new Pill("Remove it", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); })); }
+        else { Words("Commands, timers and to-dos already work without it. This adds answers to questions, with a small free AI that runs on this PC. It's a " + Ai.DownloadSize + " download from GitHub and Hugging Face, and uses about 1 GB of memory while you're asking.", 58); if (aiState == "") Pills(0, new Pill("Download it", GetAi) { On = true }); }
+        if (aiState != "") Words(aiState, 20); else row += Ui.S(34);
+    }
+    void On(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch (InvalidOperationException) { } }
+    void GetAi() { aiState = "Starting\u2026"; Build(); new Thread(() => { string end = "Your offline AI is ready. Ask me something!"; try { Ai.Install(s => On(() => { aiState = s; })); } catch (Exception e) { end = "I couldn't get the AI. " + e.Message; } On(() => { aiState = ""; Bubble(end, false); Build(); pet.Say(end, Mood.Happy); }); }) { IsBackground = true }.Start(); }
+
+    // --- the conversation
+    Art Bubble(string text, bool me) {
+        while (chat.Controls.Count >= 30) { var old = chat.Controls[0]; int h0 = old.Height + Ui.S(6); chat.Controls.RemoveAt(0); old.Dispose(); foreach (Control c in chat.Controls) c.Top -= h0; }
+        int y = chat.Controls.Count == 0 ? chat.AutoScrollPosition.Y : chat.Controls.Cast<Control>().Max(c => c.Bottom) + Ui.S(6);
+        var b = new Art((g, a) => { using (var p = Ui.Round(new RectangleF(0, 0, a.Width - 1, a.Height - 1), 9 * Ui.K)) using (var br = new SolidBrush(me ? Ui.Mix(Ui.Back, Ui.Accent, 0.35) : Ui.Card)) g.FillPath(br, p); TextRenderer.DrawText(g, a.Text, a.Font, new Rectangle(Ui.S(10), Ui.S(6), a.Width - Ui.S(18), a.Height - Ui.S(10)), Ui.Text0, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); }) { Font = Ui.F(13), Top = y, Tag = me };
+        b.ContextMenuStrip = new ContextMenuStrip(); b.ContextMenuStrip.Items.Add("Copy", null, delegate { if (b.Text != "") Clipboard.SetText(b.Text); }); chat.Controls.Add(b); Write(b, text); return b;
+    }
+    void Write(Art b, string text) { b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
+
+    public void Submit(string text) {
+        text = text.Trim(); if (text == "") return; Bubble(text, true); List<Act> plan;
+        plan = Brain.Plan(text); if (plan.Count == 1 && plan[0].Skill == "clear") { foreach (Control c in chat.Controls.Cast<Control>().ToArray()) c.Dispose(); chat.Controls.Clear(); Fit(); return; }
+        foreach (var a in plan.Take(6)) {
+            if (a.Skill == "ask") { Answer(a.Text); continue; }
+            string r; try { r = Pc.Do(a, life, q => MessageBox.Show(this, q, "Sarathi", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes, pet.Trick); } catch (Exception e) { r = "That didn't work: " + e.Message; }
+            Bubble(r, false);
+        }
+        if (Stamp() != stamp) Build();
+    }
+    void Answer(string q) {
+        if (!Ai.Ready) { Bubble("I need my offline AI to answer that. Open the AI tab to get it, or type \"search " + (q.Length > 40 ? "\u2026" : q) + "\" to look it up.", false); return; }
+        if (asking) { Bubble("One question at a time, please. I'm still thinking.", false); return; }
+        asking = pet.Thinking = true; thinking = Bubble("Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue;
+        new Thread(() => { string a; try { a = Ai.Ask(q, s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (!b.IsDisposed) Write(b, s); }); }); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; if (!b.IsDisposed) Write(b, a); }); }) { IsBackground = true }.Start();
+    }
+}
+}

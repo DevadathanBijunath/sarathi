@@ -40,7 +40,10 @@ enum AppleAI {
         ("reminder", "be reminded at a time"), ("open_app_or_site", "open an app or website"),
         ("search_or_play", "look something up online, or play a video or song"), ("show_phone", "see or control their phone"), ("phone_screenshot", "picture of the phone screen"),
         ("show_laptop", "connect to their other computer or laptop"), ("trick", "make you dance, juggle or entertain them"), ("claude_limits", "how much Claude usage is left"),
-        ("cannot_do", "send, email, message or call someone, delete or uninstall, buy or order something now, draw, design or make an image, change settings like brightness, volume or wifi"),
+        ("volume", "make the sound louder, quieter or silent"), ("media", "pause, skip or go back in music or video"), ("screenshot", "take a picture of this screen"), ("settings", "change a computer setting such as wifi, brightness or wallpaper"),
+        ("close_app", "close an app"), ("find_file", "find a file on this computer"), ("open_folder", "open a folder"), ("email_draft", "write or reply to an email"), ("message_draft", "write a message to a person"),
+        ("design", "make a poster, card, logo, slides or other design"), ("shop", "buy or order an item"), ("take_note", "write a note"), ("weather", "the weather"), ("power", "restart, shut down or sleep the computer"),
+        ("cannot_do", "phone someone, delete, pay, book, post online, draw a picture or print"),
         ("question", "a question, chat, or writing help")]
     static let pickRules = "You sort requests for a Mac helper. Pick the one skill that fits the request.\n" + skills.map { "\($0.0): \($0.1)" }.joined(separator: "\n")
 
@@ -97,12 +100,13 @@ enum AppleAI {
         case "trick": return .trick(text.localizedCaseInsensitiveContains("juggl") ? "juggle" : "dance")
         case "claude_limits": return .limits
         case "cannot_do": return .no(text)
-        default: return nil
+        case "question": return nil
+        default: return Mac.act(s, text, context)
         }
     }
 
     static func answer(_ text: String, before: String, _ part: @escaping (String) -> Void) async throws {
-        let s = LanguageModelSession(instructions: "You are Sarathi, a friendly helper that lives on the user's Mac. Answer in plain words, at most 4 short sentences, no markdown. If you aren't sure of a fact, say so. You can't see the screen or the internet, and you can't do actions here, so never say you did something. Today is \(Date().formatted(date: .complete, time: .shortened)).")
+        let s = LanguageModelSession(instructions: "You are Sarathi, a friendly genie who helps on the user's Mac. Answer in plain words, at most 4 short sentences, no markdown. If you aren't sure of a fact, say so. You can't see the screen or the internet, and you can't do actions here, so never say you did something. Today is \(Date().formatted(date: .complete, time: .shortened)).")
         for try await x in s.streamResponse(to: before.isEmpty ? text : "Earlier: \(before)\n\nNow: \(text)") { part(x.content) }
     }
 }
@@ -123,6 +127,9 @@ final class Brain: ObservableObject {
     add milk to my list · done milk · my list
     remind me tomorrow at 7am to pack my bag
     open Notes · open YouTube · search for volcanoes · play lofi
+    volume 30 · pause · take a screenshot · battery · close Safari
+    find my essay file · open downloads · note: buy a pen · what's 15% of 240
+    email my teacher that I'm ill · make a birthday card (you press Send, or pick)
     show my phone · phone screenshot · open my laptop
     go to <Claude chat> · limits · dance · wear santa
     Or just ask me something. It's all free.
@@ -142,7 +149,7 @@ final class Brain: ObservableObject {
         var parts = Rules.parts(text), context = ""
         if parts.isEmpty { return [.question(text)] }
         // "I have a test tomorrow, put revising on my list": the first part only explains the rest.
-        if parts.count > 1, Rules.parse(parts[0]) == nil, parts[0].firstMatch(of: #/(?i)^(?:i|im|my|we|there|it)(?=[ '’])/#) != nil { context = parts.removeFirst() }
+        if parts.count > 1, Rules.parse(parts[0]) == nil, parts[0].firstMatch(of: #/(?i)^(?:i|im|my|we|there|it)(?=[ '’])/#) != nil || parts[0].split(separator: " ").count <= 2 { context = parts.removeFirst() }
         var out: [Plan] = []
         for p in parts {
             if case .focus(let m, "")? = Rules.parse(p), !context.isEmpty || p.lowercased().hasSuffix(" it") {
@@ -151,12 +158,18 @@ final class Brain: ObservableObject {
                 out.append(.act(.focus(m, topic)))
             } else if case .todo(let x)? = Rules.parse(p), !context.isEmpty, ["it", "that", "this", "them"].contains(x.lowercased()) {
                 out.append(.act(.todo(Rules.core(context, "todo"))))   // "we're out of rice, add it"
+            } else if case .mac("close", let x, _)? = Rules.parse(p) { out.append(.act(.mac("close", Mac.closing(x, context), 0)))
+            } else if case .open("settings")? = Rules.parse(p), !context.isEmpty { out.append(.act(.mac("settings", context, 0)))
             } else if let a = Rules.parse(p) { out.append(.act(a)) }
             else if isQuestion(p) { out.append(.question(p)) }
             else if let a = try await AppleAI.pick(p, context: context) { out.append(.act(a)) }
             else { out.append(.question(p)) }
         }
-        return out
+        // the same thing said twice counts once
+        return out.enumerated().filter { i, p in
+            guard i > 0, case .act(let a) = p, case .act(let b) = out[i - 1] else { return true }
+            return a != b
+        }.map(\.element)
     }
     struct Problem: Error { let why: String }
 
@@ -232,7 +245,8 @@ final class Brain: ObservableObject {
         case .trick(let n): trick?(n); return n == "dance" ? "♪ ♪ ♪" : n == "juggle" ? "Watch this!" : n == "chase" ? "Coming for that cursor!" : "Whoops!"
         case .wear(let n): Style.shared.outfit = Outfit(rawValue: n) ?? .auto; return "How do I look?"
         case .limits: return store.limits.isEmpty ? "I haven't read your Claude limits yet." : store.limits.map { "\($0.name): \(Int($0.pct))% used" }.joined(separator: " · ")
-        case .no: return "I can't do that yet. Type help to see what I can do."
+        case .no: return "I can't do that one. I never call, post, pay, book or delete for you."
+        case .mac(let s, let x, let n): return Mac.perform(s, x, n, open: openURL)
         }
     }
     static func nice(_ d: Date) -> String {

@@ -43,8 +43,8 @@ final class Pet: ObservableObject {
     }
 
     private var area: CGRect { (panel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame }
-    /// The feet are 2 grid cells above the bottom of the 16-cell sprite.
-    private var floor: Double { area.minY - 2 * Pet.scale }
+    /// It hovers just above the bottom of the screen.
+    private var floor: Double { area.minY - 0.3 * Pet.scale }
 
     func show(_ on: Bool) {
         visible = on
@@ -183,7 +183,7 @@ private struct PetFace: View {
             }
         }
         .frame(width: Pet.size.width, height: Pet.size.height)
-        .accessibilityLabel("Claude helper. Click to open the panel.")
+        .accessibilityLabel("Sarathi, your helper. Click to open the panel.")
     }
 }
 

@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace Sarathi {
+/// Answers questions with a small open AI model that runs on this PC (llama.cpp and Qwen3.5).
+/// Optional: it is only downloaded when you press the button, and only runs while you're asking.
+public static class Ai {
+    class Part { public string Url, Name, Sha; public long Size; }
+    static readonly Part Engine = new Part { Name = "engine.zip", Size = 27791543, Sha = "3b6294cce190079e62d8d331557991d0ce88108451f1d34b4b187679eb6e1f4a", Url = "https://github.com/ggml-org/llama.cpp/releases/download/b13729/llama-b13729-bin-win-cpu-x64.zip" };
+    static readonly Part Small = new Part { Name = "small.gguf", Size = 532517120, Sha = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517", Url = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf" };
+    public static string Folder = Path.Combine(Life.Folder, "ai");
+
+    [StructLayout(LayoutKind.Sequential)] class Mem { public uint Length = 64, Load; public ulong Total, Free, a, b, c, d, e; }
+    [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([In, Out] Mem m);
+    public static double FreeGb { get { var m = new Mem(); GlobalMemoryStatusEx(m); return m.Free / 1073741824.0; } }
+    static string At(string n) { return Path.Combine(Folder, n); }
+    static Part Have { get { return File.Exists(At(Small.Name)) ? Small : null; } }
+    static string Server { get { string d = At("engine"); return Directory.Exists(d) ? Directory.GetFiles(d, "llama-server.exe", SearchOption.AllDirectories).FirstOrDefault() : null; } }
+    public static bool Ready { get { return Have != null && Server != null; } }
+    public static string DownloadSize { get { return ((Engine.Size + Small.Size) / 1e9).ToString("0.0") + " GB"; } }
+
+    // --- getting it
+    public static void Install(Action<string> progress) {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; Directory.CreateDirectory(Folder); var model = Small;
+        long need = Engine.Size * 4 + model.Size + 500000000L; if (new DriveInfo(Path.GetPathRoot(Folder)).AvailableFreeSpace < need) throw new Exception("There isn't enough free disk space. It needs about " + (need / 1e9).ToString("0.0") + " GB.");
+        if (Server == null) { Get(Engine, p => progress("Getting the engine, " + p + "%")); string tmp = At("engine.new"); if (Directory.Exists(tmp)) Directory.Delete(tmp, true); ZipFile.ExtractToDirectory(At(Engine.Name), tmp); Directory.Move(tmp, At("engine")); File.Delete(At(Engine.Name)); }
+        if (!File.Exists(At(model.Name))) Get(model, p => progress("Getting the brain, " + p + "%"));
+    }
+    static void Get(Part p, Action<int> progress) {
+        string part = At(p.Name + ".part"); long have = File.Exists(part) ? new FileInfo(part).Length : 0; if (have > p.Size) { File.Delete(part); have = 0; }
+        if (have < p.Size) {
+            var q = (HttpWebRequest)WebRequest.Create(p.Url); q.UserAgent = "sarathi"; q.Timeout = 30000; q.ReadWriteTimeout = 60000; if (have > 0) q.AddRange(have);
+            using (var r = (HttpWebResponse)q.GetResponse()) {
+                if (have > 0 && r.StatusCode != HttpStatusCode.PartialContent) have = 0;
+                using (var i = r.GetResponseStream()) using (var o = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create)) { var b = new byte[131072]; int n, last = -1; while ((n = i.Read(b, 0, b.Length)) > 0) { o.Write(b, 0, n); have += n; int k = (int)(have * 100 / p.Size); if (k != last) progress(last = k); if (have > p.Size) break; } }
+            }
+        }
+        string sha; using (var h = SHA256.Create()) using (var f = File.OpenRead(part)) sha = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLower();
+        if (sha != p.Sha) { File.Delete(part); throw new Exception("The download was damaged, so I threw it away. Please try again."); }
+        File.Move(part, At(p.Name));
+    }
+    public static void Remove() { Stop(); if (Directory.Exists(Folder)) Directory.Delete(Folder, true); }
+
+    // --- running it
+    static Process server; static int port; static string key; static Timer idle; static readonly object gate = new object(); static int asking;
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr a, string n);
+    [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr j, int c, byte[] i, int l);
+    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr j, IntPtr p);
+    static IntPtr job;   // Windows ends the model with the app, even after a crash
+
+    static void Start() {
+        lock (gate) {
+            if (server != null && !server.HasExited) return;
+            var m = Have; if (m == null) throw new Exception("The AI isn't downloaded yet.");
+            if (FreeGb < m.Size / 1e9 + 0.35) throw new Exception("There isn't enough free memory for the AI right now. Close an app or two and try again.");
+            var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); key = Guid.NewGuid().ToString("N");
+            var i = new ProcessStartInfo(Server, "-m \"" + At(m.Name) + "\" --host 127.0.0.1 --port " + port + " -c 2048 -np 1 -t " + Math.Max(2, Environment.ProcessorCount / 2) + " --jinja --cache-ram 0 --ctx-checkpoints 1 --reasoning-budget 0 --no-webui") { UseShellExecute = false, CreateNoWindow = true };
+            i.EnvironmentVariables["LLAMA_API_KEY"] = key;
+            server = Process.Start(i); try { server.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
+            if (job == IntPtr.Zero) { job = CreateJobObject(IntPtr.Zero, null); var b = new byte[IntPtr.Size == 8 ? 144 : 112]; BitConverter.GetBytes(0x2000).CopyTo(b, 16); SetInformationJobObject(job, 9, b, b.Length); } AssignProcessToJobObject(job, server.Handle);
+            for (int n = 0; n < 240; n++) { if (server.HasExited) throw new Exception("The AI couldn't start on this PC."); try { var q = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/health"); q.Proxy = null; q.Timeout = 1000; using (q.GetResponse()) return; } catch (WebException) { Thread.Sleep(250); } }
+            Stop(); throw new Exception("The AI took too long to start.");
+        }
+    }
+    public static void Stop() { try { if (server != null && !server.HasExited) server.Kill(); } catch (Exception) { } server = null; }
+    public static double ServerMb { get { if (server == null) return 0; server.Refresh(); return server.PeakWorkingSet64 / 1048576.0; } }
+
+    static readonly List<string[]> history = new List<string[]>();
+    /// Streams the answer. Call it away from the window's thread.
+    public static string Ask(string question, Action<string> onText) {
+        Interlocked.Increment(ref asking);
+        try {
+            Start(); var msgs = new List<object> { new { role = "system", content = "You are Sarathi, a friendly genie who helps on a Windows PC. Answer in simple words, in 1 to 3 short sentences unless asked for more. No markdown. If you don't know something, or it depends on today's news, say so. You can't send, pay, delete or see the screen." } };
+            foreach (var h in history) { msgs.Add(new { role = "user", content = h[0] }); msgs.Add(new { role = "assistant", content = h[1] }); } msgs.Add(new { role = "user", content = question });
+            var js = new JavaScriptSerializer(); var body = Encoding.UTF8.GetBytes(js.Serialize(new { messages = msgs, stream = true, temperature = 0.4, max_tokens = 350, chat_template_kwargs = new { enable_thinking = false } }));
+            var q = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/v1/chat/completions"); q.Proxy = null; q.Method = "POST"; q.ContentType = "application/json"; q.Headers["Authorization"] = "Bearer " + key; q.Timeout = 120000; q.ReadWriteTimeout = 120000;
+            using (var s = q.GetRequestStream()) s.Write(body, 0, body.Length); var o = new StringBuilder();
+            using (var r = q.GetResponse()) using (var rd = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) { string line; while ((line = rd.ReadLine()) != null) {
+                if (!line.StartsWith("data: {")) continue; var d = js.Deserialize<Dictionary<string, object>>(line.Substring(6)); object c; if (!d.TryGetValue("choices", out c)) continue;
+                var ch = ((System.Collections.ArrayList)c); if (ch.Count == 0) continue; var delta = ((Dictionary<string, object>)ch[0])["delta"] as Dictionary<string, object>; object x; if (delta != null && delta.TryGetValue("content", out x) && x is string) { o.Append((string)x); onText(o.ToString().Replace("*", "").Trim()); } } }
+            string a = o.ToString().Replace("*", "").Trim(); if (a == "") throw new Exception("I couldn't think of an answer. Try asking another way."); history.Add(new[] { question, a }); while (history.Count > 3) history.RemoveAt(0); return a;
+        } finally {
+            Interlocked.Decrement(ref asking); if (idle != null) idle.Dispose(); idle = new Timer(z => { if (asking == 0) Stop(); }, null, 240000, Timeout.Infinite);   // gives the memory back
+        }
+    }
+}
+}

@@ -128,7 +128,7 @@ struct StyleTab: View {
         }
         Card {
             Toggle("Helper on screen", isOn: $petVisible)
-            Toggle("Walk around", isOn: $petWalks)
+            Toggle("Float around", isOn: $petWalks)
             Toggle("Alert my phone when a chat finishes or needs me", isOn: $phoneAlerts)
         }.toggleStyle(.switch).controlSize(.mini).font(.system(size: 12))
     }

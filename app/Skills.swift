@@ -6,6 +6,7 @@ enum Act: Equatable {
     case todo(String), done(String), list
     case remind(String, Date), open(String), search(String, String)
     case phone(String), laptop, chat(String), trick(String), wear(String), limits, help, clear, no(String)
+    case mac(String, String, Int)   // things done to this Mac: skill, detail, number
 
     /// Short form used by the tests: "skill|details".
     var key: String {
@@ -30,13 +31,14 @@ enum Act: Equatable {
         case .help: return "help|"
         case .clear: return "clear|"
         case .no(let w): return "no|\(w)"
+        case .mac(let s, let x, let n): return "\(s)|\(n == 0 ? "" : "\(n) ")\(x)"
         }
     }
 }
 
 /// The exact rules. Instant, and tried before the AI.
 enum Rules {
-    static let verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|mirror|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell"
+    static let verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|mirror|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill"
 
     static func tidy(_ s: String) -> String {
         var t = s.trimmingCharacters(in: CharacterSet(charactersIn: " .!?,\n"))
@@ -50,6 +52,7 @@ enum Rules {
     static func parts(_ s: String) -> [String] {
         if case .todo? = parse(s), s.firstMatch(of: #/(?i)(?:add|put)(?: it| that| this| them)? (?:to|on|in) (?:my |the )?(?:to-?do )?(?:list|todos?|tasks)[.!]?$/#) != nil { return [tidy(s)] }
         if case .search? = parse(s), s.firstMatch(of: #/(?i)(?:search|google|look) (?:it|that|this)(?: up| online)?[.!]?$/#) != nil { return [tidy(s)] }
+        if case .mac(let k, _, _)? = parse(s), ["email", "message", "note", "calc"].contains(k) { return [tidy(s)] }
         let joint = try! Regex("(?i)(?:,? and then |,? and also |,? then |,? and |, |; |\\. )(?=(?:please |also )?(?:\(verbs))\\b)").matchingSemantics(.unicodeScalar)
         if s.firstMatch(of: #/(?i)\b(?:open|go to|go on) (?:youtube|google|wikipedia|amazon|github) and (?:search|look)/#) != nil, let a = parse(s), case .search = a { return [tidy(s)] }
         return s.split(separator: joint).map { tidy(String($0)) }.filter { !$0.isEmpty }
@@ -68,6 +71,13 @@ enum Rules {
             cut("^(?:i(?:'ve| have)? ?(?:should|must|need(?:s)?|have|gotta|got|'ve got|still need|want)(?: to)?|gotta|need to|have to|must|we(?:'re| are| have)? ?(?:ran out of|run out of|out of|need|have no|have to|should|must)(?: to)?|remember to|don't (?:let me )?forget(?: to)?:?|(?:note|jot|write)(?: down)?(?: that)?|new task:?|make a note(?: to| that)?|add|put)\\b"); cut("^(?:i )?(?:need(?:s)? |have |get |buy )?(?:to )?(?=get my|buy|renew)"); cut("^more "); cut(" left$"); cut(",? ?(?:down )?(?:as a task|(?:add|put)(?: it)? (?:to|on|in) (?:my |the )?(?:to-?do )?(?:list|tasks|todos))$")
         case "done": cut("^(?:i(?:'ve| have)? )?(?:already |just )*(?:finished|completed|done|did|bought|got|returned|called|cleaned|sorted out|check(?:ed)? off|cross(?:ed)? off|remove|tick off)\\b"); cut("(?: (?:is|are|has been|have been|was))?(?: (?:all|now))* (?:done|finished|complete|completed|bought|watered|over)$"); cut(" (?:from|off) my list$"); cut("^(?:the|my|with) ")
         case "remind": cut("\\b(?:remind me|(?:don't|do not) let me forget|wake me(?: up)?|ping me|alert me|nudge me|tell me|let me know|set an alarm|warn me|reminder|alarm)\\b"); cut("^(?:about|to|that|for|when it's|of) "); if t.isEmpty { t = s.localizedCaseInsensitiveContains("wake") ? "Wake up" : "Time's up" }
+        case "close": cut("^(?:close|quit|exit|shut|kill|end|stop)(?: down)? "); cut("^(?:the|my) "); cut("(?: app| window| program)$")
+        case "file": cut("^(?:where(?:'s| is| are| did i (?:save|put))|find|look for|search(?: for)?|locate|show me|i can't find|i lost) "); cut("^(?:the|my|a) "); cut("^(?:files? (?:called|named|about) |file )"); cut("(?: files?| document| on (?:my|this) (?:computer|mac|laptop))$")
+        case "email": cut("^(?:write|send|draft|compose|make)?(?: an?| the)? ?(?:email|e-mail|mail|reply)\\b"); cut("^to ")
+        case "message": cut("^(?:write|send|draft)?(?: an?| the)? ?(?:whatsapp message|whatsapp|text message|text|message|msg|tell)\\b"); cut("^to ")
+        case "design": cut("^(?:make|design|create|draw|generate|build)(?: me)?(?: an?| the| some)? ?")
+        case "shop": cut("^(?:buy|order|get|purchase|shop for)(?: me)?(?: an?| the| some)? ?"); cut(" (?:on|from) (?:amazon|flipkart|online)$")
+        case "note": cut("^(?:write|make|take|save|jot|new|add|open)?(?: down)?(?: an?| the)? ?(?:quick )?note(?:pad)?\\b(?: down)?"); cut("^(?:that says|saying|that|to|:) ?")
         case "open": cut("^(?:i (?:want|need)(?: to use)? |can i |get |open |load |start |launch |bring |pull |take me to |go to |go on |show me |up )+"); cut("^(?:the|my|to) "); cut("\\b(?: up| open| running| app| website| for me)+$")
         default: cut("^(?:i (?:want|feel like|would like)(?: to)? |to |hear(?:ing)? |listen(?:ing)?(?: to)? |watch(?:ing)? |let me |put on |play |search(?: the web)?(?: for)? |find(?: out)?(?: about)? |look(?: up| for)? |show me |some |a |an |me |videos? (?:of|about) |songs? (?:by|of) )+"); cut(" (?:online|on the web|on youtube|on google|on the internet)$")
         }
@@ -155,6 +165,7 @@ enum Rules {
         }
         if let m = t.wholeMatch(of: #/(?i)(.+?),? (?:and )?(?:please )?(?:add|put)(?: it| that| this| them)? (?:to|on|in) (?:my |the )?(?:to-?do )?(?:list|todos?|tasks)/#), !m.1.lowercased().hasPrefix("add "), m.1.firstMatch(of: #/(?i), .*\b(?:open|start|remind)\b/#) == nil { return .todo(core(String(m.1), "todo")) }
         if let m = t.wholeMatch(of: #/(?i)(.+?),? (?:and )?(?:search|google|look)(?: for)? (?:it|that|this)(?: up| online)?/#) { return .search(String(m.1), "google") }
+        if let a = Mac.parse(t, l) { return a }
         let unit = "(m|min|mins|minutes?|h|hrs?|hours?)"
         func mins(_ n: Substring, _ u: Substring?) -> Int { (number(n) ?? 25) * (u?.lowercased().first == "h" ? 60 : 1) }
         func re(_ p: String) -> Regex<(Substring, Substring, Substring, Substring?)> { try! Regex(p, as: (Substring, Substring, Substring, Substring?).self) }

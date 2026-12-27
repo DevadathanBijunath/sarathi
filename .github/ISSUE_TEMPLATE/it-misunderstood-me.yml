@@ -1,0 +1,19 @@
+name: It misunderstood me
+description: The easiest way to help. Tell us the sentence it got wrong.
+title: "Misunderstood: "
+labels: [examples]
+body:
+  - type: input
+    id: said
+    attributes: { label: What did you type?, description: Leave out names and other private details. }
+    validations: { required: true }
+  - type: input
+    id: did
+    attributes: { label: What did it do? }
+  - type: input
+    id: wanted
+    attributes: { label: What should it have done? }
+    validations: { required: true }
+  - type: dropdown
+    id: os
+    attributes: { label: Which version?, options: [Mac, Windows] }

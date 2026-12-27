@@ -1,0 +1,53 @@
+name: Windows
+on:
+  push: { branches: [main, try], tags: ['v*'] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: windows\build.ps1
+      - name: Does it understand every test request?
+        shell: cmd
+        run: |
+          windows\SARATHI.exe --eval tests\requests.txt > eval.txt
+          type eval.txt
+          findstr /C:"MISS" eval.txt && exit /b 1
+          findstr /C:" right," eval.txt
+      - name: Install it and use it on a real desktop
+        shell: powershell
+        run: |
+          windows\install.ps1
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory pics | Out-Null
+          function Pic($n) { $a = [Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object Drawing.Bitmap $a.Width, $a.Height; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($a.Location, [Drawing.Point]::Empty, $a.Size); $b.Save("$pwd\pics\$n.png") }
+          function Keys($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep 2 }
+          Start-Sleep 6; Pic 1-genie
+          Keys '^%c'; Keys "we're out of milk{ENTER}"; Keys "start a 25 minute maths timer{ENTER}"; Keys "what's 15{%} of 240{ENTER}"; Pic 2-asked
+          Keys "open notepad{ENTER}"; Start-Sleep 4; Pic 3-notepad
+          if (-not (Get-Process SARATHI -ErrorAction SilentlyContinue)) { throw 'Sarathi stopped.' }
+          if (Test-Path "$env:LOCALAPPDATA\Sarathi\errors.txt") { Get-Content "$env:LOCALAPPDATA\Sarathi\errors.txt"; throw 'Sarathi had an error.' }
+          $s = Get-Content "$env:LOCALAPPDATA\Sarathi\life.json" -Raw; $s
+          if ($s -notmatch '"milk"' -or $s -notmatch '"maths"') { throw 'It did not do what was typed.' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: pics }
+      - name: Keep the app
+        uses: actions/upload-artifact@v4
+        with: { name: SARATHI-Windows, path: windows/SARATHI.exe }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: SARATHI-Windows }
+      - run: sha256sum SARATHI.exe > SARATHI.exe.sha256 && gh release create "$GITHUB_REF_NAME" SARATHI.exe SARATHI.exe.sha256 -R "$GITHUB_REPOSITORY" --title "SARATHI $GITHUB_REF_NAME" --generate-notes
+        env: { GH_TOKEN: '${{ github.token }}' }
