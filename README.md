@@ -61,7 +61,7 @@ Off until you turn it on: type `pilot mode on`. On a Mac, macOS also asks you to
 | `drag Essay into the Science folder` | drags it with the mouse |
 | `open Clock and set an alarm for 7` | works out the steps by itself, and carries on until it's done |
 
-**How it works:** it reads the names of the buttons in one window. If the button you named isn't listed, it takes a picture of that window, finds the words on your computer, shows you what it found, and clicks only if you say yes. The picture is thrown away. (Finding the words is tested. The click itself I've only been able to test by reading the code, so tell me how it goes.) It does one step, looks again, and tells you what it really pressed.
+**How it works:** it reads the names of the buttons in one window. If the button you named isn't listed, it takes a picture of that window, finds the words on your computer, shows you what it found, and clicks only if you say yes. The picture is thrown away. (The whole thing is tested on Windows. On a Mac only finding the words is, so tell me how the click goes.) It does one step, looks again, and tells you what it really pressed.
 
 **Staying safe:** it asks before buttons like Send, Buy or Delete. It stops at password boxes, and stays out of password, money and command-line apps. Press **Esc twice** or move the mouse to stop it. It only types words you said, and only puts someone you named in a "To" box. With your own OpenRouter key, it can also write the message. These checks go by names, so a badly named button could slip through. Watch it while it works.
 
