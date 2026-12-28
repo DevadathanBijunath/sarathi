@@ -84,7 +84,9 @@ public class Pet : Form {
 
     /// Pilot mode: hover just above a button. Null lets it float home.
     Point? flight;
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr w, int i); [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr w, int i, int v);
     public void FlyOver(Rectangle? r) {
+        int ex = GetWindowLong(Handle, -20), want = r == null ? ex & ~0x20 : ex | 0x20; if (want != ex) SetWindowLong(Handle, -20, want);   // while it works, clicks go straight through the genie to the button it hovers over
         if (r == null) { if (flight != null) { flight = null; vx = vy = 0; moodEnds = null; Set(Mood.Stand, 2); } return; }
         var s = Screen.FromRectangle(r.Value).Bounds; flight = new Point(r.Value.X + r.Value.Width / 2 - Width / 2, Math.Max(s.Top + (int)(17 * Px) - Height, r.Value.Top - Height + (int)(3 * K))); moodEnds = null; covered = false; if (!held) Mood = Mood.Happy; timer.Interval = 33;
     }

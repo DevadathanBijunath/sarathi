@@ -97,6 +97,7 @@ final class Pet: ObservableObject {
     /// Pilot mode: hover just above a button, in the screen's own top-down coordinates. Nil lets it float home.
     private var flight: CGPoint?
     func fly(over r: CGRect?) {
+        panel.ignoresMouseEvents = r != nil   // while it works, clicks go straight through the genie to the button it hovers over
         guard visible, let r else { if flight != nil { flight = nil; vel = .zero; moodEnds = nil; set(.stand, for: 2) }; return }
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         let p = CGPoint(x: r.midX - Pet.size.width / 2, y: top - r.minY - 4)

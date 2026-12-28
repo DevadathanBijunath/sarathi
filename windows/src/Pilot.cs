@@ -137,7 +137,7 @@ public class Pilot {
         // A picture can't say what a button does, so this always asks, and shows everything written there: "my account" may be part of "Delete my account".
         string line = hits[0].Line; Confirm("I can only see this one as words in a picture. Press \"" + (line.Length > 60 ? line.Substring(0, 60) : line) + "\" in " + h.S.App + "?", "\"" + line + "\""); Pause(Pace); var p = new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2);
         if (!h.Front() || Where(h.Win) != r || Sight.Top(p) != h.Win) throw new Halt("The window moved or something covered it, so I didn't press anything.");
-        Sight.Click(p); mouse = Cursor.Position; Pause(400); return "found the words \"" + t.Name + "\" on the screen and clicked them";
+        if (!Sight.Click(p, h.Win)) throw new Halt("Something got in the way, so I didn't press anything."); mouse = Cursor.Position; Pause(400); return "found the words \"" + t.Name + "\" on the screen and clicked them";
     }
     [StructLayout(LayoutKind.Sequential)] struct Side { public int L, T, R, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Side b);
     static Rectangle Where(IntPtr w) { Side s; GetWindowRect(w, out s); return Rectangle.FromLTRB(s.L, s.T, s.R, s.B); }

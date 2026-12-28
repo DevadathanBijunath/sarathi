@@ -39,7 +39,10 @@ public static class Sight {
     /// On a second screen with its own zoom, Windows gives positions that don't match the picture.
     public static bool Zoomed(IntPtr w) { try { uint d = GetDpiForWindow(w); return d != 0 && Math.Abs(d - 96f * Ui.K) > 1; } catch (EntryPointNotFoundException) { return false; } }
     /// One real click. Only used when the app gives no other way to press something.
-    public static void Click(Point p) { SetCursorPos(p.X, p.Y); Thread.Sleep(60); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); }
+    public static bool Click(Point p, IntPtr w) {
+        SetCursorPos(p.X, p.Y); Thread.Sleep(60); if (System.Windows.Forms.Cursor.Position != p || Top(p) != w) return false;   // you moved the mouse, or something came in front
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); return true;
+    }
 
     /// --sight folder: finds each label in made-up windows, and checks the words around them don't fool it
     public static int Check(string dir) {

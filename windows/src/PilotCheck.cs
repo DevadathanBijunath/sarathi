@@ -64,6 +64,7 @@ static class PilotCheck {
         name.TextChanged += delegate { tell("name " + name.Text); }; find.TextChanged += delegate { tell("find " + find.Text); }; page.TextChanged += delegate { tell("page " + page.Text); }; f.Controls.AddRange(new Control[] { name, find, page });
         int k = 0; foreach (var t in new[] { "One", "Two", "Three", "Zero", "Plus", "Equals" }) { button(t, 10 + k % 4 * 100, 185 + k / 4 * 30); k++; } f.Controls.Add(new Label { Text = "Display is 42", Bounds = new Rectangle(10, 250, 200, 20) });
         var map = new Panel { AccessibleName = "", Bounds = new Rectangle(230, 240, 180, 60) }; map.Paint += (o, e) => { e.Graphics.FillRectangle(Brushes.LightGray, 10, 10, 150, 36); e.Graphics.DrawString("Open Map", new Font("Segoe UI", 12), Brushes.Black, 40, 16); }; map.MouseClick += (o, e) => tell("tap " + (new Rectangle(10, 10, 150, 36).Contains(e.Location) ? "painted" : "missed")); f.Controls.Add(map);
+        f.MouseDown += (o, e) => tell("tap the bare window at " + e.X + "," + e.Y);
         f.Shown += delegate { tell("ready " + f.Handle.ToInt64()); };
         new Thread(() => { string l; while ((l = Console.In.ReadLine()) != null) f.BeginInvoke((Action)(() => { f.Controls.Add(new TextBox { UseSystemPasswordChar = true, Bounds = new Rectangle(10, 280, 100, 24) }); tell("secret"); })); f.BeginInvoke((Action)f.Close); }) { IsBackground = true }.Start(); Application.Run(f); return 0;
     }
