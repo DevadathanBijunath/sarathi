@@ -8,7 +8,7 @@ $refs = 'System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Form
 $refs += 'UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll' | ForEach-Object { "/r:$net\WPF\$_" }
 $refs += "/r:$net\WPF\System.Speech.dll"
 $refs += 'System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll','System.Threading.Tasks.dll' | ForEach-Object { "/r:$net\$_" }
-$refs += 'Foundation','Graphics','Media','Storage','Globalization' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }   # Windows' own text reader
+$refs += 'Foundation','Devices','Graphics','Media','Storage','Globalization' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }   # Windows' own text reader
 & "$net\csc.exe" /nologo /codepage:65001 /optimize /platform:x64 /target:winexe "/out:$out" "/resource:$examples,examples.txt" $wake $refs "$PSScriptRoot\src\*.cs"
 if ($LASTEXITCODE) { throw 'The build failed.' }
 Write-Output "Built $out"

@@ -37,6 +37,8 @@ final class CommandBox {
             if Date().timeIntervalSince(self.idle) > 5 { self.panel.orderOut(nil); t.invalidate() }
         }
     }
+    /// Out of the way, so keys go to the app you were using.
+    func aside() { if panel.isKeyWindow { panel.orderOut(nil) } }
     /// It was someone else's voice.
     func dismiss() { if byVoice, brain?.thinking != true, !Voice.talking { panel.orderOut(nil) } }
     func toggle() {

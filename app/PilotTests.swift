@@ -14,7 +14,8 @@ func pilotTest(_ a: [String]) async {
     if !lines.contains(where: { $0.hasPrefix("@") }) {
         for l in lines {
             let p = l.components(separatedBy: " => "); let got = PilotRules.steps(p[0]).map(\.key).joined(separator: " ; "); all += 1
-            if got == p[1], PilotRules.wants(p[0], known: { Rules.parse($0) != nil }) { ok += 1 } else { print("MISS", p[0], "\n  want", p[1], "\n  got ", got, "wants", PilotRules.wants(p[0], known: { Rules.parse($0) != nil })) }
+            if got == p[1], Control.parse(p[0]) != nil || PilotRules.wants(p[0], known: { Rules.parse($0) != nil }) {   // some of these no longer need Pilot mode
+                ok += 1 } else { print("MISS", p[0], "\n  want", p[1], "\n  got ", got, "wants", PilotRules.wants(p[0], known: { Rules.parse($0) != nil })) }
         }
         print("\(ok)/\(all) right"); return
     }

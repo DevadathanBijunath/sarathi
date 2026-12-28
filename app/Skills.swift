@@ -38,10 +38,11 @@ enum Act: Equatable {
 
 /// The exact rules. Instant, and tried before the AI.
 enum Rules {
-    static let verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|mirror|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill|volume \\d+|brightness \\d+|mute|unmute|read"
+    static let verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|mirror|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill|volume \\d+|brightness \\d+|mute|unmute|read|record|scroll|press|type|copy|paste|undo|refresh|reload|maximi[sz]e|minimi[sz]e|screenshot|capture|switch"
 
     static func tidy(_ s: String) -> String {
         var t = s.trimmingCharacters(in: CharacterSet(charactersIn: " .!?,\n"))
+        if let m = t.prefixMatch(of: #/(?i)(?:(?:hey|hi|ok|okay)[, ]+)?sarathi[,.!]? +(?=\w)/#) { t.removeSubrange(m.range) }
         let filler = #/(?i)^(?:hey |hi |ok |okay )?(?:sarathi[, ]+)?(?:(?:can|could|would|will) (?:you|u) |please |pls |plz |just |i want you to |i want to |i wanna |let's |lets |help me (?:to )?|then |and |now |also )/#
         while let m = t.prefixMatch(of: filler), m.0.count > 0, m.0.count < t.count { t.removeSubrange(m.range) }
         if let m = t.firstMatch(of: #/(?i),? (?:please|pls|plz|for me|now|thanks|thank you)$/#) { t.removeSubrange(m.range) }
@@ -57,6 +58,7 @@ enum Rules {
         return l.map { "open " + $0 }
     }
     static func parts(_ s: String) -> [String] {
+        if Control.whole(s) { return [tidy(s)] }
         if case .todo? = parse(s), s.firstMatch(of: #/(?i)(?:add|put)(?: it| that| this| them)? (?:to|on|in) (?:my |the )?(?:to-?do )?(?:list|todos?|tasks)[.!]?$/#) != nil { return [tidy(s)] }
         if case .search? = parse(s), s.firstMatch(of: #/(?i)(?:search|google|look) (?:it|that|this)(?: up| online)?[.!]?$/#) != nil { return [tidy(s)] }
         if case .mac(let k, _, _)? = parse(s), ["email", "message", "note", "calc", "routine", "remember"].contains(k) { return [tidy(s)] }
@@ -153,6 +155,7 @@ enum Rules {
 
     static func parse(_ raw: String) -> Act? {
         let t = tidy(raw), l = t.lowercased()
+        if let a = Control.parse(t) { return a }
         if let a = Extras.parse(t.replacingOccurrences(of: "’", with: "'")) ?? Post.parse(t) { return a }
         switch l {
         case "help", "commands", "what can you do", "what can u do": return .help

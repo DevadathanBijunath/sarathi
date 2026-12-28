@@ -246,6 +246,8 @@ public class Hands {
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
     public IntPtr Win { get { return win; } }
     public bool Front() { for (int i = 0; i < 4; i++) { var f = Pc.GetForegroundWindow(); uint p; Pc.GetWindowThreadProcessId(f, out p); if (f == win || f != IntPtr.Zero && p == pid) return true; SetForegroundWindow(win); Thread.Sleep(60); } return false; }
+    /// Real letters, to whatever is in front.
+    public static void Write(string s) { foreach (char c in s) { Unicode(c); Thread.Sleep(6); } }
     static void SendKey(ushort k, bool ctrl) { if (ctrl) Input(0x11, 0, 0); Input(k, 0, 0); Input(k, 0, 2); if (ctrl) Input(0x11, 0, 2); }
     static void Unicode(char c) { if (c == '\n') { SendKey(0x0D, false); return; } Input(0, c, 4); Input(0, c, 6); }
     [StructLayout(LayoutKind.Sequential)] struct KeyIn { public uint Type; public uint pad; public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; public long pad2; }

@@ -54,7 +54,7 @@ enum Mac {
         case "lock", "battery", "desktop": return .mac(skill, "", 0)
         case "power": return !has("restart|reboot|shut|\\boff\\b|sleep|power down") ? nil : .mac("power", has("restart|reboot") ? "restart" : has("sleep") ? "sleep" : "shutdown", 0)
         case "screenshot": return .mac("shot", "", 0)
-        case "settings": return .mac("settings", context.isEmpty ? t : context + ", " + t, 0)
+        case "settings": let x = context.isEmpty ? t : context + ", " + t; return Control.anyPage(x) == nil && x.range(of: "(?i)setting|preference", options: .regularExpression) == nil && Mac.pages.first(where: { x.range(of: "(?i)" + $0.0, options: .regularExpression) != nil }) == nil ? .no(t) : .mac("settings", x, 0)
         case "close_app":
             return .mac("close", closing(Rules.core(t, "close"), context), 0)
         case "find_file": return .mac("file", Rules.core(t, "file"), 0)
@@ -101,6 +101,7 @@ enum Mac {
         default: break
         }
         if testing { return "(\(s))" }
+        if let r = Control.perform(s, x, n, open: open) { return r }
         let home = FileManager.default.homeDirectoryForCurrentUser
         switch s {
         case "volume":

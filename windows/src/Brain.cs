@@ -34,6 +34,7 @@ public static class Brain {
             }
             case "open_app_or_site": return new Act("open", Rules.Core(p, "open"));
             case "search_or_play": {
+                if (Desk.IsCommand(p)) return new Act("no", p);
                 var s = Regex.Match(p, "youtube|wikipedia|amazon|github", O);
                 return new Act("search", Rules.Core(p, "search") + " " + (s.Success ? s.Value.ToLower() : Regex.IsMatch(p, @"\b(?:play|watch|videos?|songs?|music|listen|put on|hear)\b", O) ? "youtube" : "google"));
             }
@@ -48,7 +49,7 @@ public static class Brain {
             case "power": return !Regex.IsMatch(p, @"restart|reboot|shut|\boff\b|sleep|power down", O) ? null : new Act("power", Regex.IsMatch(p, "restart|reboot", O) ? "restart" : Regex.IsMatch(p, "sleep", O) ? "sleep" : "shutdown");
             case "screenshot": return new Act("shot");
             case "battery": return new Act("battery");
-            case "settings": return new Act("settings", context == "" ? p : context + ", " + p);
+            case "settings": { string q = context == "" ? p : context + ", " + p; return Desk.AnyPage(q) == null && !Regex.IsMatch(q, "setting|preference", O) ? new Act("no", p) : new Act("settings", q); }
             case "close_app": return new Act("close", Rules.Core(p, "close"));
             case "desktop": return new Act("desktop");
             case "find_file": return new Act("file", Rules.Core(p, "file"));

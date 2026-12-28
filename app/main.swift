@@ -33,6 +33,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         pilot.$status.removeDuplicates().sink { [weak self] t in if !t.isEmpty { self?.pet.tell(t) } }.store(in: &subs)
         store.life = life
         Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); self.box.pop() }
+        Control.aside = { [weak self] in self?.box.aside() }; Control.say = { [weak self] t in self?.brain.tell(t) }
         Ear.shared.refused = { [weak self] in self?.box.dismiss() }
         Ear.shared.words = { [weak self] t in self?.brain.hearing = t }; Voice.finished = { Ear.shared.carryOn() }
         Ear.shared.heard = { [weak self] t in self?.box.pop(); self?.brain.submit(t, spoken: true) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
@@ -199,7 +200,7 @@ extension App {
         func hm(_ d: Date?) -> String { let c = Calendar.current.dateComponents([.hour, .minute], from: d ?? .distantPast); return "\(c.hour!):\(c.minute!)" }
         check("times", hm(Brain.next(5, 30, "pm", from: noon)) == "17:30" && hm(Brain.next(5, 30, nil, from: noon)) == "17:30" && hm(Brain.next(12, 0, "am", from: noon)) == "0:0" && Brain.next(25, 0, nil) == nil)
         _ = brain.run("open youtube.com"); _ = brain.run("open Notes"); check("open", opened == ["https://youtube.com", "Notes"])
-        check("unknown things are refused or asked", brain.run("open nonsense")!.contains("searched Google") && opened.last == "https://www.google.com/search?q=nonsense" && brain.run("what is a monad") == nil && brain.run("add 2 and 3") == nil)
+        check("unknown things are refused or asked", brain.run("open nonsense")!.contains("didn't open anything") && opened.last != "https://www.google.com/search?q=nonsense" && brain.run("what is a monad") == nil && brain.run("add 2 and 3") == nil)
         // memory, routines and the rest
         _ = brain.run("remember that I parked on level 3"); _ = brain.run("remember my locker number is 214"); _ = brain.run("remember that I parked on level 3"); let mem = life.s.memories ?? []
         check("remembers what you say, once", mem.count == 2); check("answers from memory", Extras.recall("where did I park?", mem) == "I parked on level 3" && Extras.recall("what's my locker number", mem) == "my locker number is 214" && Extras.recall("what's my shoe size", mem) == nil && Extras.recall("what is a number", mem) == nil)
@@ -279,6 +280,12 @@ if let i = CommandLine.arguments.firstIndex(of: "--sight"), CommandLine.argument
     say(pic("login").map(Sight.secret) ?? false, "password window"); say(pic("shop").map { !Sight.secret($0) } ?? false, "ordinary window")
     say(Sight.nearly("passworc") && !Sight.nearly("passport") && !Sight.nearly("keyboard"), "misread passwords")
     print("\(ok)/\(all) right, \(Int(Date().timeIntervalSince(t0) * 1000 / Double(max(1, all)))) ms each"); exit(ok == all ? 0 : 1)
+}
+if let i = CommandLine.arguments.firstIndex(of: "--do") {   // really does these, one after the other
+    setvbuf(stdout, nil, _IONBF, 0); print("may press keys: \(Pilot.allowed), may see the screen: \(CGPreflightScreenCaptureAccess())"); Control.say = { print("said:", $0) }
+    for (n, q) in CommandLine.arguments[(i + 1)...].enumerated() { DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) * 4) { if case .mac(let s, let x, let k)? = Rules.parse(q) { print(q, "->", Control.perform(s, x, k) { NSWorkspace.shared.open($0) } ?? "not mine") } else { print(q, "-> not a control") } } }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Double(CommandLine.arguments.count - i) * 4 + 3) { exit(0) }
+    NSApplication.shared.run()
 }
 if let i = CommandLine.arguments.firstIndex(of: "--eval"), CommandLine.arguments.count > i + 1 {
     let f = CommandLine.arguments[i + 1]; Rules.clock = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: Date())

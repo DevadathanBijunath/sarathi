@@ -92,6 +92,7 @@ enum AppleAI {
             return .remind(Rules.core(rest, "remind"), d)
         case "open_app_or_site": return .open(Rules.core(text, "open"))
         case "search_or_play":
+            if Control.isCommand(text) { return .no(text) }
             let site = text.firstMatch(of: #/(?i)youtube|wikipedia|amazon|github/#).map { $0.0.lowercased() } ?? (text.firstMatch(of: #/(?i)\b(play|watch|videos?|songs?|music|listen|put on|hear)\b/#) != nil ? "youtube" : "google")
             return .search(Rules.core(text, "search"), site)
         case "show_phone": return .phone("mirror")
@@ -211,6 +212,8 @@ final class Brain: ObservableObject {
     // MARK: doing
 
     private var tongue: String?   // the language you asked in, when it wasn't English
+    /// Something to say that isn't an answer, like a recording that has finished saving.
+    func tell(_ t: String) { lines.append(Line(me: false, text: t)); say?(t) }
     func submit(_ raw: String, asked: String? = nil, spoken: Bool = false) {
         var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return }; if thinking { if spoken { waiting = t }; return }; self.spoken = spoken
@@ -234,7 +237,7 @@ final class Brain: ObservableObject {
             if !off, !Pilot.allowed { Pilot.askPermission() }
             lines.append(Line(me: false, text: off ? "Pilot mode is off." : !Pilot.allowed ? Pilot.needs : "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me.")); return
         }
-        if case .mac("routine", _, _)? = Rules.parse(t) {} else if let pilot, PilotRules.wants(t, known: { Rules.parse($0) != nil }) {
+        if case .mac("routine", _, _)? = Rules.parse(t) {} else if Control.parse(t) == nil, let pilot, PilotRules.wants(t, known: { Rules.parse($0) != nil }) {
             if !Pilot.on { if Rules.parse(t) == nil, PilotRules.steps(t).first.map({ if case .open = $0 { false } else { true } }) == true { lines.append(Line(me: false, text: "I can do that in Pilot mode, where I press buttons in other apps for you. To turn it on, type: pilot mode on")); return } }
             else {
                 thinking = true
@@ -407,11 +410,11 @@ final class Brain: ObservableObject {
                 openURL(u); return "Opening \(x)."
             }
             if let p = findApp(x, true), openApp(p) { return "Opening \((p as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: ""))." }
-            if let u = Places.searchURL(x, "google") { openURL(u) }
-            return "I couldn't find an app or site called “\(x)”, so I searched Google for it."
+            return "I couldn't find an app or site called “\(x)”, so I didn't open anything. To look it up online, say: search for \(x)"
         case .trick(let n): trick?(n); return n == "dance" ? "♪ ♪ ♪" : n == "juggle" ? "Watch this!" : n == "chase" ? "Coming for that cursor!" : "Whoops!"
         case .wear(let n): Style.shared.outfit = Outfit(rawValue: n) ?? .auto; return "How do I look?"
         case .limits: return store.limits.isEmpty ? "I haven't read your Claude limits yet." : store.limits.map { "\($0.name): \(Int($0.pct))% used" }.joined(separator: " · ")
+        case .no(let w) where Control.isCommand(w) && w.range(of: "(?i)^delete", options: .regularExpression) == nil: return Pilot.on ? "I don't know how to do that one. Try naming the app and the button, like: open Notes and click New Note." : "I don't know a quick way to do that. In Pilot mode I can press the buttons myself. To turn it on, say: pilot mode on"
         case .no: return "I can't do that one. I never call, post, pay, book or delete for you."
         case .mac("remember", let x, _):
             if Extras.isSecret(x) { return "I don't keep passwords, codes or card numbers. A password app is safer." }

@@ -170,7 +170,9 @@ public class Main : Form {
         else { Words("In Telegram, message @BotFather, send /newbot, and paste the token here.", 38); var k = KeyBox("Bot token (optional)"); k.UseSystemPasswordChar = true; Put(k, 0, page.Width - Ui.S(70), Ui.S(26)); Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() != "") say(Phone.Save(k.Text)); }) { Width = Ui.S(60) }); row += Ui.S(32); }
         Words("From your phone I do lists, reminders, your calendar and questions. I never press or open anything here. Telegram can see these chats.", 38);
     }
-    public void StartPhone() { Phone.Chat = life.S.TelegramChat; Phone.Ask = t => FromPhone(t, life, a => (string)Invoke((Func<string>)(() => Pc.Do(a, life, q => false, k => { })))); Phone.Changed = () => On(() => { life.S.TelegramChat = Phone.Chat; life.Save(); Build(); }); var h = Handle; Phone.Start(); }
+    /// Out of the way, so keys and pictures get the window you were using.
+    void Aside(bool all) { if (Visible && (all || GetForegroundWindow() == Handle)) { Hide(); Application.DoEvents(); System.Threading.Thread.Sleep(80); } }
+    public void StartPhone() { Desk.Aside = Aside; Desk.Say = s => On(() => { Reply(s); pet.Tell(s); }); Phone.Chat = life.S.TelegramChat; Phone.Ask = t => FromPhone(t, life, a => (string)Invoke((Func<string>)(() => Pc.Do(a, life, q => false, k => { })))); Phone.Changed = () => On(() => { life.S.TelegramChat = Phone.Chat; life.Save(); Build(); }); var h = Handle; Phone.Start(); }
     /// A message from your own Telegram chat. Only the rules read it, so nothing in it can talk an AI into more.
     public static string FromPhone(string t, Life life, Func<Act, string> run) {
         t = t.Trim(); if (System.Text.RegularExpressions.Regex.IsMatch(t, "^/?(?:start|help)$")) return "Try: what's on my list, remind me at 6pm to call Sam, what's on my calendar tomorrow, or ask a question.";
@@ -222,7 +224,7 @@ public class Main : Form {
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps; string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (sw.Success) { life.S.Pilot = !sw.Value.ToLower().Contains("off"); life.Save(); Bubble(life.S.Pilot ? "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me." : "Pilot mode is off.", false); Build(); return; }
-        if (!(first != null && first.Skill == "routine") && PilotRules.Wants(text, x => Rules.Parse(x) != null)) {
+        if (!(first != null && first.Skill == "routine") && Desk.Parse(text) == null && PilotRules.Wants(text, x => Rules.Parse(x) != null)) {
             if (life.S.Pilot) { Drive(text); return; }
             var st = PilotRules.Steps(text); if (Rules.Parse(text) == null && st.Count > 0 && st[0].Kind != "open") { Bubble("I can do that in Pilot mode, where I press buttons in other apps for you. To turn it on, type: pilot mode on", false); return; }
         }

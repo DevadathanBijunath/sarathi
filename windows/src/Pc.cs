@@ -62,7 +62,9 @@ public static class Pc {
         var hit = Apps().Where(a => !Regex.IsMatch(a.Key, "uninstall|readme|help|documentation", RegexOptions.IgnoreCase)).Select(a => { string k = a.Key.ToLower(); return new { a, r = k == n ? 0 : k.StartsWith(n + " ") ? 1 : Regex.IsMatch(k, @"\b" + Regex.Escape(n) + @"\b") ? 2 : n.Length > 3 && k.Replace(" ", "").Contains(n.Replace(" ", "")) ? 3 : 9 }; }).Where(x => x.r < 9).OrderBy(x => x.r).ThenBy(x => x.a.Key.Length).FirstOrDefault();
         if (hit == null) return null; id = hit.a.Value; return hit.a.Key;
     }
-    static string Open(string name, bool pilot) {
+    /// Whether that's an app or site I can open.
+    public static bool Knows(string x) { string id, n = x.ToLower().Trim(); return !n.Contains(" mode") && (Known.ContainsKey(n) || Places.Sites.ContainsKey(n) || Pilot.Windows().Any(w => Places.IsWindow(Pilot.Name(w), n)) || FindApp(n, out id) != null); }
+    public static string Open(string name, bool pilot) {
         string n = name.ToLower().Trim(), id, to, exe, y = Places.Browser(n, out exe);
         if (exe != null) { string u = Places.Address(y) ?? (Places.Sites.TryGetValue(y, out to) ? "https://" + to : Places.SearchUrl(y, "google")); try { Places.Start(u, exe); } catch (System.ComponentModel.Win32Exception) { return "I couldn't open that browser. Is it installed?"; } return "Opening " + y + " in that browser."; }
         bool another = Regex.IsMatch(n, "^(?:a |an )?(?:new|another) "); if (another) n = Regex.Replace(n, "^(?:a |an )?(?:new|another) ", "");
@@ -74,7 +76,7 @@ public static class Pc {
         if (app != null && !(site && app.ToLower() != n)) { Process.Start("explorer.exe", "\"shell:AppsFolder\\" + id + "\""); return "Opening " + app + "."; }
         if (site) { if (pilot && Places.SwitchToTab(n)) return "Opening " + name + " in the tab you already had."; Places.Start("https://" + to, null); return "Opening " + name + " in your browser."; }
         string web = Places.Address(n); if (web != null) { Places.Start(web, null); return "Opening " + n + "."; }
-        Places.Start(Places.SearchUrl(name, "google"), null); return "I couldn't find an app or site called " + name + ", so I searched Google for it.";
+        return "I couldn't find an app or site called " + name + ", so I didn't open anything. To look it up online, say: search for " + name;
     }
     static string Look(string q, string site) {
         string exe = null; if (!Regex.IsMatch(q, @"^(?:how|why|what|when)\b", RegexOptions.IgnoreCase)) q = Places.Browser(q, out exe);
@@ -106,7 +108,7 @@ public static class Pc {
 
     /// Carries out one step and says what happened.
     public static string Do(Act a, Life life, Func<string, bool> sure, Action<string> trick) {
-        string x = a.Text; var S = life.S; string extra = Extras.Do(a, life); if (extra != null) return extra;
+        string x = a.Text; var S = life.S; string extra = Desk.Do(a, S.Pilot) ?? Extras.Do(a, life); if (extra != null) return extra;
         switch (a.Skill) {
             case "help": return "Try: \"we're out of milk\", \"start a 25 minute maths timer\", \"remind me at 6pm to call sam\", \"open word\", \"set volume to 30\", \"find my essay file\", \"what's 15% of 240\", \"remember that I parked on level 3\", \"when I say movie time, volume 40 and open netflix\", \"good morning\", \"what's on my screen\", \"talk to me\", or ask me a question.";
             case "calc": return x;
@@ -147,7 +149,7 @@ public static class Pc {
             case "trick": trick(x); return "\u266A";
             case "open": return Open(x, S.Pilot);
             case "search": { int i = x.LastIndexOf(' '); return Look(x.Substring(0, i), x.Substring(i + 1)); }
-            case "no": return x == "phone" || x == "laptop" || x == "limits" ? "That's only in the Mac version for now." : "I can't do that one. I never call, post, pay, book or delete for you.";
+            case "no": return x == "phone" || x == "laptop" || x == "limits" ? "That's only in the Mac version for now." : Desk.IsCommand(x) && !x.ToLower().StartsWith("delete") ? (S.Pilot ? "I don't know how to do that one. Try naming the app and the button, like: open Paint and click New." : "I don't know a quick way to do that. In Pilot mode I can press the buttons myself. To turn it on, say: pilot mode on"): "I can't do that one. I never call, post, pay, book or delete for you.";
             default: return "I'm not sure what you mean. Try saying it another way, or type help.";
         }
     }

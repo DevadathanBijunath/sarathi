@@ -19,7 +19,7 @@ public class Act {
 /// The exact rules. Instant, and tried before the tiny brain.
 public static class Rules {
     const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    const string Verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill|volume \\d+|brightness \\d+|mute|unmute|read";
+    const string Verbs = "open|launch|start|set|put|add|remind|play|search|google|look up|focus|take|stop|show|find|dance|juggle|chase|wear|todo|tick|mark|go to|begin|then|tell|turn|close|lock|mute|write|note|pause|email|make|skip|kill|volume \\d+|brightness \\d+|mute|unmute|read|record|scroll|press|type|copy|paste|undo|refresh|reload|maximi[sz]e|minimi[sz]e|screenshot|capture|switch";
     const string List = "(?:my |the )?(?:to-?do )?(?:list|todos?|tasks)";
 
     static Match Full(string s, string p) { return Regex.Match(s, "^(?:" + p + ")$", O); }
@@ -29,6 +29,7 @@ public static class Rules {
 
     public static string Tidy(string s) {
         string t = s.Replace("\u2019", "'").Trim(" .!?,\n\r\t".ToCharArray());
+        t = Regex.Replace(t, @"^(?:(?:hey|hi|ok|okay)[, ]+)?sarathi[,.!]? +(?=\w)", "", O);
         while (true) {
             var m = Regex.Match(t, @"^(?:(?:hey|hi|ok|okay)[, ]+(?=\w))?(?:sarathi[, ]+)?(?:(?:can|could|would|will) (?:you|u) |please |pls |plz |just |i want you to |i want to |i wanna |let's |lets |help me (?:to )?|then |and |now |also )", O);
             if (!m.Success || m.Length == 0 || m.Length >= t.Length) break;
@@ -45,6 +46,7 @@ public static class Rules {
         return l.Count < 2 || l.Count > 6 || l.Any(x => x == "" || x.Split(' ').Length > 3 || Regex.IsMatch(x, @"^(?:" + Verbs + @"|\w+ing|then|also|google|click|type|scroll|press|tap)\b", O) || Parse(x) != null) ? null : l.Select(x => "open " + x).ToList();
     }
     public static List<string> Parts(string s) {
+        if (Desk.Whole(s)) return new List<string> { Tidy(s) };
         var whole = new List<string> { Tidy(s) };
         var a = Parse(s);
         if (a != null) {
@@ -158,7 +160,7 @@ public static class Rules {
     public static Act Parse(string raw) {
         string t = Tidy(raw), l = t.ToLowerInvariant(); Match m;
         if (l == "") return null;
-        var extra = Extras.Parse(t) ?? Post.Parse(t); if (extra != null) return extra;
+        var extra = Desk.Parse(t) ?? Extras.Parse(t) ?? Post.Parse(t); if (extra != null) return extra;
         if (Is(l, "help|commands|what (?:can|do) (?:you|u) do")) return new Act("help");
         if (l == "clear") return new Act("clear");
         var sum = Sums.Try(l); if (sum != null) return new Act("calc", sum);

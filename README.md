@@ -27,6 +27,7 @@ Press **Control-Option-C** on a Mac, or **Ctrl+Alt+C** on Windows, and type:
 | `search for shoes on flipkart`, `google red pandas` | goes straight to the results |
 | `directions to the airport`, `show me pictures of red pandas` | opens Google Maps or Google Images |
 | `find my essay file`, `open downloads`, `take a screenshot` | does it |
+| `open settings and then privacy`, `record my screen for 30 seconds`, `stop recording`, `turn off wifi`, `new tab`, `scroll down`, `type hello`, `open notes and write buy milk` | does it, in the app you are using |
 | `what's 15% of 240`, `5 km to miles` | works it out exactly |
 | `email my teacher that I'm ill` | opens a draft. You press Send |
 | `make a birthday invitation` | opens free designs to start from |

@@ -16,7 +16,8 @@ static class PilotCheck {
     public static int File(string path, int half) {
         var lines = System.IO.File.ReadAllLines(path, Encoding.UTF8).Where(l => l != "" && !l.StartsWith("#")).ToList(); int ok = 0, all = 0; var arrow = new[] { " => " };
         if (!lines.Any(l => l.StartsWith("@"))) {
-            foreach (var l in lines) { var p = l.Split(arrow, StringSplitOptions.None); string got = string.Join(" ; ", PilotRules.Steps(p[0]).Select(s => s.Key)); bool w = PilotRules.Wants(p[0], Known); all++; if (got == p[1] && w) ok++; else Console.WriteLine("MISS " + p[0] + "\n  want " + p[1] + "\n  got  " + got + " wants " + w); }
+            foreach (var l in lines) { var p = l.Split(arrow, StringSplitOptions.None); string got = string.Join(" ; ", PilotRules.Steps(p[0]).Select(s => s.Key)); bool w = PilotRules.Wants(p[0], Known) || Desk.Parse(p[0]) != null; all++;   // some of these no longer need Pilot mode
+                if (got == p[1] && w) ok++; else Console.WriteLine("MISS " + p[0] + "\n  want " + p[1] + "\n  got  " + got + " wants " + w); }
             Console.WriteLine(ok + "/" + all + " right"); return ok == all ? 0 : 1;
         }
         if (lines.Any(l => l.StartsWith("? ") && l.Contains(": "))) return Jobs(lines, half);
