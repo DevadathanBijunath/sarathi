@@ -16,6 +16,7 @@ install -m 755 "$here"/scripts/* "$scripts/"
 echo "Building (about a minute)..."
 bash "$here/build-app.sh"
 running=$(pgrep -x SARATHI || true); [ -z "$running" ] || kill $running
+for _ in $(seq 50); do pgrep -x SARATHI >/dev/null || break; sleep 0.1; done   # opening it too soon fails
 open "$HOME/Applications/SARATHI.app"
 echo "Done. Look for the little character at the bottom of the screen and in the menu bar."
 echo "Settings: $conf/config"
