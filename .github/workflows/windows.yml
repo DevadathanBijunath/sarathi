@@ -19,6 +19,7 @@ jobs:
           type eval.txt
           findstr /C:"MISS" eval.txt && exit /b 1
           findstr /C:" right," eval.txt || exit /b 1
+          windows\SARATHI.exe --where tests\devices.txt || exit /b 1
           windows\SARATHI.exe --post tests\calendar.txt tests\calendar.ics
       - name: Does Pilot mode press the right things, and only those?
         shell: cmd
@@ -51,6 +52,22 @@ jobs:
       - name: Keep the app
         uses: actions/upload-artifact@v4
         with: { name: SARATHI-Windows, path: windows/SARATHI.exe }
+  phone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Does the phone understand every test request?
+        run: |
+          curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          cd android/app/src && javac -nowarn -d ../../../out -cp ../../../json.jar main/java/sarathi/phone/{Member,Wire,Link,Where,Rules}.java test/java/sarathi/phone/LinkCli.java && cd ../../..
+          java -cp out:json.jar sarathi.phone.LinkCli rules tests/phone.txt
+          java -cp out:json.jar sarathi.phone.LinkCli where tests/devices.txt
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 9.9.2 }
+      - name: Does the Android app build?
+        run: cd android && gradle -q assembleDebug
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build

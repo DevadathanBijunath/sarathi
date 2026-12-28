@@ -1,12 +1,12 @@
 # SARATHI
 
-**A tiny genie that lives at the bottom of your screen.** Tell it what you need in plain words, and it does it. For **Mac** and **Windows**. Free, with no account and no API key.
+**A tiny genie that lives at the bottom of your screen.** Tell it what you need in plain words, and it does it. For **Mac**, **Windows** and **Android**, and they work together. Free, with no sign-up and no API key.
 
 [![Windows](https://github.com/DevadathanBijunath/sarathi/actions/workflows/windows.yml/badge.svg)](https://github.com/DevadathanBijunath/sarathi/actions/workflows/windows.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-8b6ce0.svg)](LICENSE)
 
 <img src="images/demo.gif" width="640" alt="An animation: the genie adds milk to a list, starts a maths timer, works out 15% of 240, then dances">
 
-**[Get it for Windows](#install-on-windows)** · **[Get it for Mac](#install-on-a-mac)** · **[Teach it a sentence](#teach-it)**
+**[Get it for Windows](#install-on-windows)** · **[Get it for Mac](#install-on-a-mac)** · **[Get it for Android](docs/android.md)** · **[Teach it a sentence](#teach-it)**
 
 <img src="images/panel.png" width="420" alt="The SARATHI panel on a Mac, with small genies in different outfits"> <img src="images/windows.png" width="330" alt="SARATHI on Windows, showing a sum, a focus timer and a to-do list">
 
@@ -48,7 +48,7 @@ Press **Control-Option-C** on a Mac, or **Ctrl+Alt+C** on Windows, and type:
 | `why is the sky blue`, then `and at sunset?` | follows on from what you said before, even after a restart |
 | `what's the news`, `latest news about India` | today's stories, each with a link to the newspaper |
 
-**What it won't do:** send messages, call people, pay, book, post or delete. It opens the right place or a draft and leaves the last step to you. In Pilot mode, it asks before it presses anything like that.
+**What it won't do:** pay, book, post or delete. On a computer it doesn't send messages or call people either (the phone app can, after you say yes). It opens the right place or a draft and leaves the last step to you. In Pilot mode, it asks before it presses anything like that.
 
 ## Talk to it
 
@@ -63,6 +63,21 @@ Say **"Hey Sarathi"**, then what you want. It answers in a natural voice, and yo
 Get the voice in the **Setup** tab on a Mac (123 MB) or the **AI** tab on Windows (232 MB). It all runs on your computer. On an M-series Mac, speech starts in about a second the first time and faster after that. On Windows, listening uses about 350 MB of memory while it's on.
 
 I trained the name detector for this project. With computer-made voices it had never heard, the Windows version answered to "Hey Sarathi" 24 times out of 30 in Indian accents. In 2 hours of people reading aloud, it never woke by mistake. "Sarathi" on its own is harder for it to catch. It hasn't been tested with many real people yet, so please [tell me how it does with your voice](https://github.com/DevadathanBijunath/sarathi/issues/new/choose).
+
+## All your devices, one Sarathi
+
+Join your computers and phone with a one-time code, then ask any of them to do something on another:
+
+| You type or say | What happens |
+|---|---|
+| `open YouTube on the Dell` | it opens there |
+| `send my essay from the MacBook to my phone` | the file goes straight across |
+| `take a screenshot of the Dell and show me here` | the picture appears here |
+| `find my phone`, `lock all my devices` | it rings, or they all lock |
+
+There's no server and no password. Your devices talk straight to each other, encrypted, over your own [Tailscale](https://tailscale.com) or home Wi-Fi. It asks before it restarts anything, calls or texts. **[How to join them, and how it's kept safe](docs/devices.md)**.
+
+The **[Android app](docs/android.md)** also works by itself: "Hey Sarathi", opening apps, tapping and typing, alarms, reading notifications, and calls and texts once you say yes. It's new, and so far tested on an emulator only.
 
 ## Pilot mode: it uses your apps for you
 

@@ -1,0 +1,80 @@
+package sarathi.phone;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.media.*;
+import android.net.*;
+import android.os.*;
+import android.speech.*;
+import android.speech.tts.*;
+import java.io.File;
+import java.util.*;
+import java.util.function.Supplier;
+
+/** Keeps Sarathi on: joined to your computers, and listening for its name if you want. There's always a notification while it runs. */
+public class Body extends Service implements Link.Host {
+    static volatile Body it; static final List<String[]> chat = Collections.synchronizedList(new ArrayList<>()); static Runnable changed = () -> { };
+    private final Handler main = new Handler(Looper.getMainLooper()); Doer doer; private Supplier<String> pending; private TextToSpeech voice; private SpeechRecognizer ear; private volatile boolean wakeOn; private Thread wakeThread; private PowerManager.WakeLock lock; private Ringtone tone; boolean listening; String heard = ""; private boolean aloud;
+    static void start(Context c) { try { c.startForegroundService(new Intent(c, Body.class)); } catch (RuntimeException e) { } }
+    SharedPreferences prefs() { return getSharedPreferences("sarathi", 0); }
+    @Override public IBinder onBind(Intent i) { return null; }
+    @Override public void onCreate() {
+        it = this; doer = new Doer(this); NotificationManager m = getSystemService(NotificationManager.class); m.createNotificationChannel(new NotificationChannel("on", "Sarathi is on", NotificationManager.IMPORTANCE_LOW)); m.createNotificationChannel(new NotificationChannel("say", "Messages from Sarathi", NotificationManager.IMPORTANCE_HIGH)); front(); lock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sarathi:name");
+        Link l = Link.one; l.folder = getFilesDir(); l.host = this; new Thread(() -> { l.load(); l.start(); changed(); }).start(); getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() { @Override public void onLinkPropertiesChanged(Network n, LinkProperties p) { new Thread(l::nudge).start(); } });
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_SCREEN_ON); registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { wake(); if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) new Thread(l::nudge).start(); } }, f);
+        voice = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) voice.setLanguage(new Locale("en", "IN")); }); voice.setOnUtteranceProgressListener(new UtteranceProgressListener() { @Override public void onStart(String u) { } @Override public void onDone(String u) { main.post(() -> { if (pending != null && aloud) listen(); else wake(); }); } @Override public void onError(String u) { main.post(Body.this::wake); } });
+    }
+    @Override public int onStartCommand(Intent i, int f, int n) { if (i != null && "stop".equals(i.getAction())) { stopRing(); if (i.getBooleanExtra("all", false)) { stopSelf(); return START_NOT_STICKY; } } front(); wake(); return START_STICKY; }
+    @Override public void onDestroy() { it = null; wakeOn = false; Link.one.stop(); if (voice != null) voice.shutdown(); if (ear != null) ear.destroy(); stopRing(); }
+    private boolean mic() { return doer.can(Manifest.permission.RECORD_AUDIO); }
+    /** The notification, and the microphone only when you've switched on "Hey Sarathi". */
+    void front() {
+        List<Member> o = Link.one.others(); StringBuilder s = new StringBuilder(); for (Member d : o) if (Link.one.online(d.id)) s.append(s.length() > 0 ? ", " : "Connected to ").append(d.name); PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, Main.class), PendingIntent.FLAG_IMMUTABLE), off = PendingIntent.getService(this, 1, new Intent(this, Body.class).setAction("stop").putExtra("all", true), PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(this, "on").setSmallIcon(R.drawable.lamp).setContentTitle(wakeOn ? "Sarathi is on, listening for its name" : "Sarathi is on").setContentText(s.length() > 0 ? s : o.isEmpty() ? "Not joined to your computers yet" : "Your computers aren't reachable").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null, "Turn off", off).build()).build(); boolean m = mic() && prefs().getBoolean("wake", false) && (Main.showing != null || wakeOn);
+        try { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE | (m && Build.VERSION.SDK_INT >= 30 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0)); } catch (RuntimeException e) { try { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); } catch (RuntimeException x) { } }
+    }
+
+    // --- your words
+    void submit(String text, boolean spoken) { aloud = spoken; add("me", text); work(true); new Thread(() -> { String r; try { r = answer(text.trim()); } catch (RuntimeException e) { r = "That didn't work."; } String x = r; add("it", x); work(false); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(x, Genie.HAPPY); if (spoken) main.post(() -> say2(x)); }).start(); }
+    boolean working; private void work(boolean b) { working = b; changed(); Hands h = Hands.it; if (b && h != null && Main.showing == null) h.show("\u2026", Genie.WORK); }
+    private void add(String who, String t) { chat.add(new String[]{who, t}); while (chat.size() > 60) chat.remove(0); changed(); }
+    private void say2(String t) { if (voice.speak(Link.cut(t, 600), TextToSpeech.QUEUE_FLUSH, null, "x") != TextToSpeech.SUCCESS) wake(); }
+    @SuppressWarnings("unchecked") private String answer(String t) {
+        Supplier<String> p = pending; pending = null; if (p != null) { if (t.matches("(?i)(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b.*")) return p.get(); if (t.matches("(?i)(?:no|nope|don't|cancel|stop|never ?mind)\\b.*")) return "OK, I left it."; }
+        Link l = Link.one; if (l.exists()) { Where.Job j = Where.parse(t, l.here(), l.me); if (j != null && j.kind.equals("here")) t = j.text; else if (j != null) { Supplier<String>[] s = new Supplier[1]; String r = l.far(j, this, s); pending = s[0]; return r; } }
+        String q = t; Link.Reply r = doer.handle(q, false, true); if (r != null) { if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
+        for (String k : new String[]{"mac", "windows"}) for (Member d : l.others()) if (d.kind.equals(k) && l.online(d.id)) { Link.Reply x = l.tell(d, q, false); if (x.ask) { pending = () -> l.tell(d, q, true).text; return x.text + " Say yes to go ahead."; } return x.text; }   // your computer has the bigger brain
+        return doer.handle("google " + q, false, true).text + " For real answers, join me to your computer.";
+    }
+
+    // --- listening
+    /** Listens for its name while that's switched on. */
+    void wake() {
+        boolean want = prefs().getBoolean("wake", false) && mic() && !listening && !(voice != null && voice.isSpeaking()) && (prefs().getBoolean("always", false) || getSystemService(PowerManager.class).isInteractive()); if (want == wakeOn && (!want || wakeThread != null && wakeThread.isAlive())) return; wakeOn = want; front(); if (!want) return; Thread old = wakeThread;
+        wakeThread = new Thread(() -> { AudioRecord a = null; boolean called = false; try { if (old != null) old.join(2000); if (prefs().getBoolean("always", false)) lock.acquire(); Wake w = new Wake(getAssets()::open); a = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000); a.startRecording(); short[] b = new short[1280]; while (wakeOn && !called) { int n = a.read(b, 0, b.length); if (n <= 0) break; called = w.add(b, n); } } catch (Exception e) { android.util.Log.w("sarathi", "wake", e); } finally { if (a != null) a.release(); if (lock.isHeld()) lock.release(); wakeOn = false; } if (called) main.post(this::listen); }); wakeThread.start();
+    }
+    void listen() {
+        if (listening) return; if (!mic() || !SpeechRecognizer.isRecognitionAvailable(this)) { add("it", mic() ? "This phone has no speech recognition. Type to me instead." : "Allow the microphone in Set up first."); return; } listening = true; wakeOn = false; heard = ""; if (voice != null) voice.stop(); changed(); Hands h = Hands.it; if (h != null && Main.showing == null) h.show("I'm listening\u2026", Genie.LISTEN);
+        if (ear == null) { ear = SpeechRecognizer.createSpeechRecognizer(this); ear.setRecognitionListener(new RecognitionListener() {
+            private String first(Bundle b) { ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); return l == null || l.isEmpty() ? "" : l.get(0); } private void done(String t) { listening = false; heard = ""; Hands h = Hands.it; if (t.trim().isEmpty()) { if (h != null) h.hide(); changed(); wake(); } else submit(t, true); }
+            @Override public void onResults(Bundle b) { done(first(b)); } @Override public void onPartialResults(Bundle b) { heard = first(b); changed(); Hands h = Hands.it; if (h != null && Main.showing == null && !heard.isEmpty()) h.show(heard, Genie.LISTEN); } @Override public void onError(int e) { done(""); } @Override public void onReadyForSpeech(Bundle b) { } @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float f) { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { } }); }
+        main.postDelayed(() -> { if (listening) ear.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN").putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)); }, 150);
+    }
+    void stopListening() { if (listening && ear != null) ear.stopListening(); }
+
+    // --- what your other devices can ask for
+    @Override public Link.Reply handle(String t, boolean sure) { Link.Reply r = doer.handle(t, sure, false); if (r == null) return new Link.Reply("I can't do that on the phone yet.", false); if (!r.ask) { add("it", "Your computer asked: " + Link.cut(t, 80)); if (Main.showing == null) note("Your computer asked: " + Link.cut(t, 80), new Intent(this, Main.class), "on"); } return r; }
+    @Override public void arrived(File f, String name, Member d, boolean show) { try { boolean pic = name.toLowerCase(Locale.ROOT).matches(".*\\.(?:png|jpe?g|webp|gif|heic)"); Uri u = doer.save(f, name, pic); String s = show ? "Here's " + d.name + "'s screen." : name + " arrived from " + d.name + ". It's in " + (pic ? "Pictures" : "Downloads") + ", Sarathi."; chat.add(pic ? new String[]{"it", s, u.toString()} : new String[]{"it", s}); changed(); note(s, new Intent(Intent.ACTION_VIEW).setDataAndType(u, getContentResolver().getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (java.io.IOException | RuntimeException e) { say("I couldn't save " + name + "."); } finally { f.delete(); } }
+    @Override public void say(String s) { add("it", s); if (Main.showing == null) note(s, new Intent(this, Main.class)); }
+    private void note(String s, Intent i) { note(s, i, "say"); }
+    private void note(String s, Intent i, String how) { getSystemService(NotificationManager.class).notify(2, new Notification.Builder(this, how).setSmallIcon(R.drawable.lamp).setContentTitle("Sarathi").setContentText(s).setStyle(new Notification.BigTextStyle().bigText(s)).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, s.hashCode(), i, PendingIntent.FLAG_IMMUTABLE)).build()); }
+    @Override public void changed() { main.post(() -> { if (it != null) front(); changed.run(); }); }
+    @Override public String clip() { if (Main.showing == null) return null; ClipData d = getSystemService(ClipboardManager.class).getPrimaryClip(); if (d == null || d.getItemCount() == 0 || Build.VERSION.SDK_INT >= 33 && d.getDescription().getExtras() != null && d.getDescription().getExtras().getBoolean(ClipDescription.EXTRA_IS_SENSITIVE)) return null; CharSequence t = d.getItemAt(0).coerceToText(this); return t == null ? null : t.toString(); }
+    @Override public void setClip(String s) { main.post(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Sarathi", s))); }
+    @Override public File picture() throws java.io.IOException { return doer.picture(); } @Override public File find(String w) { return doer.find(w); } @Override public boolean locked() { return doer.locked(); }
+    /** Rings out loud even on silent, for 30 seconds or until you touch it. */
+    @Override public void ring() { main.post(() -> { stopRing(); AudioManager a = getSystemService(AudioManager.class); try { a.setStreamVolume(AudioManager.STREAM_ALARM, a.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0); } catch (SecurityException e) { } tone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)); if (tone == null) return; tone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()); tone.setLooping(true); tone.play(); main.postDelayed(this::stopRing, 30000); getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "say").setSmallIcon(R.drawable.lamp).setContentTitle("Here I am!").setContentText("Tap to stop the sound").setAutoCancel(true).setContentIntent(PendingIntent.getService(this, 3, new Intent(this, Body.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)).build()); }); }
+    void stopRing() { if (tone != null) { tone.stop(); tone = null; } }
+}

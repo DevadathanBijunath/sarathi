@@ -182,7 +182,7 @@ public class Link {
     void Answer(Wire w) {
         w.Patience(15); try {
             var o = w.ReadPlain(); if (o.ContainsKey("join")) { Welcome(w, o); return; } string from = Str(o, "from") ?? ""; var d = Known(from); var e = Raw(o, "eph"); if (d == null || Str(o, "to") != Me) return;
-            using (var mine = Key.New()) { w.WritePlain(new Dictionary<string, object> { {"eph",Convert.ToBase64String(mine.Pub)} }); w.Agree(key.Shared(Convert.FromBase64String(d.pub)), mine.Shared(e), e, mine.Pub, from, Me, false); } Use(w);
+            using (var mine = Key.New()) { var fresh = mine.Shared(e); w.WritePlain(new Dictionary<string, object> { {"eph",Convert.ToBase64String(mine.Pub)} }); w.Agree(key.Shared(Convert.FromBase64String(d.pub)), fresh, e, mine.Pub, from, Me, false); } Use(w);
         } finally { w.Close(); }
     }
     /// Keeps trying to reach a device that listens, a little less often each time.
@@ -202,7 +202,7 @@ public class Link {
         try {
             while (running) {
                 var o = w.Receive(); if (first) { first = false; w.Patience(90); lock (this) { if (Known(w.Peer) == null) return; wires[w.Peer] = w; } Changed(); }
-                if (o.ContainsKey("re")) { w.Answered(o); continue; } string s = Str(o, "do"); if (s == "list") { var l = Get(o, "devices") as IEnumerable; if (l != null) Merge(l, w.Peer); } else if (s != null && s != "ping") {
+                if (o.ContainsKey("re")) { w.Answered(o); continue; } string s = Str(o, "do"); if (s == "list") { var l = Get(o, "devices") as IEnumerable; if (l != null) Merge(l, w.Peer); } else if (s == "ping") w.Send(new Dictionary<string, object> { {"do","pong"} }); else if (s != null && s != "pong") {
                     var q = o; Action go = () => { Dictionary<string, object> r; try { r = Serve(s, q, w.Peer); } catch (Exception e) { r = T("That didn't work: " + e.Message); } r["re"] = Get(q, "id") ?? 0; try { w.Send(r); } catch (Exception) { } }; if (s == "file") go(); else new Thread(() => go()) { IsBackground = true }.Start(); }
             }
         } finally { bool was = false; lock (this) { Wire x; if (wires.TryGetValue(w.Peer, out x) && x == w) { wires.Remove(w.Peer); was = true; } } if (was) Changed(); }
@@ -245,7 +245,7 @@ public class Link {
     public string Give(string f, Member d, bool show) {
         var w = To(d); if (w == null) return Away(d); string n = Path.GetFileName(f), tag = Guid.NewGuid().ToString(); try { using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
             long at = 0, size = s.Length; if (size == 0) return n + " is empty."; var b = new byte[512 * 1024];
-            while (at < size) { int k = 0, x; while (k < b.Length && (x = s.Read(b, k, b.Length - k)) > 0) k += x; if (k == 0) return "I couldn't read all of " + n + "."; var r = w.Ask(new Dictionary<string, object> { {"do","file"},{"name",n},{"tag",tag},{"at",at},{"data",Convert.ToBase64String(b, 0, k)},{"last",at + k >= size},{"show",show} }, 60); if (r == null) return d.name + " disconnected before all of it arrived."; if (Str(r, "no") != null) return Str(r, "no"); at += k; } }
+            while (at < size) { int k = 0, x; while (k < b.Length && (x = s.Read(b, k, b.Length - k)) > 0) k += x; if (k == 0) return "I couldn't read all of " + n + "."; var r = w.Ask(new Dictionary<string, object> { {"do","file"},{"name",n},{"tag",tag},{"at",at},{"data",Convert.ToBase64String(b, 0, k)},{"last",at + k >= size},{"show",show} }, 60); if (r == null) return d.name + " disconnected before all of it arrived."; if (!Yes(r, "ok")) return Str(r, "no") ?? d.name + " couldn't save it."; at += k; } }
         } catch (IOException) { return "I can't open " + n + "."; } catch (UnauthorizedAccessException) { return "I can't open " + n + "."; } return "Sent " + n + " to " + d.name + ".";
     }
     public string Send(string what, Member d) {

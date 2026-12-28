@@ -1,0 +1,5 @@
+<resources>
+    <string name="hands">Lets Sarathi open apps, tap, scroll, type, lock the phone and take screenshots when you ask, here or from your own computers. It reads the screen only while doing something you asked for, keeps nothing, and stays out of bank and payment apps.</string>
+    <color name="night">#17122B</color>
+    <style name="Night" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/night</item><item name="android:colorAccent">#F7C43D</item><item name="android:statusBarColor">@android:color/transparent</item><item name="android:navigationBarColor">@android:color/transparent</item></style>
+</resources>

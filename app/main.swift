@@ -285,6 +285,24 @@ if let i = CommandLine.arguments.firstIndex(of: "--sight"), CommandLine.argument
     print("\(ok)/\(all) right, \(Int(Date().timeIntervalSince(t0) * 1000 / Double(max(1, all)))) ms each"); exit(ok == all ? 0 : 1)
 }
 // --link folder port (new | join CODE | -) [commands...]: a device for the tests. It repeats what it's asked instead of doing it.
+if let i = CommandLine.arguments.firstIndex(of: "--where"), CommandLine.arguments.count > i + 1 {   // --where tests/devices.txt: which device each sentence means
+    let ds = [("m", "MacBook", "mac"), ("d", "Dell", "windows"), ("p", "M31", "android")].map { Member(id: $0.0, name: $0.1, kind: $0.2, pub: "", addr: "", port: 0, added: 1) }; var ok = 0, all = 0
+    for l in (try? String(contentsOfFile: CommandLine.arguments[i + 1], encoding: .utf8))?.components(separatedBy: "\n") ?? [] {
+        let p = l.components(separatedBy: " => "); guard p.count > 1 else { continue }; all += 1; let got: String
+        switch Where.parse(p[0], ds, me: "m") {
+        case nil: got = "none"
+        case .here(let s): got = "here " + s
+        case .say(let d, let s): got = "say \(d) \(s)"
+        case .all(let s): got = "all " + s
+        case .shot(let d): got = "shot " + d
+        case .ring(let d): got = "ring " + d
+        case .send(let w, let a, let b): got = "send \(a ?? "-") \(b) \(w)"
+        case .list: got = "list"
+        }
+        if got.lowercased() == p[1] { ok += 1 } else { print("MISS", p[0], "\n  want", p[1], "\n  got ", got) }
+    }
+    print("\(ok)/\(all) right"); exit(ok == all ? 0 : 1)
+}
 if let i = CommandLine.arguments.firstIndex(of: "--link"), CommandLine.arguments.count > i + 3 {
     testing = true; setvbuf(stdout, nil, _IONBF, 0)
     Task { @MainActor in

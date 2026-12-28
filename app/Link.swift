@@ -206,7 +206,7 @@ final class Wire {
         do {
             let o = try w.readPlain(); if o["join"] != nil { welcome(w, o); return }
             guard let from = o["from"] as? String, let e = (o["eph"] as? String).flatMap({ Data(base64Encoded: $0) }), let (key, pub, me, _) = known(from), o["to"] as? String == me else { w.close(); return }
-            let mine = P256.KeyAgreement.PrivateKey(), mp = mine.publicKey.rawRepresentation; try w.writePlain(["eph": mp.base64EncodedString()]); w.agree(try Wire.shared(key, pub), try Wire.shared(mine, e), e, mp, from, me, client: false); try use(w)
+            let mine = P256.KeyAgreement.PrivateKey(), mp = mine.publicKey.rawRepresentation, fresh = try Wire.shared(mine, e); try w.writePlain(["eph": mp.base64EncodedString()]); w.agree(try Wire.shared(key, pub), fresh, e, mp, from, me, client: false); try use(w)
         } catch { w.close() }
     }
     /// Keeps trying to reach a device that listens, a little less often each time.
@@ -236,7 +236,8 @@ final class Wire {
             if o["re"] != nil { w.answered(o); continue }
             switch o["do"] as? String {
             case "list": if let l = o["devices"] as? [[String: Any]] { DispatchQueue.main.async { self.merge(l, from: w.peer) } }
-            case "ping": break
+            case "ping": try w.send(["do": "pong"])   // so a sleeping phone only has to answer
+            case "pong": break
             case let s?: let id = o["id"] as? Int ?? 0; Task { var r = await self.serve(s, o, w.peer); r["re"] = id; let x = r; DispatchQueue.global().async { try? w.send(x) } }
             default: break
             }
@@ -288,7 +289,7 @@ final class Wire {
         var at = 0; let tag = UUID().uuidString, size = ((try? FileManager.default.attributesOfItem(atPath: f.path))?[.size] as? Int) ?? 0; guard size > 0 else { return "\(f.lastPathComponent) is empty, or still in iCloud." }
         while at < size {
             guard let b = try? h.read(upToCount: 512 * 1024), !b.isEmpty else { return "I couldn't read all of \(f.lastPathComponent)." }
-            guard let r = await w.ask(["do": "file", "name": f.lastPathComponent, "tag": tag, "at": at, "data": b.base64EncodedString(), "last": at + b.count >= size, "show": show], 60) else { return "\(d.name) disconnected before all of it arrived." }; if let why = r["no"] as? String { return why }; at += b.count
+            guard let r = await w.ask(["do": "file", "name": f.lastPathComponent, "tag": tag, "at": at, "data": b.base64EncodedString(), "last": at + b.count >= size, "show": show], 60) else { return "\(d.name) disconnected before all of it arrived." }; if r["ok"] as? Bool != true { return r["no"] as? String ?? "\(d.name) couldn't save it." }; at += b.count
         }
         return "Sent \(f.lastPathComponent) to \(d.name)."
     }

@@ -1,0 +1,18 @@
+plugins { id "com.android.application" version "9.5.2" }
+
+// The key that signs releases stays outside the project. Without it you still get a debug build.
+def keys = new Properties(), keyFile = new File(System.getProperty("user.home"), ".sarathi-android/key.properties")
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace "sarathi.phone"
+    compileSdk 36
+    defaultConfig { applicationId "io.github.devadathanbijunath.sarathi"; minSdk 29; targetSdk 36; versionCode 20; versionName "2.0"; ndk { abiFilters "arm64-v8a" } }
+    signingConfigs { if (keyFile.exists()) release { storeFile file(keys.storeFile); storePassword keys.storePassword; keyAlias keys.keyAlias; keyPassword keys.keyPassword } }
+    buildTypes { release { minifyEnabled false; if (keyFile.exists()) signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets { main { assets.srcDirs = [file("../../wake")] } }   // the same "Hey Sarathi" models the Mac uses
+    androidResources { noCompress "onnx" }
+    lint { checkReleaseBuilds false }
+}
+dependencies { implementation "com.microsoft.onnxruntime:onnxruntime-android:1.32.0" }
