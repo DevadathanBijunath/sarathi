@@ -236,6 +236,12 @@ public static class Desk {
         }
     }
 
+    /// A picture of the whole screen in a temporary file, for another of your devices.
+    public static string Grab() {
+        var r = SystemInformation.VirtualScreen; var me = Link.One.Mine; string f = Path.Combine(Path.GetTempPath(), (me == null ? "PC" : Regex.Replace(me.name, "[^\\w ]", "")) + " screen " + Stamp + ".png");
+        try { using (var b = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size); b.Save(f); } return f; } catch (Exception) { return null; }
+    }
+
     // --- recording the screen: an ordinary MP4, made by Windows' own encoder
     static volatile bool stop; static Thread film; public static bool Recording { get { return film != null && film.IsAlive; } }
     static string error; public static string Failed { get { return error; } }

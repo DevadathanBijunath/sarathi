@@ -230,6 +230,8 @@ final class Brain: ObservableObject {
         let said = asked ?? t; var quietly = false   // true when the answer is private, so only the question is kept
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }
+        if let p = pending { pending = nil; if t.range(of: "(?i)^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b", options: .regularExpression) != nil { slowly(said, start, p); return }; if t.range(of: "(?i)^(?:no|nope|don't|cancel|stop|never mind)\\b", options: .regularExpression) != nil { lines.append(Line(me: false, text: "OK, I left it.")); aloud(start); return } }
+        if let j = MainActor.assumeIsolated({ Link.shared.exists ? Where.parse(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here(let s) = j { t = s } else { slowly(said, start) { await self.far(j) }; return } }
         if let x = Extras.recall(t, life.s.memories ?? []) { lines.append(Line(me: false, text: "You told me: “\(x)”.")); aloud(start); return }
         if let x = Past.reply(t) { lines.append(Line(me: false, text: x)); aloud(start); return }
         if let m = t.wholeMatch(of: #/(?i)(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?/#) {
@@ -273,6 +275,49 @@ final class Brain: ObservableObject {
             if start <= lines.count, !lines.isEmpty { Past.add(said, quietly ? "" : lines[start...].filter { !$0.me }.map(\.text).joined(separator: "\n")) }
             aloud(start)
         }
+    }
+    // MARK: your other devices
+
+    private var pending: (() async -> String)?
+    private func slowly(_ said: String, _ start: Int, _ f: @escaping () async -> String) { thinking = true; Task { @MainActor in let r = await f(); lines.append(Line(me: false, text: r)); thinking = false; Past.add(said, r); say?(r); aloud(start) } }
+    @MainActor func far(_ j: Where.Job) async -> String {
+        let l = Link.shared; @MainActor func d(_ i: String) -> Member? { l.devices.first { $0.id == i } }
+        switch j {
+        case .here(let s): return await fromDevice(s, true).0
+        case .list: return l.devices.filter(\.here).map { "\($0.name): \($0.id == l.me ? "this one" : l.online.contains($0.id) ? "connected" : "not reachable")" }.joined(separator: "\n")
+        case .shot(let i): guard let x = d(i) else { break }; return await l.ask(x, ["do": "shot"])
+        case .ring(let i): if i == l.me { Link.ring(); return "Here I am!" }; guard let x = d(i) else { break }; return await l.ask(x, ["do": "ring"], 20)
+        case .send(let what, let from, let to): if let from { guard let x = d(from) else { break }; return await l.ask(x, ["do": "send", "what": what, "to": to], 600) }; guard let x = d(to) else { break }; return await l.send(what, x)
+        case .say(let i, let s): guard let x = d(i) else { break }; let (r, asks) = await l.tell(x, s); if asks { pending = { await l.tell(x, s, sure: true).0 }; return r + " Say yes to go ahead." }; return r
+        case .all(let s):
+            var out: [String] = []; for x in l.others { let s = s == "lock" ? (x.kind == "mac" ? "lock my screen" : "lock") : s; let (r, asks) = await l.tell(x, s); out.append("\(x.name): " + (asks ? "that needs a yes. Ask it on its own." : r)) }
+            out.append("\(l.mine?.name ?? "This Mac"): " + (await fromDevice(s == "lock" ? "lock my screen" : s, false).0)); return out.joined(separator: "\n")
+        }
+        return "I don't know that device."
+    }
+    /// Something you asked for from another of your own devices. It does what it would do here, except that it checks first before anything that could lose your work.
+    @MainActor func fromDevice(_ raw: String, _ sure: Bool) async -> (String, Bool) {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines), name = Link.shared.mine?.name ?? "this Mac"; if t.isEmpty { return ("What should I do?", false) }
+        if t.range(of: "(?i)\\bpilot(?: mode)?\\b", options: .regularExpression) != nil { return ("Turn Pilot mode on or off at \(name) itself.", false) }
+        if t.lowercased() == "battery" { return (perform(.mac("battery", "", 0)), false) }
+        if let x = Extras.recall(t, life.s.memories ?? []) { return ("You told me: “\(x)”.", false) }
+        do {
+            var out: [String] = []
+            for p in try await Brain.plan(t) {
+                switch p {
+                case .question(let q): var s = ""; if let why = AppleAI.problem { s = why } else { try await AppleAI.limited(60) { try await AppleAI.answer(q, before: "") { s = $0 } } }; out.append(s)
+                case .act(let a):
+                    if case .mac(let k, let x, _) = a {
+                        if ["power", "closeall"].contains(k), !sure { return (k == "closeall" ? "Close every app on \(name)?" : x == "sleep" ? "Put \(name) to sleep? I can't wake it again from here." : "\(x == "restart" ? "Restart" : "Shut down") \(name)? Unsaved work could be lost.", true) }
+                        if Link.locked, ["keys", "typing", "compose", "window", "shot", "record", "screen", "look"].contains(k) { out.append("\(name) is locked. Unlock it first."); continue }
+                        if ["routine", "forget", "clip", "clipsum"].contains(k) { out.append("Do that one at \(name) itself."); continue }
+                        if Brain.slow.contains(k) { out.append(await more(k, x)); continue }
+                    }
+                    let r = perform(a); out.append(r.isEmpty ? "Done." : r)
+                }
+            }
+            return (out.joined(separator: "\n"), false)
+        } catch { return ("\(name) couldn't work that one out. Try saying it another way.", false) }
     }
     /// A message from your own Telegram chat. Only the rules read it, so nothing in it can talk an AI into more.
     func fromPhone(_ raw: String) async -> String {

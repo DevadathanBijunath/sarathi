@@ -83,6 +83,14 @@ enum Mac {
         ("dark mode|light mode|appearance|theme|accent", "com.apple.Appearance-Settings.extension"), ("sound|volume|speaker|mic", "com.apple.Sound-Settings.extension"), ("display|screen|bright|night shift|resolution", "com.apple.Displays-Settings.extension"), ("print", "com.apple.Print-Scan-Settings.extension"), ("update", "com.apple.Software-Update-Settings.extension"),
         ("mouse", "com.apple.Mouse-Settings.extension"), ("trackpad", "com.apple.Trackpad-Settings.extension"), ("keyboard", "com.apple.Keyboard-Settings.extension"), ("text|font|bigger|accessib", "com.apple.Accessibility-Settings.extension"), ("battery|power", "com.apple.Battery-Settings.extension"), ("notification", "com.apple.Notifications-Settings.extension"), ("privacy|permission", "com.apple.settings.PrivacySecurity.extension")]
 
+    /// Files with those words in their name, newest first. "the latest screenshot" works too.
+    static func find(_ x: String) -> [String] {
+        var words = x.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !["the", "my", "a", "file", "files", "document", "called", "named"].contains($0) }; let last = !words.filter { ["latest", "last", "newest", "recent"].contains($0) }.isEmpty; words.removeAll { ["latest", "last", "newest", "recent", "most"].contains($0) }
+        guard !words.isEmpty else { return [] }; let home = FileManager.default.homeDirectoryForCurrentUser
+        let q = last && words.count == 1 && ["photo", "picture", "image", "download"].contains(words[0]) ? (words[0] == "download" ? "kMDItemFSName == \"*\" && kMDItemContentTypeTree != \"public.folder\"" : "kMDItemContentTypeTree == \"public.image\"") : words.prefix(6).map { "kMDItemFSName == \"*\($0)*\"cd" }.joined(separator: " && ")
+        return Store.sh("/usr/bin/mdfind", ["-onlyin", words == ["download"] ? home.path + "/Downloads" : home.path, q]).out.split(separator: "\n").map(String.init).filter { !$0.contains("/Library/") && !$0.contains("/node_modules/") && !$0.contains("/.") }.prefix(300)
+            .sorted { a, b in func d(_ p: String) -> Date { (try? FileManager.default.attributesOfItem(atPath: p)[.modificationDate] as? Date) ?? .distantPast }; return d(a) > d(b) }
+    }
     static func perform(_ s: String, _ x: String, _ n: Int, open: (URL) -> Void) -> String {
         func web(_ base: String, _ key: String, _ q: String) { var u = URLComponents(string: base)!; u.queryItems = [URLQueryItem(name: key, value: q)]; if let v = u.url { open(v) } }
         switch s {   // these are safe to run in the tests
@@ -138,12 +146,7 @@ enum Mac {
             let d = x.hasPrefix("down") ? "Downloads" : x.hasPrefix("doc") ? "Documents" : x.hasPrefix("pic") || x == "photos" ? "Pictures" : x == "music" ? "Music" : x.hasPrefix("mov") || x.hasPrefix("vid") ? "Movies" : "Desktop"
             open(home.appendingPathComponent(d)); return "Opening \(d)."
         case "file":
-            let words = x.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { !["the", "my", "a", "file", "files", "document", "called", "named"].contains($0) }
-            guard !words.isEmpty else { return "What's the file called?" }
-            let q = words.prefix(6).map { "kMDItemFSName == \"*\($0)*\"cd" }.joined(separator: " && ")
-            let f = Store.sh("/usr/bin/mdfind", ["-onlyin", home.path, q]).out.split(separator: "\n").map(String.init).filter { !$0.contains("/Library/") && !$0.contains("/node_modules/") && !$0.contains("/.") }.prefix(300)
-                .sorted { a, b in func d(_ p: String) -> Date { (try? FileManager.default.attributesOfItem(atPath: p)[.modificationDate] as? Date) ?? .distantPast }; return d(a) > d(b) }
-            guard let one = f.first else { return "I couldn't find a file with “\(words.joined(separator: " "))” in its name." }
+            let f = find(x); guard let one = f.first else { return "I couldn't find a file with “\(x)” in its name." }
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: one)])
             return "Found \((one as NSString).lastPathComponent)" + (f.count > 1 ? ". Also: " + f.dropFirst().prefix(3).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ") : "") + "."
         case "note":

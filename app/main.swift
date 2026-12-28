@@ -38,6 +38,9 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         Ear.shared.words = { [weak self] t in self?.brain.hearing = t }; Voice.finished = { Ear.shared.carryOn() }
         Ear.shared.heard = { [weak self] t in self?.box.pop(); self?.brain.submit(t, spoken: true) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
         if Ear.on, !testing { Ear.shared.set(true) }
+        Link.shared.handle = { [weak self] t, sure in await self?.brain.fromDevice(t, sure) ?? ("", false) }; Link.shared.say = { [weak self] t in self?.brain.tell(t) }
+        Link.shared.arrived = { [weak self] f, d, show in self?.brain.tell(show ? "Here's \(d.name)'s screen." : "\(f.lastPathComponent) arrived from \(d.name). It's in Downloads, Sarathi."); if show { NSWorkspace.shared.open(f) } else { NSWorkspace.shared.activateFileViewerSelecting([f]) } }
+        if !testing { Link.shared.load(); Link.shared.start() }
         Remote.shared.ask = { [weak self] t in await self?.brain.fromPhone(t) ?? "" }; if !testing { Remote.shared.start() }
         store.onEvent = { [weak self] t, m, a in self?.pet.say(t, m, a) }
         life.say = { [weak self] t, m in self?.pet.say(t, m) }
@@ -280,6 +283,21 @@ if let i = CommandLine.arguments.firstIndex(of: "--sight"), CommandLine.argument
     say(pic("login").map(Sight.secret) ?? false, "password window"); say(pic("shop").map { !Sight.secret($0) } ?? false, "ordinary window")
     say(Sight.nearly("passworc") && !Sight.nearly("passport") && !Sight.nearly("keyboard"), "misread passwords")
     print("\(ok)/\(all) right, \(Int(Date().timeIntervalSince(t0) * 1000 / Double(max(1, all)))) ms each"); exit(ok == all ? 0 : 1)
+}
+// --link folder port (new | join CODE | -) [commands...]: a device for the tests. It repeats what it's asked instead of doing it.
+if let i = CommandLine.arguments.firstIndex(of: "--link"), CommandLine.arguments.count > i + 3 {
+    testing = true; setvbuf(stdout, nil, _IONBF, 0)
+    Task { @MainActor in
+        let a = Array(CommandLine.arguments[(i + 1)...]), l = Link.shared, dir = URL(fileURLWithPath: a[0]); l.folder = dir; Link.testFolder = dir; l.at = Int(a[1].split(separator: ":").last!)!; l.address = a[1].contains(":") ? String(a[1].split(separator: ":")[0]) : "127.0.0.1"; let life = Life(prefs: UserDefaults(suiteName: "local.sarathi.test")!), b = Brain(store: Store(), life: life)
+        l.say = { print("SAID", $0) }; l.arrived = { f, d, show in print("FILE", f.lastPathComponent, (try? Data(contentsOf: f))?.count ?? -1, "from", d.name, show) }; l.handle = { t, sure in t.contains("restart") && !sure ? ("Restart \(l.mine?.name ?? "")?", true) : ("\(l.mine?.name ?? "") did: \(t)", false) }
+        l.load(); if a[2] == "new" { l.create("Test", called: "MacBook") } else if a[2] == "join" { let c = a[3].components(separatedBy: ":"); if c.count > 1 { l.joinPort = Int(c[1])! }; print("JOIN", await l.join(c[0], called: "Mac mini") ?? "ok") } else { l.start() }
+        while let s = await Task.detached(operation: { readLine() }).value {
+            if s == "invite" { l.invite(); print("CODE", l.code) } else if s == "leave" { l.leave(); print("LEFT") } else if s.hasPrefix("remove ") { l.others.filter { $0.name == s.dropFirst(7) }.forEach { l.remove($0) } } else if s.hasPrefix("give ") { let p = s.split(separator: " "); print(await l.give(URL(fileURLWithPath: String(p[1])), l.others.first { $0.name.hasPrefix(p[2]) }!)) }
+            else if s.hasPrefix("wait ") { try? await Task.sleep(for: .seconds(Double(s.dropFirst(5)) ?? 1)) }
+            else if let j = Where.parse(s, l.devices.filter(\.here), me: l.me) { print(s, "->", await b.far(j)) } else { print(s, "-> not for another device") }
+        }; exit(0)
+    }
+    RunLoop.main.run()
 }
 if let i = CommandLine.arguments.firstIndex(of: "--do") {   // really does these, one after the other
     setvbuf(stdout, nil, _IONBF, 0); print("may press keys: \(Pilot.allowed), may see the screen: \(CGPreflightScreenCaptureAccess())"); Control.say = { print("said:", $0) }

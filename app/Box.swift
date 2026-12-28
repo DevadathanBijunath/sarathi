@@ -92,7 +92,7 @@ struct BoxView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(l.text).textSelection(.enabled)
                                     ForEach(Array(l.links.enumerated()), id: \.offset) { _, n in
-                                        if let u = URL(string: n.url), ["http", "https"].contains(u.scheme?.lowercased() ?? "") { Link(destination: u) { Label("\(n.title), \(u.host() ?? "")", systemImage: "link").lineLimit(1) }.font(.system(size: 11)).help(n.url) }
+                                        if let u = URL(string: n.url), ["http", "https"].contains(u.scheme?.lowercased() ?? "") { SwiftUI.Link(destination: u) { Label("\(n.title), \(u.host() ?? "")", systemImage: "link").lineLimit(1) }.font(.system(size: 11)).help(n.url) }
                                     }
                                 }.font(.system(size: 13))
                                     .padding(.horizontal, 10).padding(.vertical, 6)

@@ -22,6 +22,7 @@ struct Panel: View {
             switch tab {
             case "Focus": FocusTab(life: life)
             case "Devices":
+                AccountCard()
                 if store.hasPhone { PhoneCard(store: store) }
                 if store.hasLaptop { LaptopCard(store: store) }
                 Others(store: store)

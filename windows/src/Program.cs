@@ -21,6 +21,14 @@ static class Program {
         if (a.Length > 1 && a[0] == "--eval") { Rules.Clock = DateTime.Today.AddHours(10); Brain.Evaluate(a[1]); return 0; }
         if (a.Length > 1 && a[0] == "--pilot") { if (a.Length > 3) Ai.Folder = a[3]; return PilotCheck.File(a[1], a.Length > 2 ? int.Parse(a[2]) : -1); }
         if (a.Length > 1 && a[0] == "--record") { Console.WriteLine(Desk.Record(int.Parse(a[2]), Path.GetFullPath(a[1]))); while (Desk.Recording) Thread.Sleep(100); Console.WriteLine(Desk.Failed ?? "saved " + new FileInfo(a[1]).Length + " bytes"); return 0; }
+        if (a.Length > 3 && a[0] == "--link") {   // --link folder address:port (new | join CODE:port | -): a device for the tests, which repeats what it's asked instead of doing it
+            var l = Link.One; l.Folder = Link.TestFolder = Path.GetFullPath(a[1]); l.Address = a[2].Split(':')[0]; l.At = int.Parse(a[2].Split(':')[1]); var life3 = new Life(null); var o = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true }; Console.SetOut(o);
+            l.Say = s => Console.WriteLine("SAID " + s); l.Arrived = (f, d, show) => Console.WriteLine("FILE " + Path.GetFileName(f) + " " + new FileInfo(f).Length + " from " + d.name + " " + show); l.SetClip = s => Console.WriteLine("CLIP " + s); l.GetClip = () => "copied on the Dell"; l.Handle = (t, sure) => t.Contains("restart") && !sure ? new KeyValuePair<string, bool>("Restart Dell?", true) : new KeyValuePair<string, bool>("Dell did: " + t, false);
+            l.Load(); if (a[3] == "new") l.Create("Test", "Dell"); else if (a[3] == "join") { l.JoinPort = int.Parse(a[4].Split(':')[1]); Console.WriteLine("JOIN " + (l.Join(a[4].Split(':')[0], "Dell") ?? "ok")); } else l.Start();
+            for (string s; (s = Console.ReadLine()) != null;) { if (s == "invite") { l.Invite(); Console.WriteLine("CODE " + l.Code); } else if (s == "leave") { l.Leave(); Console.WriteLine("LEFT"); } else if (s.StartsWith("wait ")) Thread.Sleep(int.Parse(s.Substring(5)) * 1000); else if (s.StartsWith("give ")) { var p = s.Split(' '); Console.WriteLine(l.Give(p[1], l.Others.First(x => x.name.StartsWith(p[2])), false)); }
+                else { var j = Where.Parse(s, l.Here, l.Me); if (j == null) { Console.WriteLine(s + " -> not for another device"); continue; } Func<string> sure; Console.WriteLine(s + " -> " + l.Far(j, out sure)); if (sure != null) Console.WriteLine("  yes -> " + sure()); } }
+            Environment.Exit(0);
+        }
         if (a.Length > 1 && a[0] == "--do") { var l2 = new Life(null); foreach (var q in a.Skip(1)) { Console.WriteLine(q + " -> " + string.Join(" | ", Brain.Plan(q).Select(x => Pc.Do(x, l2, z => false, k => { })))); Thread.Sleep(2500); } return 0; }   // really does it
         if (a.Length > 1 && a[0] == "--sight") return Sight.Check(a[1]);
         if (a.Length > 0 && a[0] == "--pilotwindow") return PilotCheck.Target();
@@ -50,7 +58,7 @@ static class Program {
                 tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) main.Toggle(); };
                 life.Say = (s, m) => { pet.Say(s, m); if (m == Mood.Alert || m == Mood.Dance) { System.Media.SystemSounds.Asterisk.Play(); tray.ShowBalloonTip(8000, "Sarathi", s, ToolTipIcon.None); } };
                 var clock = new System.Windows.Forms.Timer { Interval = 1000 }; clock.Tick += delegate { life.Tick(); Extras.Tick(life); if (life.Focusing) { string h = Pc.HideDistraction(life.S.Hide); if (h != null) pet.Say(h + " can wait. " + Math.Max(1, life.Left / 60) + " min to go!", Mood.Alert); } }; clock.Start();
-                var key = new HotKey(main.Toggle); main.Listen(); main.StartPhone(); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
+                var key = new HotKey(main.Toggle); main.Listen(); main.StartPhone(); main.StartLink(); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
                 if (life.S.Visible) pet.Show(); pet.Say(key.Ok ? "Hi! Click me, or press Ctrl+Alt+C." : "Hi! Click me and tell me what you need.", Mood.Happy);
                 Application.ApplicationExit += delegate { Desk.Finish(); life.Save(); Ai.Stop(); }; Application.Run(); tray.Visible = false; } }
         return 0;

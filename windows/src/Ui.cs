@@ -91,7 +91,7 @@ public class Main : Form {
     void Build() {
         stamp = Stamp(); page.SuspendLayout(); foreach (Control c in page.Controls.Cast<Control>().ToArray()) { page.Controls.Remove(c); c.Dispose(); } row = 0; ring = null;
         Pills(0, new[] { "Today", "Style", "AI", "Pilot", "Setup" }.Select(t => new Pill(t, () => { tab = t; Build(); }) { On = tab == t, Width = (page.Width - Ui.S(24)) / 5 }).ToArray()); row += Ui.S(36);
-        if (tab == "Today") Today(); else if (tab == "Style") Look(); else if (tab == "Pilot") PilotPage(); else if (tab == "Setup") { PostPart(); PhonePart(); } else AiPage();
+        if (tab == "Today") Today(); else if (tab == "Style") Look(); else if (tab == "Pilot") PilotPage(); else if (tab == "Setup") { DevicePart(); PostPart(); PhonePart(); } else AiPage();
         page.Height = row + Ui.S(6); page.ResumeLayout(); Fit();
     }
     void Fit() { chat.Height = chat.Controls.Count == 0 ? 0 : Math.Min(Ui.S(250), chat.Controls.Cast<Control>().Max(c => c.Bottom - chat.AutoScrollPosition.Y) + Ui.S(4)); page.Top = chat.Bottom + (chat.Height > 0 ? Ui.S(8) : 0); Height = page.Bottom + P; Invalidate(); }
@@ -170,6 +170,47 @@ public class Main : Form {
         else { Words("In Telegram, message @BotFather, send /newbot, and paste the token here.", 38); var k = KeyBox("Bot token (optional)"); k.UseSystemPasswordChar = true; Put(k, 0, page.Width - Ui.S(70), Ui.S(26)); Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() != "") say(Phone.Save(k.Text)); }) { Width = Ui.S(60) }); row += Ui.S(32); }
         Words("From your phone I do lists, reminders, your calendar and questions. I never press or open anything here. Telegram can see these chats.", 38);
     }
+    // --- your other devices
+    volatile Func<string> pending; string joinState = ""; Member dropping; bool joining, leaving;
+    void Slowly(Func<string> f) {
+        asking = pet.Thinking = true; string q = said; new Thread(() => { string r; try { r = f(); } catch (Exception e) { r = "That didn't work: " + e.Message; } On(() => { asking = pet.Thinking = false; said = q; Reply(r); if (waiting != null) { string n = waiting; waiting = null; Submit(n, true); } }); }) { IsBackground = true }.Start();
+    }
+    public void StartLink() {
+        var l = Link.One; Func<Func<string>, string> ui = f => (string)Invoke(f); l.Say = s => On(() => { Bubble(s, false); pet.Tell(s); }); l.Changed = () => On(() => { if (tab == "Setup" && !joining) Build(); }); l.SetClip = s => ui(() => { if (s != "") Clipboard.SetText(s); return ""; }); l.GetClip = () => ui(() => Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList()[0] : Extras.Clip()); l.Picture = () => Desk.Grab();
+        l.Arrived = (f, d, show) => On(() => { string s = show ? "Here's " + d.name + "'s screen." : System.IO.Path.GetFileName(f) + " arrived from " + d.name + ". It's in Downloads, Sarathi."; Bubble(s, false); pet.Tell(s); System.Diagnostics.Process.Start(show && f.ToLower().EndsWith(".png") ? f : "explorer.exe", show && f.ToLower().EndsWith(".png") ? "" : "/select,\"" + f + "\""); });
+        l.Handle = (t, sure) => FromDevice(t, sure, life, a => ui(() => Pc.Do(a, life, q => true, k => { }))); l.Load(); l.Start();
+    }
+    /// Something you asked for from another of your own devices. It does what it would do here, except that it checks first before anything that could lose your work.
+    public static KeyValuePair<string, bool> FromDevice(string t, bool sure, Life life, Func<Act, string> run) {
+        Func<string, bool, KeyValuePair<string, bool>> say = (s, ask) => new KeyValuePair<string, bool>(s, ask); t = t.Trim(); var me = Link.One.Mine; string name = me == null ? "This PC" : me.name; if (t == "") return say("What should I do?", false);
+        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\bpilot(?: mode)?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return say("Turn Pilot mode on or off at " + name + " itself.", false);
+        if (t.ToLower() == "battery") return say(run(new Act("battery")), false); string told = Extras.Recall(t, life.S.Memories); if (told != null) return say("You told me: \"" + told + "\".", false); var o = new List<string>();
+        foreach (var a in Brain.Plan(t).Take(6)) {
+            if ((a.Skill == "power" || a.Skill == "closeall") && !sure) return say(a.Skill == "closeall" ? "Close every app on " + name + "?" : a.Text == "sleep" ? "Put " + name + " to sleep? I can't wake it again from here." : (a.Text == "restart" ? "Restart " : "Shut down ") + name + "? Unsaved work could be lost.", true);
+            if (Link.Locked && System.Text.RegularExpressions.Regex.IsMatch(a.Skill, "^(?:keys|typing|compose|window|shot|record|screen|look)$")) { o.Add(name + " is locked. Unlock it first."); continue; }
+            if (System.Text.RegularExpressions.Regex.IsMatch(a.Skill, "^(?:routine|forget|clip|clipsum|wake|again|clear)$")) { o.Add("Do that one at " + name + " itself."); continue; }
+            if (a.Skill == "ask") { o.Add(Ai.Ready ? Ai.Ask(a.Text, s => { }) : "I need the offline AI on " + name + " to answer that."); continue; }
+            string r = Extras.Slow(a, life) ? Extras.Work(a, life, "") : run(a); o.Add(r == "" ? "Done." : r);
+        }
+        return say(string.Join("\n", o), false);
+    }
+    void DevicePart() {
+        var l = Link.One; Action again = () => BeginInvoke((Action)Build);
+        if (l.Exists) {
+            Title(l.Account + "'s devices"); foreach (var x in l.Here) { var d = x; int top = row; Words((d.kind == "android" ? "\uD83D\uDCF1 " : "\uD83D\uDCBB ") + d.name + ", " + (d.id == l.Me ? "this PC" : l.Online(d.id) ? "connected" : "not reachable"), 20); if (d.id != l.Me) { row = top; Pills(page.Width - Ui.S(70), new Pill("Remove", () => { dropping = d; again(); }) { Width = Ui.S(70) }); row = top + Ui.S(30); } }
+            if (dropping != null) { var d = dropping; Words("Remove " + d.name + "? It can't reach your other devices any more.", 20); Pills(0, new Pill("Remove", () => { dropping = null; l.Remove(d); again(); }), new Pill("Keep", () => { dropping = null; again(); })); row += Ui.S(34); }
+            if (l.Code != "") { Put(new Label { Text = l.Code, Font = Ui.F(17, true), ForeColor = Ui.Text0 }, 0, page.Width, Ui.S(26)); row += Ui.S(30); Words("In Sarathi on the other device, choose Join, and type this. It works once, for 10 minutes. Only use it on your own devices.", 38); Pills(0, new Pill("Cancel", () => l.Cancel())); row += Ui.S(34); }
+            else if (leaving) { Words("Leave the account on this PC?", 20); Pills(0, new Pill("Leave", () => { leaving = false; l.Leave(); again(); }), new Pill("Stay", () => { leaving = false; again(); })); row += Ui.S(34); }
+            else { Pills(0, new Pill("Add a device", () => l.Invite()), new Pill("Leave", () => { leaving = true; again(); })); row += Ui.S(34); }
+            var other = l.Others.FirstOrDefault(); Words("Try: open YouTube on the " + (other == null ? "MacBook" : other.name) + ", or send my essay to my phone.", 20);
+        } else {
+            Title("Your devices, one Sarathi"); Words("Control your computers and phone from any of them. It lives only on your devices, and there's no password to steal.", 38);
+            var c = KeyBox("Code from your other device"); Put(c, 0, page.Width - Ui.S(70), Ui.S(26)); c.GotFocus += delegate { joining = true; }; c.LostFocus += delegate { joining = false; };
+            Pills(page.Width - Ui.S(60), new Pill("Join", () => { string t = c.Text; if (t.Trim() == "" || joinState == "Joining\u2026") return; joining = false; joinState = "Joining\u2026"; again(); new Thread(() => { string r = l.Join(t, Link.Called); On(() => { joinState = r ?? ""; Build(); }); }) { IsBackground = true }.Start(); }) { Width = Ui.S(60) }); row += Ui.S(34);
+            Pills(0, new Pill("Create an account here instead", () => { l.Create(Environment.UserName, Link.Called); again(); })); row += Ui.S(34); if (joinState != "") Words(joinState, 20);
+        }
+        if (l.State != "") Words(l.State, 20);
+    }
     /// Out of the way, so keys and pictures get the window you were using.
     void Aside(bool all) { if (Visible && (all || GetForegroundWindow() == Handle)) { Hide(); Application.DoEvents(); System.Threading.Thread.Sleep(80); } }
     public void StartPhone() { Desk.Aside = Aside; Desk.Say = s => On(() => { Reply(s); pet.Tell(s); }); Phone.Chat = life.S.TelegramChat; Phone.Ask = t => FromPhone(t, life, a => (string)Invoke((Func<string>)(() => Pc.Do(a, life, q => false, k => { })))); Phone.Changed = () => On(() => { life.S.TelegramChat = Phone.Chat; life.Save(); Build(); }); var h = Handle; Phone.Start(); }
@@ -221,7 +262,10 @@ public class Main : Form {
     public void Submit(string text) { Submit(text, false); }
     public void Submit(string text, bool spoken) {
         text = text.Trim(); if (text == "") return; if (asking && spoken) { waiting = text; return; } aloud = spoken; heard = false; Voice.Next(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
-        string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps; string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
+        string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps;
+        if (pending != null) { var p = pending; pending = null; if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Slowly(() => p()); return; } if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:no|nope|don't|cancel|stop|never mind)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Reply("OK, I left it."); return; } }
+        if (Link.One.Exists) { var j = Where.Parse(text, Link.One.Here, Link.One.Me); if (j != null && j.Kind == "here") text = j.Text; else if (j != null) { Slowly(() => { Func<string> sure; string r = Link.One.Far(j, out sure); pending = sure; return r; }); return; } }
+        string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (sw.Success) { life.S.Pilot = !sw.Value.ToLower().Contains("off"); life.Save(); Bubble(life.S.Pilot ? "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me." : "Pilot mode is off.", false); Build(); return; }
         if (!(first != null && first.Skill == "routine") && Desk.Parse(text) == null && PilotRules.Wants(text, x => Rules.Parse(x) != null)) {
