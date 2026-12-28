@@ -129,7 +129,7 @@ public class Main : Form {
             if (lesson != "") Pills(0, new Pill("Cancel", () => { lesson = ""; if (talk != null) talk.Learning = false; VoiceMatch.Restart(); Build(); })); else if (VoiceMatch.Known) Pills(0, new Pill("Forget my voice", () => { VoiceMatch.Forget(); Build(); })); else if (voiceState == "") Pills(0, new Pill("Learn my voice", () => { if (Pack.Whole) Learn(); else GetVoice(true); }) { On = true }); row += Ui.S(34);
         }
         Title("Web answers"); Check("Look up questions online", life.S.Web, v => { life.S.Web = v; BeginInvoke((Action)Build); });
-        Words("General questions and news go to Wikipedia. Turn this off to keep every question on this PC.", 38);
+        Words("General questions and news go to Wikipedia and Wikidata. Turn this off to keep every question on this PC.", 38);
         if (!life.S.Web) return;
         if (Web.HasKey) { Words("Also searching the whole web with Brave.", 20); Pills(0, new Pill("Remove key", () => { Web.SaveKey(""); Build(); })); row += Ui.S(34); return; }
         var k = new TextBox { Font = Ui.F(13), BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Text0, UseSystemPasswordChar = true, AccessibleName = "Brave Search key, optional" }; k.HandleCreated += delegate { SendMessage(k.Handle, 0x1501, (IntPtr)1, "Brave Search key (optional)"); }; Put(k, 0, page.Width - Ui.S(70), Ui.S(26));
@@ -199,8 +199,10 @@ public class Main : Form {
     }
     void Write(Art b, string text) { int before = b.AccessibleName == null ? 0 : b.Height; b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); if (before > 0) foreach (Control c in chat.Controls) if (c.Top > b.Top) c.Top += b.Height - before; b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
 
-    public void Submit(string text) {
-        text = text.Trim(); if (text == "") return; heard = false; Voice.Stop(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
+    string waiting; bool byVoice;   // what you said while I was still writing the last answer
+    public void Submit(string text) { Submit(text, false); }
+    public void Submit(string text, bool spoken) {
+        text = text.Trim(); if (text == "") return; if (asking && spoken) { waiting = text; return; } byVoice = spoken; heard = false; Voice.Next(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps; string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (sw.Success) { life.S.Pilot = !sw.Value.ToLower().Contains("off"); life.Save(); Bubble(life.S.Pilot ? "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me." : "Pilot mode is off.", false); Build(); return; }
@@ -209,7 +211,7 @@ public class Main : Form {
             var st = PilotRules.Steps(text); if (Rules.Parse(text) == null && st.Count > 0 && st[0].Kind != "open") { Bubble("I can do that in Pilot mode, where I press buttons in other apps for you. To turn it on, type: pilot mode on", false); return; }
         }
         if (first == null && !asking && Ai.Ready && Past.Leans(text) && Past.Recent().Count > 0) {   // a follow-up: work out what it means first, away from the window
-            string t0 = text; asking = pet.Thinking = true; new Thread(() => { string w = Past.Whole(t0); On(() => { asking = pet.Thinking = false; Carry(w ?? t0); }); }) { IsBackground = true }.Start(); return;
+            string t0 = text; asking = pet.Thinking = true; new Thread(() => { string w = Past.Whole(t0); On(() => { asking = pet.Thinking = false; if (waiting != null) { string n = waiting; waiting = null; Submit(n, true); return; } Carry(w ?? t0); }); }) { IsBackground = true }.Start(); return;
         }
         Carry(text);
     }
@@ -251,7 +253,7 @@ public class Main : Form {
     Ear ear; bool heard; System.Windows.Forms.Timer hush; string typed = ""; DateTime since;
     public void Listen() {
         if (ear != null) { ear.Dispose(); ear = null; } if (talk != null) { var old = talk; talk = null; Voice.Finished = () => { }; ThreadPool.QueueUserWorkItem(z => old.Dispose()); Words0(null); } if (!life.S.Listens || Pinned) return;
-        if (Pack.Ready) try { talk = new Talk { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (life.S.Talks) Voice.Warm(); if (!Visible) Open(); ask.Focus(); }), Words = s => On(() => Words0(s)), Heard = s => On(() => Submit(s)) }; talk.Start(); var mine = talk; Voice.Finished = () => { if (talk == mine) mine.Now(); }; return; } catch (Exception e) { talk = null; life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
+        if (Pack.Ready) try { talk = new Talk { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (life.S.Talks) Voice.Warm(); Ai.Warm(); if (!Visible) Open(); ask.Focus(); }), Words = s => On(() => Words0(s)), Heard = s => On(() => Submit(s, true)) }; talk.Start(); var mine = talk; Voice.Finished = () => { if (talk == mine) mine.Now(); }; return; } catch (Exception e) { talk = null; life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
         try { ear = new Ear { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (!Visible) Open(); ask.Text = typed = ""; ask.Focus(); heard = true; since = DateTime.Now; var t = new System.Windows.Forms.Timer { Interval = 350 }; t.Tick += delegate { t.Dispose(); if (ask.Focused) Ear.VoiceTyping(); }; t.Start(); }) }; ear.Start(); }
         catch (Exception e) { life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
         if (hush == null) { hush = new System.Windows.Forms.Timer { Interval = 300 }; hush.Tick += delegate { if (!heard) return; if (ask.Text != typed) { typed = ask.Text; since = DateTime.Now; } double q = (DateTime.Now - since).TotalSeconds; if (typed.Trim() != "" && q > 2) { string s = typed; ask.Text = ""; Submit(s); } else if (q > 15) heard = false; }; hush.Start(); }
@@ -260,14 +262,16 @@ public class Main : Form {
         bool web = life.S.Web && Web.Wants(q) && (Past.Recent().Count == 0 || !Past.Leans(q));
         if (!web && !Ai.Ready) { Bubble("I need my offline AI to answer that. Open the AI tab to get it, or type \"search " + (q.Length > 40 ? "\u2026" : q) + "\" to look it up.", false); return; }
         if (asking) { Bubble("One question at a time, please. I'm still thinking.", false); return; }
-        string q0 = said; asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue;
-        Action<string> live = s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (!b.IsDisposed) Write(b, s); }); };
-        new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; Past.Add(q0, a); if (!b.IsDisposed) { Write(b, a); Aloud(a); if (links != null) Sources(links); } }); }) { IsBackground = true }.Start();
+        string q0 = said; asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue; bool stream = life.S.Talks && !Voice.Talking;
+        if (stream && byVoice) { var w = new System.Windows.Forms.Timer { Interval = 700 }; w.Tick += delegate { w.Dispose(); if (asking && thinking == b) Voice.Filler(); }; w.Start(); }
+        Action<string> live = s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (b.IsDisposed) return; Write(b, s); if (stream && asking && thinking == b) Voice.Follow(s, false); }); };
+        new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; Past.Add(q0, a); if (!b.IsDisposed) { Write(b, a); if (stream) { last = a; Voice.Follow(a, true); } else Aloud(a); if (links != null) Sources(links); } if (waiting != null) { string w = waiting; waiting = null; Submit(w, true); } }); }) { IsBackground = true }.Start();
     }
     /// The web first, then the AI's own memory. Without the AI, the best passage found is still an answer.
+    public static int Room = 900;   // how much the AI has to read first: less is quicker
     public static string Think(string q, bool web, Action<string> live, out List<Note> links) {
         links = null; Found f = null; bool news = Web.NewsTopic(q) != null;
-        if (web) try { f = Web.Look(q, 1800); } catch (Exception) { if (news) return "I couldn't reach the news. Check your internet connection, or try again in a minute."; if (!Ai.Ready) return "I couldn't look that up just now. Check your internet connection, or try again in a minute."; }
+        if (web) try { f = Web.Look(q, Room); } catch (Exception) { if (news) return "I couldn't reach the news. Check your internet connection, or try again in a minute."; if (!Ai.Ready) return "I couldn't look that up just now. Check your internet connection, or try again in a minute."; }
         if (f != null && f.Ready != null) { links = f.Notes; return f.Ready; }
         if (f == null || f.Notes.Count == 0) { if (Ai.Ready) { string why = !web ? "" : f == null ? "I couldn't look that up just now, so this is from memory. " : "I didn't find that online, so this is from memory. "; return why + Ai.Ask(q, s => live(why + s)); } return "I couldn't find that. Try: search " + q; }
         links = f.Notes.Take(3).ToList(); string first = f.Notes[0].Text.Split('\n')[0], a = "The closest I found: " + first;

@@ -27,6 +27,7 @@ static class Program {
         if (a.Length > 1 && a[0] == "--telegram" && a[1].StartsWith("http://127.0.0.1:")) { var l = new Life(null); var r = new Remote { TestToken = "1", Base = a[1] + "/bot", Ask = t => Sarathi.Main.FromPhone(t, l, x => Pc.Do(x, l, q => false, k => { })) }; r.Start(); Thread.Sleep(8000); r.Stop(); return 0; }
         if (a.Length > 2 && a[0] == "--post") return Post.Test(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "--get-voice") { Pack.Dir = Path.GetFullPath(a[1]); Pack.Install(s => { }); Console.WriteLine(Pack.Ready ? "The voice is ready." : "Something is missing."); return Pack.Ready ? 0 : 1; }
+        if (a.Length > 1 && a[0] == "--follow") { Pack.Dir = Path.GetFullPath(a[1]); return Voice.FollowTest(); }
         if (a.Length > 3 && a[0] == "--say") { Pack.Dir = Path.GetFullPath(a[1]); return Voice.Test(a[2], string.Join(" ", a.Skip(3))); }
         if (a.Length > 2 && a[0] == "--talk") { Pack.Dir = Path.GetFullPath(a[1]); return Talk.Test(a.Skip(2).ToArray()); }
         if (a.Length > 1 && a[0] == "--hears") { Directory.CreateDirectory(a[1]); return Check.Hearing(a[1]); }
@@ -34,6 +35,7 @@ static class Program {
         if (a.Length > 1 && a[0] == "--selftest") { if (a.Length > 2) Pack.Dir = Path.GetFullPath(a[2]); } if (a.Length > 1 && a[0] == "--selftest") return Check.Run(a[1]);
         if (a.Length > 2 && a[0] == "--web") { Ai.Folder = a[1]; return Check.OnWeb(a.Skip(2).ToArray()); }
         if (a.Length > 2 && a[0] == "--chat") { Ai.Folder = a[2]; return Past.Test(a[1]); }
+        if (a.Length > 2 && a[0] == "--quick") { Ai.Folder = a[1]; return Check.Quick(a.Skip(2).ToArray()); }
         if (a.Length > 1 && a[0] == "--ask") { Ai.Folder = a[1]; return Check.Ask(a.Skip(2).ToArray()); }
         if (a.Length > 0 && a[0].StartsWith("--")) { Console.WriteLine("I don't know " + a[0]); return 2; }
         bool first; using (var one = new Mutex(true, "Sarathi.app", out first)) { if (!first) return 0;
@@ -124,6 +126,16 @@ static class Check {
     /// SARATHI.exe --web AI-folder question... : looks each one up for real.
     public static int OnWeb(string[] q) {
         foreach (var x in q) { if (!Web.Wants(x)) { Console.WriteLine("Q " + x + "\n  stays on this PC"); continue; } var t = System.Diagnostics.Stopwatch.StartNew(); List<Note> n; string a; try { a = Main.Think(x, true, s => { }, out n); } catch (Exception e) { a = "ERROR " + e; n = null; } Console.WriteLine("Q " + x + "\nA " + a + "\n  " + t.Elapsed.TotalSeconds.ToString("0.0") + "s " + (n == null ? "" : string.Join(" ", n.Select(k => k.Url)))); Thread.Sleep(1500); }
+        Ai.Stop(); return 0;
+    }
+    /// How long until the first words of an answer are ready to be spoken.
+    public static int Quick(string[] q) {
+        string room = Environment.GetEnvironmentVariable("ROOM"); if (room != null) Main.Room = int.Parse(room); Voice.Quiet = true; Ai.Warm(); Thread.Sleep(6000);
+        foreach (var x in q) {
+            var t = System.Diagnostics.Stopwatch.StartNew(); string heard = "", a; Voice.Trace = s => { heard += s + " "; Console.WriteLine("  " + t.Elapsed.TotalSeconds.ToString("0.0") + "s says: " + s); }; Console.WriteLine("Q " + x); Voice.Next(); List<Note> n;
+            try { a = Main.Think(x, Web.Wants(x), s => Voice.Follow(s, false), out n); } catch (Exception e) { a = "ERROR " + e.Message; } Voice.Follow(a, true); Func<string, string> l = s => new string(s.Where(char.IsLetterOrDigit).ToArray()); string whole = Voice.Clean(a.Length > 900 ? a.Substring(0, 900) : a);
+            Console.WriteLine("  " + t.Elapsed.TotalSeconds.ToString("0.0") + "s finished, " + (l(heard) == l(whole) ? "spoken in full, once" : "WRONG spoken: " + heard + " written: " + whole));
+        }
         Ai.Stop(); return 0;
     }
     public static int Ask(string[] q) {

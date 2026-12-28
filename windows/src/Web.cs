@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -60,6 +61,7 @@ public static class Web {
             var n = Headlines(topic); if (n.Count > 0) { o.Notes = n.Take(5).ToList(); o.Ready = string.Join("\n", o.Notes.Select(x => "\u2022 " + x.Text)); return o; }
             if (!HasKey) { o.Ready = "I didn't find that in the last few days of Wikipedia's news. Try: search " + string.Join(" ", topic) + " news"; return o; }
         }
+        var n0 = Fact(q) ?? Opening(q); if (n0 != null) { o.Notes = new List<Note> { n0 }; o.Ready = n0.Text; return o; }
         if (HasKey) {
             try { o.Notes = Brave(q, room); if (o.Notes.Count > 0) return o; }
             catch (Refused e) { o.Warning = e.Code == 429 ? "Brave Search's limit is used up, so I only checked Wikipedia." : "Brave Search didn't accept the key, so I only checked Wikipedia."; }
@@ -73,13 +75,98 @@ public static class Web {
         return Rows(In(Wiki(kv.Concat(new[] { "prop", "extracts|info", "inprop", "url", "explaintext", "1", "redirects", "1" }).ToArray()), "query"), "pages").OrderBy(p => { object n; return p.TryGetValue("index", out n) ? Convert.ToInt32(n) : 0; }).Select(p => new[] { Str(p, "title"), Str(p, "fullurl"), Str(p, "extract") }).Where(p => p.All(x => x != null)).ToList();
     }
     class Part { public int Page; public string Text; public HashSet<string> Words; public double Score; }
+    /// Questions with one exact answer, which Wikidata keeps as a fact. No AI, so nothing is made up. | what to look up | what the office must be called | the answer
+    static readonly string[][] Facts = {
+        new[] { @"who (?:wrote|is the author of|was the author of) (.+?)", "P50 P86", "", "T was written by V." },
+        new[] { @"who painted (.+?)", "P170", "", "T was painted by V." },
+        new[] { @"who (?:sculpted|drew|made) (.+?)", "P170", "", "T was made by V." },
+        new[] { @"who directed (.+?)", "P57", "", "T was directed by V." },
+        new[] { @"who composed (.+?)", "P86", "", "T was composed by V." },
+        new[] { @"who (?:invented|discovered) (.+?)", "P61", "", "T: V." },
+        new[] { @"who (?:founded|started|created) (.+?)", "P112 P170", "", "T was founded by V." },
+        new[] { @"what(?:'s|s| is) the capital(?: city)? of (.+?)", "P36", "", "The capital of T is V." },
+        new[] { @"what(?:'s|s| is) the (?:currency|money) (?:of|in|used in) (.+?)", "P38", "", "The currency of T is the V." },
+        new[] { @"(?:what(?:'s|s| is) the population of|how many people (?:live|are) in) (.+?)", "P1082", "", "T has about V peopleY." },
+        new[] { @"who(?:'s|s| is) the (?:current )?president of (.+?)", "P35", "P1906 president", "The president of T is V." },
+        new[] { @"who(?:'s|s| is) the (?:current )?(?:prime minister|pm) of (.+?)", "P6", "P1313 prime minister", "The prime minister of T is V." },
+        new[] { @"how (?:tall|high) is (.+?)", "P2048 P2044", "", "T is V tall." },
+        new[] { @"how long is (.+?)", "P2043", "", "T is V long." },
+        new[] { @"how old is (.+?)", "P569", "", "AGE" },
+        new[] { @"when(?: was|'s|s| is) (.+?) (?:born|birthday)", "P569", "", "T was born on V." },
+        new[] { @"where was (.+?) born", "P19", "", "T was born in V." },
+        new[] { @"when did (.+?) die", "P570", "", "T died on V." },
+        new[] { @"who(?:'s|s| is) the (?:current )?(?:ceo|chief executive|boss) (?:of|at) (.+?)", "P169", "", "The CEO of T is V." },
+        new[] { @"when did (.+?) end", "P582", "", "T ended on V." },
+        new[] { @"when did (.+?) (?:start|begin)", "P580", "", "T began on V." },
+    };
+    public static int Ask(string q, out string about) {
+        about = null; q = q.Replace('\u2019', '\'');
+        for (int i = 0; i < Facts.Length; i++) { var m = Regex.Match(q, "^(?:please |can you |could you )?(?:tell me )?" + Facts[i][0] + "[?.! ]*$", O); if (!m.Success) continue; about = Regex.Replace(m.Groups[1].Value, "^(?:the|a|an) ", "", O); return Regex.IsMatch(about, @"\b(?:it|this|that|he|she|they|him|her|you|i|my|your)\b", O) || about.Length > 60 ? -1 : i; }
+        return -1;
+    }
+    static Note Fact(string q) {
+        string s; int i = Ask(q, out s); if (i < 0) return null; return (Facts[i][1] == "P169" ? Fact(q, i, s + " (company)") : null) ?? Fact(q, i, s);   // the company, not the fruit
+    }
+    static Note Fact(string q, int i, string s) {
+        var f = Facts[i]; const string data = "https://www.wikidata.org/w/api.php";
+        try {
+            var p = Rows(In(Wiki("prop", "info|pageprops", "inprop", "url", "redirects", "1", "titles", s), "query"), "pages").FirstOrDefault(); if (p == null) return null;
+            var pp = In(p, "pageprops"); if (pp == null || pp.ContainsKey("disambiguation")) return null; string id = Str(pp, "wikibase_item"), title = Str(p, "title"), url = Str(p, "fullurl"); if (id == null || title == null || url == null) return null;
+            // Only the facts that are needed, side by side: everything known about a country is millions of letters.
+            var c = new Dictionary<string, object>(); bool bad = false; var jobs = f[1].Split(' ').Concat(f[2] == "" ? new string[0] : new[] { f[2].Split(' ')[0] }).Concat(f[3] == "AGE" ? new[] { "P570" } : new string[0]).Select(k => { var t = new Thread(() => { try { object v; var got = In(Json(data, new Dictionary<string, string> { { "action", "wbgetclaims" }, { "entity", id }, { "property", k }, { "format", "json" } }, null), "claims"); if (got != null && got.TryGetValue(k, out v)) lock (c) c[k] = v; } catch (Exception) { bad = true; } }); t.Start(); return t; }).ToList(); foreach (var t in jobs) t.Join(); if (bad) return null;
+            // The preferred facts, or else all that still hold.
+            string asOf = ""; Func<Dictionary<string, object>, string> year = x => { var p5 = Rows(In(x, "qualifiers"), "P585").FirstOrDefault(); return Str(In(In(p5, "datavalue"), "value"), "time") ?? ""; };
+            Func<string, List<object>> get = k => { var l = Rows(c, k).Where(x => Str(x, "rank") != "deprecated" && (!x.ContainsKey("qualifiers") || !In(x, "qualifiers").ContainsKey("P582"))).ToList(); var best = l.Where(x => Str(x, "rank") == "preferred").ToList(); if (k == "P1082" && l.Count > 0) { var fresh = l.OrderByDescending(x => year(x), StringComparer.Ordinal).First(); if (year(fresh) != "") { best = new List<Dictionary<string, object>> { fresh }; asOf = year(fresh).Substring(1, 4); } } return (best.Count == 0 ? l : best).Select(x => { var d = In(In(x, "mainsnak"), "datavalue"); object v; return d != null && d.TryGetValue("value", out v) ? v : null; }).Where(x => x != null).ToList(); };
+            var val = f[1].Split(' ').Select(get).FirstOrDefault(x => x.Count > 0); if (val == null) return null;
+            string name = (Regex.IsMatch(q, "\\bthe " + Regex.Escape(s), O) && !title.ToLower().StartsWith("the ") ? "the " : "") + Regex.Replace(title, @" \(.*\)$", ""), say; Func<string, string> up = x => x.StartsWith("the ") ? "T" + x.Substring(1) : x; var a = val[0] as Dictionary<string, object>; var z = val[val.Count - 1] as Dictionary<string, object>; if (a == null) return null;
+            if (a.ContainsKey("time")) {
+                DateTime? d; string t = Day(Str(a, "time"), Convert.ToInt32(a["precision"]), out d); if (t == null) return null;
+                if (f[3] == "AGE") { if (d == null) return null; if (get("P570").Count > 0) { var g0 = get("P570")[0] as Dictionary<string, object>; DateTime? d2; string t2 = Day(Str(g0, "time"), Convert.ToInt32(g0["precision"]), out d2); if (d2 == null) return null; int n2 = d2.Value.Year - d.Value.Year; if (d.Value.AddYears(n2) > d2.Value) n2--; return new Note { Title = title, Url = url, Text = name + " died on " + t2 + ", aged " + n2 + "." }; } int n = DateTime.Now.Year - d.Value.Year; if (d.Value.AddYears(n) > DateTime.Now) n--; return new Note { Title = title, Url = url, Text = name + " is " + n + ", born on " + t + "." }; }
+                say = f[3].Replace(" V.", " " + t + "."); if (d == null) say = say.Replace(" on " + t, " in " + t);
+            } else if (z != null && z.ContainsKey("amount")) {
+                double n; if (!double.TryParse(Str(z, "amount"), NumberStyles.Any, CultureInfo.InvariantCulture, out n)) return null; bool folk = f[1] == "P1082"; string u;
+                if (!new Dictionary<string, string> { { "Q11573", "metres" }, { "Q174728", "centimetres" }, { "Q3710", "feet" }, { "Q828224", "kilometres" }, { "Q253276", "miles" }, { "1", "" } }.TryGetValue((Str(z, "unit") ?? "").Split('/').Last(), out u) || u == "" && !folk) return null;
+                Func<double, string, string> w = (x, k) => x.ToString(k, CultureInfo.InvariantCulture); say = f[3].Replace("V", (folk && n >= 1e9 ? w(n / 1e9, "0.00") + " billion" : folk && n >= 1e6 ? w(n / 1e6, "0.0") + " million" : w(n, "#,0.##")) + (u == "" ? "" : " " + u)).Replace("Y.", asOf == "" ? "." : ", counted in " + asOf + ".");
+            } else {
+                var ids = val.Take(3).Select(x => Str(x as Dictionary<string, object>, "id")).ToList(); if (ids.Any(x => x == null)) return null; string post = null, want = "";
+                if (f[2] != "") { int cut = f[2].IndexOf(' '); want = f[2].Substring(cut + 1); var o = get(f[2].Substring(0, cut)).FirstOrDefault() as Dictionary<string, object>; if (o == null) return null; post = Str(o, "id"); }
+                var all = In(Json(data, new Dictionary<string, string> { { "action", "wbgetentities" }, { "ids", string.Join("|", post == null ? ids : ids.Concat(new[] { post })) }, { "props", "labels" }, { "languages", "en|mul" }, { "format", "json" } }, null), "entities");
+                Func<string, string> label = x => { var l = In(In(all, x), "labels"); if (l == null) return null; var e = l.ContainsKey("en") ? In(l, "en") : l.ContainsKey("mul") ? In(l, "mul") : null; return e == null ? null : Str(e, "value"); };
+                if (post != null && !(label(post) ?? "").ToLower().Contains(want)) return want == "president" && label(post) != null && label(ids[0]) != null ? new Note { Title = title, Url = url, Text = up(name + " doesn't have a president. Its head of state is " + label(ids[0]) + ".") } : null; var g = ids.Select(label).ToList(); if (g.Any(x => x == null)) return null;
+                say = f[3].Replace("V", g.Count < 2 ? g[0] : string.Join(", ", g.Take(g.Count - 1)) + " and " + g.Last()); if (f[1] == "P61") say = name + " is credited to " + say.Substring(3);
+            }
+            return new Note { Title = title, Url = url, Text = up(say.StartsWith("T ") ? name + say.Substring(1) : new Regex(@"\bT\b").Replace(say, name.Replace("$", "$$"), 1)).Replace("..", ".") };
+        } catch (Exception) { return null; }
+    }
+    /// "+1945-09-02T00:00:00Z" as words. The date is only there when the day is known.
+    static string Day(string t, int p, out DateTime? d) {
+        d = null; var m = Regex.Match(t ?? "", @"^\+0*(\d{1,4})-(\d\d)-(\d\d)"); if (p < 9 || !m.Success) return null; if (p < 11) return m.Groups[1].Value;
+        DateTime x; if (!DateTime.TryParseExact(m.Groups[1].Value.PadLeft(4, '0') + "-" + m.Groups[2].Value + "-" + m.Groups[3].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out x)) return null; d = x; return x.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+    }
+    /// "What is a black hole", "who was Marie Curie", "tell me about volcanoes": the thing itself, or null when it's any other kind of question.
+    public static string Subject(string q) {
+        var m = Regex.Match(q.Replace('\u2019', '\''), @"^(?:please |can you |could you )?(?:(?:what|who)(?:'s|s| is| are| was| were)|(?:tell me|what do you know) about|explain|define) (?:an? |the )?(.+?)[?.! ]*$", O); if (!m.Success) return null;
+        string x = m.Groups[1].Value; if (Regex.IsMatch(x, @"\b(?:of|in|on|at|for|to|by|from|with|and|or|than|between|what|why|how|when|where|who|which|if|is|are|do|does|current|currently|latest|best|new|next|now|today|wrong|up|happening|going|difference|most|first|last|biggest|largest|president|minister|price|capital|population|weather|time)\b", O)) return null;
+        int n = Words(x).Count; return n >= 1 && n <= 4 ? x : null;
+    }
+    /// The first lines of the page about that thing. This is the quickest answer there is, and it needs no AI.
+    static Note Opening(string q) {
+        string s = Subject(q); if (s == null) return null;
+        try {
+            var p = Rows(In(Wiki("prop", "extracts|info|pageprops", "ppprop", "disambiguation", "inprop", "url", "explaintext", "1", "exintro", "1", "redirects", "1", "titles", s), "query"), "pages").FirstOrDefault(); if (p == null || p.ContainsKey("pageprops")) return null;
+            string t = Str(p, "title"), u = Str(p, "fullurl"), x = Str(p, "extract"); if (t == null || u == null || x == null) return null;
+            var k = new HashSet<string>(Words(s).Select(Stem)); var w = new HashSet<string>(Words(Regex.Replace(t, @" \(.*\)$", "")).Select(Stem)); if (!(k.IsSubsetOf(w) || w.Count > 0 && w.IsSubsetOf(k))) return null;
+            for (int i = 0; i < 3; i++) x = Regex.Replace(x, @"\s*\([^()]*\)", ""); var l = Voice.Pieces(x.Split('\n')[0], false); if (l.Count == 0 || l[0].Length <= 30) return null;
+            return new Note { Title = t, Url = u, Text = l.Count > 1 && l[0].Length + l[1].Length < 330 ? l[0] + " " + l[1] : l[0] };
+        } catch (Exception) { return null; }
+    }
     /// The best Wikipedia pages for a question, cut down to the parts that talk about it.
     static List<Note> Encyclopedia(string q, int room) {
         var key = Words(q); if (key.Count == 0) return new List<Note>();
         // Four requests in all: the openings of the best pages, found two ways, then all of the top two.
         Func<string, List<string[]>> search = s => Pages("generator", "search", "gsrsearch", Cut(s, 290), "gsrlimit", "3", "exintro", "1", "exlimit", "max");
         // The whole question and just its main words find different pages, so take the best of both.
-        var a = search(q); var b = search(string.Join(" ", key)); var hits = new List<string[]>(); for (int i = 0; i < 3; i++) foreach (var l in new[] { a, b }) if (i < l.Count && !hits.Any(h => h[0] == l[i][0])) hits.Add(l[i]);
+        List<string[]> b = null; var two = new Thread(() => { try { b = search(string.Join(" ", key)); } catch (Exception) { } }); two.Start(); var a = search(q); two.Join(); if (b == null) b = new List<string[]>(); var hits = new List<string[]>(); for (int i = 0; i < 3; i++) foreach (var l in new[] { a, b }) if (i < l.Count && !hits.Any(h => h[0] == l[i][0])) hits.Add(l[i]);
         string first = hits.Count > 0 ? hits[0][0] : null;   // Wikipedia's own top pick for the whole question
         // Read all of the first page, and of the one whose name fits the question best: "2026 World Cup", not "2026 World Cup Group A".
         Func<string, double> fit = t => { var w = Words(t).Distinct().ToList(); int n = w.Count(key.Contains); return n - 0.6 * (w.Count - n); };
@@ -87,7 +174,7 @@ public static class Web {
         // "the capital of France", "who wrote Romeo and Juliet": unless a page is about just that, the named thing's own page knows best.
         var place = Regex.Match(q, @"\b(?:of|wrote|painted|invented|discovered|composed|directed|made|created|founded|built|designed) (?:the )?(\p{Lu}[\p{L}'\u2019-]*(?: (?:(?:and|of|the|in|a|for|to) )*\p{Lu}[\p{L}'\u2019-]*)*)[?.! ]*$");
         if (place.Success && (hits.Count == 0 || fit(hits[0][0]) < 2 && hits[0][0] != place.Groups[1].Value)) try { var p = Pages("titles", place.Groups[1].Value, "exintro", "1"); if (p.Count > 0) { hits.RemoveAll(h => h[0] == p[0][0]); hits.Insert(0, p[0]); } } catch (Exception) { }
-        for (int i = 0; i < Math.Min(2, hits.Count); i++) try { var full = Pages("titles", hits[i][0]); if (full.Count > 0) hits[i] = full[0]; } catch (Exception) { }
+        var whole = Enumerable.Range(0, Math.Min(2, hits.Count)).Select(i => { string[] got = hits[i]; var t = new Thread(() => { try { var full = Pages("titles", got[0]); if (full.Count > 0) got = full[0]; } catch (Exception) { } }); t.Start(); return (Action)(() => { t.Join(); hits[i] = got; }); }).ToList(); foreach (var w in whole) w();
         var parts = new List<Part>(); var notes = new List<Note>(); int rank = 0;
         foreach (var h in hits.Take(4)) {
             notes.Add(new Note { Title = h[0], Url = h[1] }); double low = rank++ * 0.4 - Words(h[0]).Select(Stem).Distinct().Count(x => key.Select(Stem).Contains(x)) * 0.4; int k = 0;

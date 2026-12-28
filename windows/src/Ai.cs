@@ -67,12 +67,14 @@ public static class Ai {
             var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); key = Guid.NewGuid().ToString("N");
             var i = new ProcessStartInfo(Server, "-m \"" + At(m.Name) + "\" --host 127.0.0.1 --port " + port + " -c 2048 -np 1 -t " + Math.Max(2, Environment.ProcessorCount / 2) + " --jinja --cache-ram 0 --ctx-checkpoints 1 --reasoning-budget 0 --no-webui") { UseShellExecute = false, CreateNoWindow = true };
             i.EnvironmentVariables["LLAMA_API_KEY"] = key;
-            server = Process.Start(i); try { server.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
+            server = Process.Start(i); try { server.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception) { }
             if (job == IntPtr.Zero) { job = CreateJobObject(IntPtr.Zero, null); var b = new byte[IntPtr.Size == 8 ? 144 : 112]; BitConverter.GetBytes(0x2000).CopyTo(b, 16); SetInformationJobObject(job, 9, b, b.Length); } AssignProcessToJobObject(job, server.Handle);
             for (int n = 0; n < 240; n++) { if (server.HasExited) throw new Exception("The AI couldn't start on this PC."); try { var q = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/health"); q.Proxy = null; q.Timeout = 1000; using (q.GetResponse()) return; } catch (WebException) { Thread.Sleep(250); } }
             Stop(); throw new Exception("The AI took too long to start.");
         }
     }
+    /// Starts the AI as soon as you call me, so it's ready when you've finished asking.
+    public static void Warm() { if (Ready) ThreadPool.QueueUserWorkItem(z => { try { Start(); if (idle != null) idle.Dispose(); idle = new Timer(y => { if (asking == 0) Stop(); }, null, 240000, Timeout.Infinite); } catch (Exception) { } }); }
     public static void Stop() { try { if (server != null && !server.HasExited) server.Kill(); } catch (Exception) { } server = null; }
     public static double ServerMb { get { if (server == null) return 0; server.Refresh(); return server.PeakWorkingSet64 / 1048576.0; } }
 

@@ -137,7 +137,10 @@ final class Brain: ObservableObject {
     @Published var looking = false
     private var memory = ""   // said first when an answer didn't come from the web
     @Published var hearing: String?   // what you're saying right now, or nil when I'm not listening
-    @Published var thinking = false
+    @Published var thinking = false { didSet { if oldValue, !thinking, let w = waiting { waiting = nil; DispatchQueue.main.async { self.submit(w, spoken: true) } } } }
+    private var waiting: String?, spoken = false, start = 0   // what you said while I was still writing the last answer
+    /// Speaks the answer as it's being written, one sentence at a time.
+    private func live() { if thinking, Voice.on || Voice.trace != nil, tongue == nil, start <= lines.count { Voice.follow(lines[start...].filter { !$0.me }.map(\.text).joined(separator: "\n"), done: false) } }
     let store: Store, life: Life
     var trick: ((String) -> Void)?, say: ((String) -> Void)?
     var openURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
@@ -208,19 +211,19 @@ final class Brain: ObservableObject {
     // MARK: doing
 
     private var tongue: String?   // the language you asked in, when it wasn't English
-    func submit(_ raw: String, asked: String? = nil) {
+    func submit(_ raw: String, asked: String? = nil, spoken: Bool = false) {
         var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty || thinking { return }
+        if t.isEmpty { return }; if thinking { if spoken { waiting = t }; return }; self.spoken = spoken
         if asked == nil { tongue = Tongue.of(t) }
         if asked == nil, let l = tongue {
             thinking = true
             Task { @MainActor in
                 let e = await Tongue.english(t, l); thinking = false
-                if let e { submit(e, asked: t) } else { tongue = nil; lines.append(Line(me: true, text: t)); lines.append(Line(me: false, text: Tongue.missing(l))) }
+                if let e { submit(e, asked: t, spoken: spoken) } else { tongue = nil; lines.append(Line(me: true, text: t)); lines.append(Line(me: false, text: Tongue.missing(l))) }
             }
             return
         }
-        Voice.stop(); Voice.warm(); let start = lines.count + 1
+        Voice.next(); Voice.warm(); let start = lines.count + 1; self.start = start
         let said = asked ?? t; var quietly = false   // true when the answer is private, so only the question is kept
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }
@@ -243,6 +246,7 @@ final class Brain: ObservableObject {
             }
         }
         thinking = true
+        if spoken, Voice.on, tongue == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if self.thinking, self.start == start { Voice.filler() } } }
         Task { @MainActor in
             do {
                 if Rules.parse(t) == nil, let w = await Past.whole(t) { t = w }
@@ -251,11 +255,11 @@ final class Brain: ObservableObject {
                     case .act(.mac(let k, let x, _)) where Brain.slow.contains(k): if !["weather", "brief", "status"].contains(k) { quietly = true }; lines.append(Line(me: false, text: await more(k, x)))
                     case .act(let a): let r = perform(a); if !r.isEmpty { lines.append(Line(me: false, text: r)) }
                     case .question(let q):
-                        memory = ""; if Web.on, Web.wants(q), Past.recent().isEmpty || !Past.leans(q), await fromWeb(q) { continue }
+                        memory = ""; if Web.on, Web.wants(q), !(AppleAI.problem == nil && Web.timeless(q)), Past.recent().isEmpty || !Past.leans(q), await fromWeb(q) { continue }
                         if let why = AppleAI.problem { throw Problem(why: why) }
                         lines.append(Line(me: false, text: "")); let i = lines.count - 1, before = Past.context(q, life.s.memories ?? [])
                         do {
-                            try await AppleAI.limited(60) { try await AppleAI.answer(q, before: before) { x in DispatchQueue.main.async { if i < self.lines.count { self.lines[i].text = self.memory + x } } } }
+                            try await AppleAI.limited(60) { try await AppleAI.answer(q, before: before) { x in DispatchQueue.main.async { if i < self.lines.count { self.lines[i].text = self.memory + x; self.live() } } } }
                         } catch { if i < lines.count, lines[i].text.isEmpty { lines.remove(at: i) }; throw error }
                     }
                 }
@@ -286,7 +290,7 @@ final class Brain: ObservableObject {
             read(from, l)
         }
     }
-    private func read(_ from: Int, _ l: String? = nil) { if Voice.on, from <= lines.count { Voice.say(lines[from...].filter { !$0.me }.map(\.text).joined(separator: "\n"), l) } }
+    private func read(_ from: Int, _ l: String? = nil) { if Voice.on || Voice.trace != nil, from <= lines.count { let x = lines[from...].filter { !$0.me }.map(\.text).joined(separator: "\n"); if let l { Voice.say(x, l) } else { Voice.follow(x, done: true) } } }
 
     static let slow: Set<String> = ["diary", "mail", "weather", "brief", "clip", "clipsum", "screen", "look", "status"]
     /// The skills that take a moment: they look something up, or read what's in front of you.
@@ -338,7 +342,7 @@ final class Brain: ObservableObject {
         }
         if f.ready == nil, f.notes.isEmpty { memory = "I didn't find that online, so this is from memory. "; return false }
         lines.append(Line(me: false, text: f.ready ?? "")); let i = lines.count - 1
-        func show(_ x: String) { if i < lines.count { lines[i].text = x } }
+        func show(_ x: String) { if i < lines.count { lines[i].text = x; live() } }
         if f.ready == nil {
             // Without Apple's AI, or if it stumbles, the page's own words are still an answer.
             var a: String? = "The closest I found: " + (f.notes[0].text.split(separator: "\n").first ?? "")

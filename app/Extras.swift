@@ -179,7 +179,7 @@ final class Ear {
         let w = c.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }).map(String.init)
         guard let l = w.last else { return 8 }
         if ["and", "or", "but", "to", "the", "a", "an", "of", "for", "with", "in", "on", "at", "my", "your", "is", "are", "that", "because", "if", "from", "about", "so", "um", "uh", "er", "like", "please"].contains(l) && w.count < 40 { return l == "please" ? 0.8 : 2.2 }
-        return w.count == 1 && !["stop", "help", "thanks", "cancel", "nothing", "pause", "yes", "no"].contains(l) ? 1.3 : 0.8
+        return w.count == 1 && !["stop", "help", "thanks", "cancel", "nothing", "pause", "yes", "no"].contains(l) ? 1.3 : 0.6
     }
     static func enough(_ c: String) -> Bool { c.lowercased().range(of: "^(?:please )?(?:stop|stop (?:it|talking)|never ?mind|cancel|that's (?:all|it)|nothing|thanks|thank you(?: so much| very much)?|no thanks|no thank you|be quiet|quiet|shut up|okay thanks|ok thanks|bye|goodbye)[.! ]*$", options: .regularExpression) != nil }
 
@@ -242,7 +242,7 @@ final class Ear {
     private func begin(_ byName: Bool, _ old: [AVAudioPCMBuffer] = [], _ sure: Bool = true, _ me: Bool = true) {
         guard let l = line else { return }; if wake == nil { if !awake { l.forget() } } else if awake, last != "" { fresh() } else if current < 0 { current = l.id }
         work.async { if let l = self.now { for x in old { l.add(x) } }; self.before = []; self.open = true }; prepare()
-        owed = !me; last = ""; awake = true; called = byName; since = Date(); changed = Date(); maybe = byName && !sure; if maybe { return }; words(""); if byName { woke() }; Voice.warm()
+        owed = !me; last = ""; awake = true; called = byName; since = Date(); changed = Date(); maybe = byName && !sure; if maybe { return }; words(""); if byName { woke() }; Voice.warm(); AppleAI.warmUp()
     }
     private func close() { awake = false; ending = false; last = ""; words(nil); if wake != nil { work.async { self.open = false }; fresh() } else { line?.forget() }; if once { once = false; if !Ear.on { stop() } } }
     private func said(_ t: String) -> String { called ? Ear.after(t) : Ear.command(t) ?? t }
@@ -259,7 +259,7 @@ final class Ear {
         if c.filter(\.isLetter).count < 2 { if still > (called ? 7 : 8) { close() }; return }
         // My own last words, still ringing in the room.
         if !called, !Voice.saying.isEmpty, Date().timeIntervalSince(since) < 2, Voice.saying.lowercased().contains(c.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .,!?"))) { return }
-        let need = Ear.pause(c); if still > need && (line?.still ?? 9) > min(need, 0.7) || still > need + 0.8 { 
+        let need = Ear.pause(c); if still > need && (line?.still ?? 9) > min(need, 0.6) || still > need + 0.8 { 
             // The reader may still be holding the last word, so it finishes before I act.
             guard wake != nil, let l = line, !ending else { if !ending { act(c) }; return }; ending = true; let id = current
             let go = { [weak self] in guard let self, self.ending, id == self.current else { return }; self.ending = false; self.act(self.said(self.last)) }

@@ -101,7 +101,7 @@ Three steps, fastest first:
 
 Whatever step understands you, the result is always one of a fixed list of skills. The AI never runs commands of its own, and nothing it reads online can make it do something.
 
-**Looking things up:** facts and news come from Wikipedia, with no account needed. To search the whole web, add your own [Brave Search key](https://brave.com/search/api/) in the **Setup** tab on a Mac or the **AI** tab on Windows. Brave asks for a card and may charge you if you go past its free monthly credit. I tested that part with a stand-in for Brave, not a real key, so please tell me how it goes.
+**Looking things up:** facts and news come from Wikipedia and [Wikidata](https://www.wikidata.org), with no account needed. It starts speaking as soon as the first sentence is ready. To search the whole web, add your own [Brave Search key](https://brave.com/search/api/) in the **Setup** tab on a Mac or the **AI** tab on Windows. Brave asks for a card and may charge you if you go past its free monthly credit. I tested that part with a stand-in for Brave, not a real key, so please tell me how it goes.
 
 **How good is it?** On 30 requests it had never seen, the Windows version got 25 right and the Mac version 26. I then fixed what it missed. When it gets yours wrong, [tell me the sentence](https://github.com/DevadathanBijunath/sarathi/issues/new/choose) or teach it yourself.
 

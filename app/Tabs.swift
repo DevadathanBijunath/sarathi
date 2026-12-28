@@ -142,7 +142,7 @@ struct WebCard: View {
     var body: some View {
         Card {
             Toggle("Look up questions online", isOn: $on).toggleStyle(.switch).controlSize(.mini)
-            Text("General questions and news go to Wikipedia. Turn this off to keep every question on this Mac.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("General questions and news go to Wikipedia and Wikidata. Turn this off to keep every question on this Mac.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if on {
                 if saved { HStack { Text("Also searching the whole web with Brave."); Spacer(); Button("Remove key") { Web.save("") } } }
                 else {

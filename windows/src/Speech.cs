@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -168,29 +169,53 @@ public static class Voice {
         return Regex.Replace(Regex.Replace(s, "[\u2022\u23F0\u266A\u201C\u201D\"*_#`\uFE0F]|[\uD83C-\uD83E][\uDC00-\uDFFF]", ""), "[ \t]{2,}", " ").Trim();
     }
     /// One sentence at a time, so talking starts almost at once. A long first sentence is cut at a comma.
-    public static List<string> Pieces(string s) {
+    public static List<string> Pieces(string s, bool first = true) {
         var o = new List<string>();
         foreach (var l in Clean(s).Split('\n')) foreach (var y in Regex.Split(l.Trim(), @"(?<=[a-z0-9)%][.!?])\s+(?=\S)|(?<=[A-Z]{2}[.!?])\s+(?=[A-Z])")) {
             string x = y.Trim(); if (!x.Any(char.IsLetterOrDigit)) continue; string p = o.LastOrDefault();
             if (p != null && (x.Length < 12 && p.Length < 60 || Regex.IsMatch(p, @"\b(?:Dr|Mr|Mrs|Ms|St|Prof|vs|etc|No|approx)\.$"))) o[o.Count - 1] = p + " " + x; else o.Add(x);
         }
-        if (o.Count > 0 && o[0].Length > 70) { int c = o[0].IndexOf(','); if (c > 15 && o[0].Length - c > 15) { string f = o[0]; o[0] = f.Substring(0, c + 1); o.Insert(1, f.Substring(c + 1).Trim()); } }
+        if (first && o.Count > 0 && o[0].Length > 70) { int c = o[0].IndexOf(','); if (c > 15 && o[0].Length - c > 15) { string f = o[0]; o[0] = f.Substring(0, c + 1); o.Insert(1, f.Substring(c + 1).Trim()); } }
         return o;
     }
     public static void Say(string s) {
-        if (Quiet) return; Stop(); if (s.Length > 900) s = s.Substring(0, 900); Saying = Clean(s);
+        Stop(); hushed = false; if (Quiet) return; if (s.Length > 900) s = s.Substring(0, 900); Saying = Clean(s);
         if (!Pack.Ready) { try { if (mouth == null) mouth = new System.Speech.Synthesis.SpeechSynthesizer(); mouth.SpeakAsync(Saying); } catch (Exception) { } return; }
         int mine = turn; var all = Pieces(s); if (all.Count == 0) return; busy = mine + 1; new Thread(() => Speak(all, mine)) { IsBackground = true }.Start();
+    }
+    // --- an answer that's spoken while it's still being written
+    static BlockingCollection<string> line; static string told = ""; static bool hushed; static readonly object talk = new object(); public static Action<string> Trace;
+    static string Letters(string s) { return new string(s.ToLower().Where(char.IsLetterOrDigit).ToArray()); }
+    /// What follows `old` in `t`, going by letters and numbers only. Null when `t` doesn't start with it.
+    public static string Rest(string t, string old) {
+        string o = Letters(old), l = t.ToLower(); int k = 0, i = 0; for (; k < o.Length && i < l.Length; i++) if (char.IsLetterOrDigit(l[i])) { if (l[i] != o[k]) return null; k++; } return k < o.Length ? null : t.Substring(i).Trim(' ', '.', ',', '!', '?', '\n');
+    }
+    /// A new request: whatever I was saying ends, and I may speak again.
+    public static void Next() { lock (talk) { Stop(); hushed = false; } }
+    /// Speaks an answer sentence by sentence while it's still being written. Give it everything so far; `done` when that's all of it.
+    public static void Follow(string s, bool done) {
+        lock (talk) {
+            if (hushed || Quiet && Trace == null) return; if (!Pack.Ready && Trace == null) { if (done) Say(s); return; }
+            string t = Clean(s.Length > 900 ? s.Substring(0, 900) : s), more = Rest(t, told); if (more == null) { if (done) Say(s); return; }   // it was rewritten, so start again
+            var p = Pieces(more, told == ""); if (!done && p.Count > 0) p.RemoveAt(p.Count - 1);   // the last sentence may not be finished
+            foreach (var x in p) { Put(x); told += x + " "; Saying = told; }
+            if (done) { if (line != null) line.CompleteAdding(); line = null; told = ""; }
+        }
+    }
+    /// A few words straight away, when the answer will take a moment.
+    public static void Filler() { lock (talk) { if (hushed || told != "" || Talking || Quiet || !Pack.Ready) return; string x = new[] { "Let me check.", "One second.", "Let me see." }[Environment.TickCount / 1000 % 3]; Put(x); Saying = x; } }
+    static void Put(string x) {
+        if (Trace != null) { Trace(x); return; } if (line == null) { Stop(); var l = line = new BlockingCollection<string>(); int mine = turn; busy = mine + 1; new Thread(() => Speak(l.GetConsumingEnumerable(), mine)) { IsBackground = true }.Start(); } line.Add(x);
     }
     /// Loads the voice early, so it's ready by the time there's an answer.
     public static void Warm() { if (Pack.Ready && !Quiet) ThreadPool.QueueUserWorkItem(z => { lock (gate) if (speaker == IntPtr.Zero) { speaker = Native.Speaker(); int r; if (speaker != IntPtr.Zero) Native.Say(speaker, "Hi.", Who, out r); } if (rest != null) rest.Dispose(); rest = new Timer(y => Sleep(), null, 300000, Timeout.Infinite); }); }
     static short[] Sound(string p, out int rate) {
         lock (gate) {
             rate = 44100; if (speaker == IntPtr.Zero) speaker = Native.Speaker(); if (speaker == IntPtr.Zero) return null; var x = Native.Say(speaker, p, Who, out rate); if (x == null) return null;
-            int i = 0, j = x.Length - 1; while (i < j && Math.Abs(x[i]) < 0.01) i++; while (j > i && Math.Abs(x[j]) < 0.01) j--; i = Math.Max(0, i - 800); j = Math.Min(x.Length - 1, j + 1500); var o = new short[j - i + 1 + rate / 7]; for (int k = i; k <= j; k++) o[k - i] = (short)(Math.Max(-1, Math.Min(1, x[k])) * 32767); return o;
+            int i = 0, j = x.Length - 1; while (i < j && Math.Abs(x[i]) < 0.01) i++; while (j > i && Math.Abs(x[j]) < 0.01) j--; i = Math.Max(0, i - 800); j = Math.Min(x.Length - 1, j + 1500); var o = new short[j - i + 1 + rate / 7]; for (int k = i; k <= j; k++) o[k - i] = (short)(Math.Max(-1, Math.Min(1, x[k])) * (mute ? 0 : 32767)); return o;
         }
     }
-    static void Speak(List<string> all, int mine) {
+    static void Speak(IEnumerable<string> all, int mine) {
         IntPtr h = IntPtr.Zero; int size = Marshal.SizeOf(typeof(WaveHeader)); var sent = new List<IntPtr>(); bool whole = false;
         try {
             foreach (var p in all) {
@@ -205,8 +230,20 @@ public static class Voice {
         }
     }
     static void Sleep() { if (busy != 0) return; lock (gate) if (speaker != IntPtr.Zero) { Native.CloseSpeaker(speaker); speaker = IntPtr.Zero; } }   // gives the memory back
-    public static void Stop() { turn++; busy = 0; Saying = ""; if (mouth != null) mouth.SpeakAsyncCancelAll(); }
+    public static void Stop() { lock (talk) { if (line != null) { if (told != "") hushed = true; line.CompleteAdding(); line = null; } told = ""; } turn++; busy = 0; Saying = ""; if (mouth != null) mouth.SpeakAsyncCancelAll(); }
     public static bool Talking { get { return busy != 0 || mouth != null && mouth.State == System.Speech.Synthesis.SynthesizerState.Speaking; } }
+    static bool mute;
+    /// SARATHI.exe --follow voice-folder : speaks silently while the words are still coming, then once more with an interruption.
+    public static int FollowTest() {
+        mute = true; int ends = 0; Finished = () => ends++; var w = "The sky looks blue because the air spreads blue light around. Red light goes straight through instead. That is why sunsets look red.".Split(' ');
+        foreach (bool cut in new[] { false, true }) {
+            Next(); lock (gate) if (speaker == IntPtr.Zero) speaker = Native.Speaker(); var t = Stopwatch.StartNew(); bool loud = false; ends = 0; if (!cut) Filler();
+            for (int i = 0; i < w.Length; i++) { Follow(string.Join(" ", w.Take(i + 1)), false); Thread.Sleep(60); if (cut && i == 18) Stop(); if (cut && i > 18 && Talking) loud = true; }
+            double wrote = t.Elapsed.TotalSeconds; Follow(string.Join(" ", w), true); while (Talking && t.Elapsed.TotalSeconds < 40) Thread.Sleep(20); Thread.Sleep(100);
+            Console.WriteLine(cut ? "interrupted: " + (loud || ends > 0 ? "WRONG, it kept talking" : "stayed quiet") : "last word written " + wrote.ToString("0.0") + "s, stopped " + t.Elapsed.TotalSeconds.ToString("0.0") + "s, finished " + ends + " time(s)");
+        }
+        return 0;
+    }
     /// SARATHI.exe --say voice-folder out.wav text : writes the natural voice to a file and prints how long it took.
     public static int Test(string f, string text) {
         var t = Stopwatch.StartNew(); double first = 0, len = 0; var all = new List<short>(); int rate = 44100;
@@ -281,7 +318,7 @@ public class Talk : IDisposable {
     public static double Pause(string c) {
         var w = Regex.Matches(c.ToLower(), "[a-z0-9']+").Cast<Match>().Select(m => m.Value).ToList(); if (w.Count == 0) return 8; string l = w[w.Count - 1];
         if (new[] { "and", "or", "but", "to", "the", "a", "an", "of", "for", "with", "in", "on", "at", "my", "your", "is", "are", "that", "because", "if", "from", "about", "so", "um", "uh", "er", "like" }.Contains(l) && w.Count < 40) return 2.2;
-        return w.Count == 1 && !new[] { "stop", "help", "thanks", "cancel", "nothing", "pause", "yes", "no", "please" }.Contains(l) ? 1.3 : 0.8;
+        return w.Count == 1 && !new[] { "stop", "help", "thanks", "cancel", "nothing", "pause", "yes", "no", "please" }.Contains(l) ? 1.3 : 0.6;
     }
     public static bool Enough(string c) { return Regex.IsMatch(c.Trim(), @"^(?:please )?(?:stop|stop (?:it|talking)|never ?mind|cancel|that's (?:all|it)|nothing|thanks|thank you(?: so much| very much)?|no thanks|no thank you|be quiet|quiet|shut up|okay thanks|ok thanks|bye|goodbye)[.! ]*$", RegexOptions.IgnoreCase); }
 

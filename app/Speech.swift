@@ -96,7 +96,9 @@ enum Voice {
     static let names = ["Aria", "Bella", "Clara", "Dana", "Ella", "Adam", "Ben", "Carl", "Dan", "Evan"]
     static var on: Bool { UserDefaults.standard.bool(forKey: "talks") }
     static var who: Int { min(max(UserDefaults.standard.integer(forKey: "voiceWho"), 0), 9) }
-    static var talking: Bool { left > 0 || mouth.isSpeaking }
+    static var talking: Bool { left > 0 || mouth.isSpeaking || writing && told != "" }
+    // An answer that's spoken while it's still being written.
+    private static var writing = false, told = "", hushed = false; static var trace: ((String) -> Void)?
     private(set) static var saying = ""   // so I don't answer my own voice
     static var finished: () -> Void = {}
 
@@ -108,18 +110,49 @@ enum Voice {
         return String(t.unicodeScalars.filter { !($0.properties.isEmojiPresentation || $0.value == 0xFE0F) }.map(Character.init)).replacing(#/[ \t]{2,}/#, with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
     /// One sentence at a time, so talking starts almost at once. A long first sentence is cut at a comma.
-    static func pieces(_ s: String) -> [String] {
+    static func pieces(_ s: String, first: Bool = true) -> [String] {
         var out: [String] = []
         for l in clean(s).components(separatedBy: .newlines) {
             l.enumerateSubstrings(in: l.startIndex..., options: .bySentences) { x, _, _, _ in
                 let x = (x ?? "").trimmingCharacters(in: .whitespaces); if x.contains(where: { $0.isLetter || $0.isNumber }) { if let p = out.last, x.count < 12 && p.count < 60 || p.contains(#/\b(Dr|Mr|Mrs|Ms|St|Prof|vs|etc|No|approx)\.$/#) { out[out.count - 1] = p + " " + x } else { out.append(x) } }
             }
         }
-        if let f = out.first, f.count > 70, let c = f.firstIndex(of: ","), f.distance(from: f.startIndex, to: c) > 15, f.distance(from: c, to: f.endIndex) > 15 { out[0] = String(f[...c]); out.insert(String(f[f.index(after: c)...]).trimmingCharacters(in: .whitespaces), at: 1) }
+        if first, let f = out.first, f.count > 70, let c = f.firstIndex(of: ","), f.distance(from: f.startIndex, to: c) > 15, f.distance(from: c, to: f.endIndex) > 15 { out[0] = String(f[...c]); out.insert(String(f[f.index(after: c)...]).trimmingCharacters(in: .whitespaces), at: 1) }
         return out
     }
+    private static func letters(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+    /// A new request: whatever I was saying ends, and I may speak again.
+    static func next() { stop(); hushed = false }
+    /// Speaks an answer sentence by sentence while it's still being written. Give it everything so far; `done` when that's all of it.
+    static func follow(_ s: String, done: Bool) {
+        if testing && trace == nil || hushed { if done { writing = false }; return }
+        let t = clean(String(s.prefix(900))), more = told == "" ? t : Ear.Line.rest(t, after: told)
+        if done, more == "", letters(t) != letters(told) { say(s); return }   // it was rewritten, so start again
+        var p = pieces(more, first: told == ""); if !done { p = Array(p.dropLast()) }   // the last sentence may not be finished
+        writing = !done; if !p.isEmpty { told += p.joined(separator: " ") + " "; saying = told; p.forEach(queue) }
+        if done { let any = told != ""; told = ""; if any, left == 0, !mouth.isSpeaking { finished(); sleepSoon() } }
+    }
+    /// A few words straight away, when the answer will take a moment.
+    static func filler() { if hushed || told != "" || talking { return }; let x = ["Let me check.", "One second.", "Let me see."].randomElement()!; saying = x; writing = true; queue(x) }
+    private static func queue(_ p: String) {
+        if let trace { trace(p); return }
+        guard Pack.ready else { mouth.speak(AVSpeechUtterance(string: p)); return }
+        let mine = turn; left += 1
+        work.async { guard mine == now() else { return }; let b = make(p, who, "en"); DispatchQueue.main.async { guard mine == turn else { return }; if let b { play(b, mine) } else { over(mine) } } }
+    }
+    /// `SARATHI --follow`: speaks silently while the words are still coming, then once more with an interruption.
+    static func followTest() async {
+        guard Pack.ready else { print("no voice here"); return }; engine.mainMixerNode.outputVolume = 0; var ends = 0; finished = { ends += 1 }
+        let w = "The sky looks blue because the air spreads blue light around. Red light goes straight through instead. That is why sunsets look red.".components(separatedBy: " ")
+        for cut in [false, true] {
+            next(); warm(); began = nil; let t = Date(); var first = 0.0, quiet = false; ends = 0; if !cut { filler() }
+            for i in w.indices { follow(w[...i].joined(separator: " "), done: false); try? await Task.sleep(for: .milliseconds(60)); if first == 0, let b = began { first = b.timeIntervalSince(t) }; if cut, i == 18 { stop() }; if cut, i > 18, talking || left > 0 { quiet = true } }
+            let wrote = Date().timeIntervalSince(t); follow(w.joined(separator: " "), done: true); while talking, Date().timeIntervalSince(t) < 20 { try? await Task.sleep(for: .milliseconds(20)) }
+            print(cut ? "interrupted: \(quiet || ends > 0 ? "WRONG, it kept talking" : "stayed quiet")" : String(format: "first sound %.1fs, last word written %.1fs, stopped %.1fs, finished %d time(s)", first, wrote, Date().timeIntervalSince(t), ends))
+        }
+    }
     static func say(_ s: String, _ l: String? = nil) {
-        stop(); if testing { return }; let text = String(s.prefix(900)); saying = clean(text); let lang = l ?? "en"
+        stop(); hushed = false; if testing { return }; let text = String(s.prefix(900)); saying = clean(text); let lang = l ?? "en"
         guard ["en", "es", "fr", "pt", "ko"].contains(lang), Pack.ready else {
             let u = AVSpeechUtterance(string: saying); if let l { u.voice = AVSpeechSynthesisVoice(language: l == "hi" ? "hi-IN" : l) }; mouth.speak(u); return
         }
@@ -143,13 +176,15 @@ enum Voice {
         let gap = Int(f.sampleRate * 0.14), len = j - i + 1; guard let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(len + gap)) else { return nil }
         b.frameLength = b.frameCapacity; let o = b.floatChannelData![0]; memset(o, 0, (len + gap) * 4); memcpy(o, p + i, len * 4); return b
     }
+    private static var began: Date?
     private static func play(_ b: AVAudioPCMBuffer, _ mine: Int) {
+        if began == nil { began = Date() }
         if !ready { engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: b.format); ready = true }
         if !engine.isRunning { do { engine.prepare(); try engine.start() } catch { left = 0; return } }
         player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { _ in DispatchQueue.main.async { over(mine) } }; if !player.isPlaying { player.play() }
     }
     private static func over(_ mine: Int) {
-        guard mine == turn, left > 0 else { return }; left -= 1; if left > 0 { return }
+        guard mine == turn, left > 0 else { return }; left -= 1; if left > 0 || writing { return }
         finished(); sleepSoon()
     }
     /// Gives the memory back when nobody has needed the voice for five minutes.
@@ -157,7 +192,7 @@ enum Voice {
         rest?.cancel(); let w = DispatchWorkItem { if talking { return }; engine.stop(); work.async { if let m = model { voice_close(UnsafeRawPointer(m)); model = nil } } }
         rest = w; DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: w)
     }
-    static func stop() { turn += 1; mouth.stopSpeaking(at: .immediate); if left > 0 { left = 0; player.stop() }; saying = ""; if model != nil { sleepSoon() } }
+    static func stop() { if writing, told != "" { hushed = true }; writing = false; told = ""; turn += 1; mouth.stopSpeaking(at: .immediate); if left > 0 { left = 0; player.stop() }; saying = ""; if model != nil { sleepSoon() } }
     /// `SARATHI --say out.wav text`: writes the natural voice to a file and prints how long it took.
     static func test(_ out: String, _ text: String) {
         work.sync {

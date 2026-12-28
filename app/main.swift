@@ -34,7 +34,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         store.life = life
         Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); if !self.box.isOpen { self.box.toggle() } }
         Ear.shared.words = { [weak self] t in self?.brain.hearing = t }; Voice.finished = { Ear.shared.carryOn() }
-        Ear.shared.heard = { [weak self] t in self?.brain.submit(t) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
+        Ear.shared.heard = { [weak self] t in self?.brain.submit(t, spoken: true) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
         if Ear.on, !testing { Ear.shared.set(true) }
         Remote.shared.ask = { [weak self] t in await self?.brain.fromPhone(t) ?? "" }; if !testing { Remote.shared.start() }
         store.onEvent = { [weak self] t, m, a in self?.pet.say(t, m, a) }
@@ -112,6 +112,8 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc func trickItem(_ i: NSMenuItem) { doTrick(i.representedObject as? String ?? "dance") }
     @objc func flipPet() { UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "petVisible"), forKey: "petVisible") }
     @objc func quit() { NSApp.terminate(nil) }
+    /// Quitting while a sentence is still being made would crash the voice engine as it's taken apart, so leave at once. Everything is already saved.
+    func applicationWillTerminate(_ n: Notification) { Voice.stop(); UserDefaults.standard.synchronize(); fflush(stdout); _exit(0) }
 }
 extension UserDefaults { @objc dynamic var petVisible: Bool { bool(forKey: "petVisible") } }
 
@@ -286,6 +288,20 @@ if let i = CommandLine.arguments.firstIndex(of: "--web") {
     let a = Array(CommandLine.arguments.dropFirst(i + 1))
     Task { await webTest(a); exit(0) }
     dispatchMain()
+}
+if CommandLine.arguments.contains("--follow") { setvbuf(stdout, nil, _IONBF, 0); Task { @MainActor in await Voice.followTest(); fflush(stdout); _exit(0) }; RunLoop.main.run() }
+// How long until the first words of an answer are ready to be spoken: --quick "question" ...
+if let i = CommandLine.arguments.firstIndex(of: "--quick") {
+    testing = true; setvbuf(stdout, nil, _IONBF, 0)
+    Task { @MainActor in
+        for q in CommandLine.arguments[(i + 1)...] {
+            let b = Brain(store: Store(), life: Life(prefs: UserDefaults(suiteName: "local.sarathi.test")!)), t = Date(); func at() -> String { String(format: "%.1fs", Date().timeIntervalSince(t)) }
+            var heard = ""; Voice.trace = { heard += $0 + " "; print("  ", at(), "says:", $0) }; print("Q", q); b.submit(q); while b.thinking { try? await Task.sleep(for: .milliseconds(20)) }; try? await Task.sleep(for: .milliseconds(60))
+            let whole = Voice.clean(b.lines.filter { !$0.me }.map(\.text).joined(separator: "\n")); print("  ", at(), "finished,", heard.filter(\.isLetter) == String(whole.prefix(900)).filter(\.isLetter) ? "spoken in full, once" : "WRONG spoken: \(heard) written: \(whole)")
+        }
+        exit(0)
+    }
+    RunLoop.main.run()
 }
 if let i = CommandLine.arguments.firstIndex(of: "--hear") {
     setvbuf(stdout, nil, _IONBF, 0); Task { await Ear.test(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; RunLoop.main.run()
