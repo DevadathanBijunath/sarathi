@@ -57,9 +57,9 @@ struct BoxView: View {
                         Sprite.draw(&c, Sprite.pixels(brain.thinking ? .work : .stand, t: t, color: style.tint, outfit: style.outfit.worn), at: CGPoint(x: 1, y: 4), scale: 2.1)
                     }
                 }.frame(width: 36, height: 40)
-                TextField("Ask Sarathi, or say what to do", text: $text).textFieldStyle(.plain).font(.system(size: 19)).focused($typing)
+                TextField(brain.hearing.map { $0.isEmpty ? "Listening…" : $0 } ?? "Ask Sarathi, or say what to do", text: $text).textFieldStyle(.plain).font(.system(size: 19)).focused($typing)
                     .onSubmit { brain.submit(text); text = "" }.onExitCommand(perform: close)
-                Mini("mic", "Dictate") { typing = true; NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil) }
+                Mini(brain.hearing == nil ? "mic" : "waveform", brain.hearing == nil ? "Talk to me" : "Stop listening") { typing = true; Ear.shared.tap() }
             }.padding(.horizontal, 14).padding(.vertical, 10)
             Divider().opacity(0.5)
             if !brain.lines.isEmpty {

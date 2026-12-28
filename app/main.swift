@@ -17,7 +17,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         UserDefaults.standard.register(defaults: ["petVisible": true, "phoneAlerts": true, "petWalks": true])
-        brain = Brain(store: store, life: life); box = CommandBox(brain)
+        brain = Brain(store: store, life: life); if !testing { brain.lines = Past.shown().flatMap { $0.a.isEmpty ? [Brain.Line(me: true, text: $0.q)] : [Brain.Line(me: true, text: $0.q), Brain.Line(me: false, text: $0.a)] } }; box = CommandBox(brain)
         if !testing, !box.registerShortcut() { NSLog("SARATHI: the shortcut is taken by another app") }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self; item.button?.action = #selector(clicked)
@@ -33,6 +33,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         pilot.$status.removeDuplicates().sink { [weak self] t in if !t.isEmpty { self?.pet.tell(t) } }.store(in: &subs)
         store.life = life
         Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); if !self.box.isOpen { self.box.toggle() } }
+        Ear.shared.words = { [weak self] t in self?.brain.hearing = t }; Voice.finished = { Ear.shared.carryOn() }
         Ear.shared.heard = { [weak self] t in self?.brain.submit(t) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
         if Ear.on, !testing { Ear.shared.set(true) }
         Remote.shared.ask = { [weak self] t in await self?.brain.fromPhone(t) ?? "" }; if !testing { Remote.shared.start() }
@@ -215,6 +216,11 @@ extension App {
         check("looks back at chats", Past.reply("what did we talk about today?")?.contains("Romeo") == true && Past.reply("what did I ask you about volcanoes")?.contains("can't find") == true && Past.reply("what did we talk about yesterday") == "We didn't talk yesterday." && Past.reply("what did Shakespeare say about love") == nil && Past.reply("what's the time") == nil)
         Past.add("my bank password is hunter2", "ok"); check("doesn't keep secrets", Past.turns.count == 1); _ = Past.reply("forget our chats"); check("forgets chats when asked", Past.turns.isEmpty); Past.turns = kept
         check("hears its name", Ear.command("hey Sarathi open notes") == "open notes" && Ear.command("so then hey sarah tea what time is it") == "what time is it" && Ear.command("Hey, Sarathi") == "" && Ear.command("Sarah said hey to me") == nil && Ear.command("hey Sarah how are you") == nil && Ear.command("Sarathi, open notes") == "open notes" && Ear.command("Seraphi, what time is it?") == "what time is it?" && Ear.command("I met Sarathi yesterday") == nil && Ear.command("Sarathi is my cousin") == nil && Ear.command("Sarah, how are you?") == nil)
+        check("drops the name however it's spelled", Ear.after("Hey Sarathi, open notes.") == "open notes." && Ear.after("Hey, Zara T, what time is it?") == "what time is it?" && Ear.after("Hey Saudi, open notes.") == "open notes" && Ear.after("Hayserathy, open notes") == "open notes" && Ear.after("Hey Sapy open notes") == "open notes" && Ear.after("Hey, show my list") == "show my list" && Ear.after("Hey Sarathi.") == "" && Ear.after("Sarathi play some music") == "play some music")
+        check("tells its name from Sarah", Ear.meant("Hey Sarah, how are you") == false && Ear.meant("Hey Siri set a timer") == false && Ear.meant("Hey Sarathi open") == true && Ear.meant("Hey Saradi, open") == true && Ear.meant("Hey sarah tea what time") == true && Ear.meant("I sat at the table") == false && Ear.meant("Hey") == nil && Ear.meant("on Saturday we") == false)
+        check("never repeats the last request", Ear.Line.rest("Hey Sarathi, open notes.", after: "Hey Sarathi, open notes") == "" && Ear.Line.rest("Open notes. What time is it?", after: "open Notes") == "What time is it" && Ear.Line.rest("Open boats", after: "open notes") == "")
+        check("knows when you've finished", Ear.pause("remind me to") > 2 && Ear.pause("open notes") < 1 && Ear.pause("") > 5 && Ear.enough("Never mind.") && Ear.enough("stop") && !Ear.enough("stop the timer"))
+        check("says things the way they sound", Voice.clean("It's 28°C, up 5–10 km. See https://x.co • ok") == "It's 28 degrees, up 5 to 10 kilometres. See ok" && Voice.pieces("Dr. Smith's here. He has 3.5 GB free, and a very long list of other things to say today.") == ["Dr. Smith's here.", "He has 3.5 gigabytes free, and a very long list of other things to say today."])
         let pic = NSImage(size: NSSize(width: 700, height: 120)); pic.lockFocus(); NSColor.white.setFill(); NSRect(x: 0, y: 0, width: 700, height: 120).fill(); ("The meeting moved to Friday" as NSString).draw(at: NSPoint(x: 20, y: 40), withAttributes: [.font: NSFont.systemFont(ofSize: 40), .foregroundColor: NSColor.black]); pic.unlockFocus()
         let pf = URL(fileURLWithPath: dir + "/words.png"); try? NSBitmapImageRep(data: pic.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: pf); check("reads words in a picture", Extras.words(in: pf).contains("meeting moved to Friday"))
         let st = Extras.status(); check("checks this Mac", st.contains("Memory") && st.contains("GB")); print("    ", st.replacingOccurrences(of: "\n", with: " "))
@@ -284,6 +290,11 @@ if let i = CommandLine.arguments.firstIndex(of: "--web") {
 if let i = CommandLine.arguments.firstIndex(of: "--hear") {
     setvbuf(stdout, nil, _IONBF, 0); Task { await Ear.test(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; RunLoop.main.run()
 }
+if let i = CommandLine.arguments.firstIndex(of: "--say"), CommandLine.arguments.count > i + 2 { Voice.test(CommandLine.arguments[i + 1], CommandLine.arguments[(i + 2)...].joined(separator: " ")); exit(0) }
+// --get-voice: downloads the natural voice without opening the app
+if CommandLine.arguments.contains("--get-voice") { Pack.shared.get { ok in print(ok ? "The voice is ready." : Pack.shared.note); exit(ok ? 0 : 1) }; RunLoop.main.run() }
+if let i = CommandLine.arguments.firstIndex(of: "--talk") { testing = true; Task { @MainActor in await Ear.talkTest(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; RunLoop.main.run() }
+if let i = CommandLine.arguments.firstIndex(of: "--wake") { Ear.wakeTest(Array(CommandLine.arguments[(i + 1)...])); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--chat"), CommandLine.arguments.count > i + 1 {
     testing = true; setvbuf(stdout, nil, _IONBF, 0); let f = CommandLine.arguments[i + 1]; Task { await Past.test(f); exit(0) }; RunLoop.main.run()
 }

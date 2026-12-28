@@ -189,16 +189,7 @@ public static class Extras {
     }
 }
 
-/// Reads answers out loud with Windows' own voice.
-public static class Voice {
-    static SpeechSynthesizer mouth; public static bool Quiet;
-    public static string Clean(string s) { return Regex.Replace(Regex.Replace(s, @"https?://\S+", "").Replace("\u00b0", " degrees").Replace("\u2013", " to "), "[\u2022\u23F0\u266A\"]", "").Trim(); }
-    public static void Say(string s) { if (Quiet) return; try { if (mouth == null) mouth = new SpeechSynthesizer(); Stop(); s = Clean(s); mouth.SpeakAsync(s.Length > 900 ? s.Substring(0, 900) : s); } catch (Exception) { } }
-    public static void Stop() { if (mouth != null) mouth.SpeakAsyncCancelAll(); }
-    public static bool Talking { get { return mouth != null && mouth.State == SynthesizerState.Speaking; } }
-}
-
-/// Listens for "Hey Sarathi" and nothing else. Off until you turn it on, and it works without the internet.
+/// The simpler listener, for when the voice hasn't been downloaded. It knows the name and nothing else, and it works without the internet.
 public class Ear : IDisposable {
     readonly SpeechRecognitionEngine e; public Action Woke = () => { }; public Action<string> Heard = x => { };
     const double Sure = 0.66, Alone = 0.65;

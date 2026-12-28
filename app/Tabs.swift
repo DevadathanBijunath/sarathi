@@ -185,9 +185,15 @@ struct TalkCard: View {
     @AppStorage("talks") var talks = false
     @AppStorage("listens") var listens = false
     @AppStorage("keepsChats") var keeps = true
+    @AppStorage("voiceWho") var who = 0
+    @ObservedObject var pack = Pack.shared
     var body: some View {
         Card {
             Toggle("Answer out loud", isOn: $talks).toggleStyle(.switch).controlSize(.mini).onChange(of: talks) { if !talks { Voice.stop() } }
+            if Pack.ready { Picker("Voice", selection: $who) { ForEach(0..<Voice.names.count, id: \.self) { Text(Voice.names[$0]).tag($0) } }.onChange(of: who) { Voice.say("Hi, I'm \(Voice.names[who]). This is how I sound.") } }
+            else {
+                HStack { Text(pack.note.isEmpty ? "Get a natural voice, and better hearing for my name. It runs on this Mac, with no internet." : pack.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true); Spacer(); Button(pack.busy ? "Getting it…" : "Get, 94 MB") { pack.get { if $0 { Voice.say("Hi, I'm Sarathi. This is my new voice.") } } }.disabled(pack.busy) }
+            }
             Toggle("Listen for “Sarathi” or “Hey Sarathi”", isOn: Binding(get: { listens }, set: { Ear.shared.set($0) })).toggleStyle(.switch).controlSize(.mini)
             if listens { Text("The microphone stays on while this is on. Your Mac does the listening, so no sound is saved or sent.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             Toggle("Remember our chats", isOn: $keeps).toggleStyle(.switch).controlSize(.mini).help("Kept only on this Mac. To delete them, say: forget our chats")

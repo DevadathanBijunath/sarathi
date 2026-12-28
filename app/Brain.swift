@@ -136,6 +136,7 @@ final class Brain: ObservableObject {
     @Published var lines: [Line] = []
     @Published var looking = false
     private var memory = ""   // said first when an answer didn't come from the web
+    @Published var hearing: String?   // what you're saying right now, or nil when I'm not listening
     @Published var thinking = false
     let store: Store, life: Life
     var trick: ((String) -> Void)?, say: ((String) -> Void)?
@@ -219,7 +220,7 @@ final class Brain: ObservableObject {
             }
             return
         }
-        Voice.stop(); let start = lines.count + 1
+        Voice.stop(); Voice.warm(); let start = lines.count + 1
         let said = asked ?? t; var quietly = false   // true when the answer is private, so only the question is kept
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }

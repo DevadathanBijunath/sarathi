@@ -121,7 +121,9 @@ public class Main : Form {
         if (aiState != "") Words(aiState, 20); else row += Ui.S(34);
         Title("Talking"); Check("Answer out loud", life.S.Talks, v => { life.S.Talks = v; if (!v) Voice.Stop(); }); Check("Listen for \"Sarathi\" or \"Hey Sarathi\"", life.S.Listens, v => { life.S.Listens = v; BeginInvoke((Action)(() => { Listen(); Build(); })); });
         Check("Remember our chats (kept only on this PC)", life.S.KeepsChats, v => { life.S.KeepsChats = Past.On = v; });
-        if (life.S.Listens) Words("The microphone stays on while this is on. This PC listens for the name by itself. After that, Windows' own voice typing takes down what you say, and it uses Microsoft's online service.", 56);
+        if (Pack.Ready) { int vx = 0; for (int v = 0; v < 10; v++) { int k0 = v; if (v == 5) { row += Ui.S(32); vx = 0; } vx = Pills(vx, new Pill(Voice.Names[v], () => { life.S.VoiceWho = Voice.Who = k0; life.Save(); Voice.Say("Hi, I'm " + Voice.Names[k0] + ". This is how I sound."); Build(); }) { On = life.S.VoiceWho == v }); } row += Ui.S(36); }
+        else { Words("Get a natural voice, and a listener that's better at hearing you. Both run on this PC. It's a " + Pack.Mb + " MB download from GitHub.", 38); if (voiceState == "") Pills(0, new Pill("Get the voice", GetVoice) { On = true }); if (voiceState != "") Words(voiceState, 20); else row += Ui.S(34); }
+        if (life.S.Listens) Words(Pack.Ready ? "The microphone stays on while this is on. This PC does the listening, so no sound is saved or sent." : "The microphone stays on while this is on. This PC listens for the name by itself. After that, Windows' own voice typing takes down what you say, and it uses Microsoft's online service.", Pack.Ready ? 38 : 56);
         Title("Web answers"); Check("Look up questions online", life.S.Web, v => { life.S.Web = v; BeginInvoke((Action)Build); });
         Words("General questions and news go to Wikipedia. Turn this off to keep every question on this PC.", 38);
         if (!life.S.Web) return;
@@ -194,7 +196,7 @@ public class Main : Form {
     void Write(Art b, string text) { int before = b.AccessibleName == null ? 0 : b.Height; b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); if (before > 0) foreach (Control c in chat.Controls) if (c.Top > b.Top) c.Top += b.Height - before; b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
 
     public void Submit(string text) {
-        text = text.Trim(); if (text == "") return; heard = false; Voice.Stop(); Bubble(text, true); said = text;
+        text = text.Trim(); if (text == "") return; heard = false; Voice.Stop(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps; string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (sw.Success) { life.S.Pilot = !sw.Value.ToLower().Contains("off"); life.Save(); Bubble(life.S.Pilot ? "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me." : "Pilot mode is off.", false); Build(); return; }
@@ -226,10 +228,19 @@ public class Main : Form {
         string clip = a.Skill.StartsWith("clip") ? Extras.Clip() : "", q0 = said; var b = Bubble("One moment\u2026", false);
         new Thread(() => { string r; try { r = Extras.Work(a, life, clip); } catch (Exception e) { r = "That didn't work: " + e.Message; } On(() => { if (!b.IsDisposed) Write(b, r); Past.Add(q0, a.Skill == "weather" || a.Skill == "brief" || a.Skill == "status" ? r : ""); Aloud(r); }); }) { IsBackground = true }.Start();
     }
+    string voiceState = "";
+    void GetVoice() {
+        voiceState = "Getting the voice\u2026"; Build(); DateTime shown = DateTime.MinValue;
+        new Thread(() => { string bad = null; try { Pack.Install(s => { voiceState = s; if ((DateTime.Now - shown).TotalSeconds > 1) { shown = DateTime.Now; On(Build); } }); } catch (Exception e) { bad = e is System.Net.WebException ? "The download stopped. Check your internet connection and try again." : e.Message; } On(() => { voiceState = ""; Build(); if (bad != null) { Bubble(bad, false); return; } Voice.Say("Hi, I'm Sarathi. This is my new voice."); Listen(); }); }) { IsBackground = true }.Start();
+    }
+    Talk talk;
+    void Words0(string s) { hearing = s; if (s != null && s != "") { ask.Text = s; ask.SelectionStart = s.Length; } else if (s == null) ask.Text = ""; Hint(s == null ? "Ask, or say what to do" : "Listening\u2026"); }
+    string hearing; void Hint(string s) { SendMessage(ask.Handle, 0x1501, (IntPtr)1, s); }
     // --- "Hey Sarathi": opens this window, starts Windows' voice typing, and sends it when you stop talking
     Ear ear; bool heard; System.Windows.Forms.Timer hush; string typed = ""; DateTime since;
     public void Listen() {
-        if (ear != null) { ear.Dispose(); ear = null; } if (!life.S.Listens || Pinned) return;
+        if (ear != null) { ear.Dispose(); ear = null; } if (talk != null) { var old = talk; talk = null; Voice.Finished = () => { }; ThreadPool.QueueUserWorkItem(z => old.Dispose()); Words0(null); } if (!life.S.Listens || Pinned) return;
+        if (Pack.Ready) try { talk = new Talk { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (life.S.Talks) Voice.Warm(); if (!Visible) Open(); ask.Focus(); }), Words = s => On(() => Words0(s)), Heard = s => On(() => Submit(s)) }; talk.Start(); var mine = talk; Voice.Finished = () => { if (talk == mine) mine.Now(); }; return; } catch (Exception e) { talk = null; life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
         try { ear = new Ear { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (!Visible) Open(); ask.Text = typed = ""; ask.Focus(); heard = true; since = DateTime.Now; var t = new System.Windows.Forms.Timer { Interval = 350 }; t.Tick += delegate { t.Dispose(); if (ask.Focused) Ear.VoiceTyping(); }; t.Start(); }) }; ear.Start(); }
         catch (Exception e) { life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
         if (hush == null) { hush = new System.Windows.Forms.Timer { Interval = 300 }; hush.Tick += delegate { if (!heard) return; if (ask.Text != typed) { typed = ask.Text; since = DateTime.Now; } double q = (DateTime.Now - since).TotalSeconds; if (typed.Trim() != "" && q > 2) { string s = typed; ask.Text = ""; Submit(s); } else if (q > 15) heard = false; }; hush.Start(); }

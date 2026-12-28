@@ -126,23 +126,15 @@ enum AppTime {
     }
 }
 
-/// Reads answers out loud with the Mac's own voice.
-enum Voice {
-    private static let mouth = AVSpeechSynthesizer()
-    static var on: Bool { UserDefaults.standard.bool(forKey: "talks") }
-    static var talking: Bool { mouth.isSpeaking }
-    static func clean(_ s: String) -> String { s.replacing(#/https?:\/\/\S+/#, with: "").replacingOccurrences(of: "°", with: " degrees").replacing(#/[•⏰♪“”]/#, with: "").replacingOccurrences(of: "–", with: " to ").trimmingCharacters(in: .whitespacesAndNewlines) }
-    static func say(_ s: String, _ l: String? = nil) { stop(); if !testing { let u = AVSpeechUtterance(string: String(clean(s).prefix(900))); if let l { u.voice = AVSpeechSynthesisVoice(language: l == "hi" ? "hi-IN" : l) }; mouth.speak(u) } }
-    static func stop() { mouth.stopSpeaking(at: .immediate) }
-}
-
 /// Listens for "Sarathi" or "Hey Sarathi". Off until you turn it on. The Mac turns speech into words by itself, so no sound is kept or sent.
 final class Ear {
     static let shared = Ear()
     static var on: Bool { UserDefaults.standard.bool(forKey: "listens") }
-    var heard: (String) -> Void = { _ in }, woke: () -> Void = {}, problem: (String) -> Void = { _ in }
-    private let engine = AVAudioEngine()
-    private var line: Line?, timer: Timer?, last = "", changed = Date(), awake = false, round = 0
+    var heard: (String) -> Void = { _ in }, woke: () -> Void = {}, problem: (String) -> Void = { _ in }, words: (String?) -> Void = { _ in }
+    private let engine = AVAudioEngine(), work = DispatchQueue(label: "sarathi.ear", qos: .userInitiated)
+    private var line: Line?, wake: Wake?, timer: Timer?, last = "", changed = Date(), since = Date(), awake = false, called = false, once = false, maybe = false, round = 0
+    private var open = false, before: [AVAudioPCMBuffer] = [], now: Line?   // only touched on `work`
+    private var spare: Line?, making = false, wanted = false, count = 0, current = 0
 
     /// The Mac spells the name many ways. After "hey" a loose match is safe. On its own it has to be a word nobody says by accident, at the start of a sentence.
     private static let name = "sar+a+th?[iey]+|sar+a+f[iey]+|ser+a+(?:ph|f|th)[iey]+|saarath?[iy]+|sarath,? he"
@@ -155,69 +147,181 @@ final class Ear {
         guard let m = hey.matches(in: t, range: all).last ?? bare.matches(in: t, range: all).last else { return nil }
         return n.substring(from: m.range.upperBound).trimmingCharacters(in: .whitespaces)
     }
+    private static let starts: Set<String> = ["search", "show", "set", "start", "stop", "send", "save", "say", "spell", "sing", "shut", "scroll", "skip", "sort", "summarize", "summarise", "switch", "sleep", "see", "snooze", "share", "spotify", "sum", "should", "some", "screenshot", "slack", "safari"]
+    /// The same when the wake model has already heard the name, so any odd spelling of it is dropped too: "hey Zara tea, open notes".
+    static func after(_ t: String) -> String {
+        if let c = command(t) { return c }
+        var w = t.split(separator: " ").map(String.init); func bare(_ s: String) -> String { s.lowercased().filter(\.isLetter) }
+        let greeted = w.first.map { ["hey", "hi", "hello", "ok", "okay", "hay", "a", "he", "they"].contains(bare($0)) } ?? false; if greeted { w.removeFirst() } else if let f = w.first, bare(f).count > 7, far(bare(f), "heysarathi") <= 4 { return w.dropFirst().joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,.!")) }
+        let best = (1...3).filter { $0 <= w.count }.map { n in (n, far(w[0..<n].map(bare).joined(), "sarathi")) }.min { $0.1 < $1.1 }
+        if let b = best, b.1 <= 4, greeted || "sczth".contains(bare(w[0]).first ?? "-") { w.removeFirst(b.0) } else if greeted, let f = w.first.map(bare), w.count == 1 || "sz".contains(f.first ?? "-") && !starts.contains(f) { w.removeFirst() }
+        return w.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,.!?"))  + (t.hasSuffix("?") && !w.isEmpty ? "?" : "")
+    }
+    /// A second look, once there are words: "hey Sarah" and "on Saturday" sound close to my name but aren't it. Nil means there isn't enough to tell yet.
+    static func meant(_ t: String) -> Bool? {
+        if command(t) != nil { return true }
+        var w = t.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init); if let f = w.first, ["hey", "hi", "hello", "ok", "okay", "hay", "he", "a"].contains(f) { w.removeFirst() }
+        if w.isEmpty { return nil }; let not: Set<String> = ["sarah", "sara", "siri", "sorry", "there", "saturday", "sir", "sahara", "strategy", "everybody", "everyone", "sam", "zara", "so", "sat", "alexa", "google", "guys", "man", "ceremony", "certainly", "marathi", "parvathi"]
+        if not.contains(w[0]) { return w.count == 1 ? nil : ["t", "tea", "tee", "thee", "ti", "v"].contains(w[1]) }
+        if (1...3).filter({ $0 <= w.count }).contains(where: { let x = w[0..<$0].joined(); return far(x, "sarathi") <= ($0 == 1 && x.count > 4 ? 4 : 3) }) { return true }
+        return w.count == 1 ? nil : false   // one word may still be half said
+    }
+    /// How many letters have to change to turn one word into the other.
+    static func far(_ a: String, _ b: String) -> Int {
+        let b = Array(b); var d = Array(0...b.count)
+        for (i, x) in a.enumerated() { var p = d[0]; d[0] = i + 1; for j in 0..<b.count { let q = d[j + 1]; d[j + 1] = min(q + 1, d[j] + 1, p + (x == b[j] ? 0 : 1)); p = q } }
+        return d[b.count]
+    }
+    /// How long to wait in the quiet before acting. Someone who stops at "and" or "to" is still thinking.
+    static func pause(_ c: String) -> Double {
+        let w = c.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }).map(String.init)
+        guard let l = w.last else { return 8 }
+        if ["and", "or", "but", "to", "the", "a", "an", "of", "for", "with", "in", "on", "at", "my", "your", "is", "are", "that", "because", "if", "from", "about", "so", "um", "uh", "er", "like", "please"].contains(l) && w.count < 40 { return l == "please" ? 0.8 : 2.2 }
+        return w.count == 1 && !["stop", "help", "thanks", "cancel", "nothing", "pause", "yes", "no"].contains(l) ? 1.3 : 0.8
+    }
+    static func enough(_ c: String) -> Bool { c.lowercased().range(of: "^(?:please )?(?:stop|stop (?:it|talking)|never ?mind|cancel|that's (?:all|it)|nothing|thanks|thank you(?: so much| very much)?|no thanks|no thank you|be quiet|quiet|shut up|okay thanks|ok thanks|bye|goodbye)[.! ]*$", options: .regularExpression) != nil }
+
     func set(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: "listens"); if testing { return }; if !on { stop(); return }
-        AVCaptureDevice.requestAccess(for: .audio) { mic in DispatchQueue.main.async {
-            guard Ear.on else { return }
-            if mic { self.start() } else { self.fail("I need permission to listen. Allow SARATHI under Microphone in System Settings, Privacy & Security.") }
-        } }
+        allow { if Ear.on { self.start() } }
     }
+    private func allow(_ go: @escaping () -> Void) {
+        AVCaptureDevice.requestAccess(for: .audio) { mic in DispatchQueue.main.async { if mic { go() } else { self.fail("I need permission to listen. Allow SARATHI under Microphone in System Settings, Privacy & Security.") } } }
+    }
+    /// Starts over, for example when the voice has just been downloaded.
+    func again() { if Ear.on, !testing { start() } }
+    /// The microphone button: listens now, without the name.
+    func tap() {
+        if testing { return }; Voice.stop(); if awake { close(); return }
+        if engine.isRunning, line != nil { begin(false) } else { once = true; allow { self.start() } }
+    }
+    /// After an answer you can carry on without the name for a few seconds.
+    func carryOn() { if engine.isRunning, line != nil, wake != nil, !awake { begin(false) } }
     private func fail(_ why: String) { stop(); UserDefaults.standard.set(false, forKey: "listens"); problem(why) }
     private func start() {
-        stop(); round += 1; let mine = round
+        let now = once; stop(); once = now; round += 1; let mine = round
         Task { @MainActor in
             do {
-                let l = try await Line { t in DispatchQueue.main.async { if mine == self.round { self.hear(t) } } }
-                guard mine == self.round, Ear.on else { l.end(); return }
+                let l = try await reader()
+                guard mine == self.round, Ear.on || once else { l.end(); return }
                 let mic = engine.inputNode, f = mic.outputFormat(forBus: 0); guard f.sampleRate > 0, f.channelCount > 0 else { l.end(); fail("I can't find a microphone."); return }
-                line = l; mic.installTap(onBus: 0, bufferSize: 2048, format: f) { b, _ in l.add(b) }
+                use(l); wake = Wake(); let w = wake; work.sync { open = w == nil; before = [] }
+                mic.installTap(onBus: 0, bufferSize: 2048, format: f) { [weak self] b, _ in self?.work.async { self?.take(b, w, mine) } }
                 engine.prepare(); try engine.start(); last = ""; awake = false; changed = Date()
-                timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.check() }
+                timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.check() }
+                if once { begin(false) }
             } catch { if mine == self.round { fail((error as? Line.Trouble)?.why ?? "I couldn't start the microphone.") } }
         }
     }
+    /// Every request gets a reader of its own, so nothing from the last one can come back. A spare is made while you talk, so the next is ready at once.
+    @MainActor private func reader() async throws -> Line { count += 1; let id = count; let l = try await Line { t in DispatchQueue.main.async { if id == self.current { self.hear(t) } } }; l.id = id; return l }
+    private func use(_ l: Line) { line = l; current = l.id; work.async { self.now = l } }
+    private func prepare() {
+        if making || spare != nil || wake == nil { return }; making = true; let mine = round
+        Task { @MainActor in
+            let l = try? await reader(); making = false
+            guard mine == round, let l else { l?.end(); return }
+            if wanted { wanted = false; let old = line; use(l); old?.end() } else { spare = l }
+        }
+    }
+    private func fresh() { if let l = spare { spare = nil; let old = line; use(l); old?.end() } else { current = -1; wanted = true; prepare() } }
+    /// Sound from the microphone. Until the name is heard it only goes to the small wake model, and the last two seconds are kept in memory.
+    private func take(_ b: AVAudioPCMBuffer, _ w: Wake?, _ mine: Int) {
+        guard let l = now, let s = l.turned(b) else { return }
+        if open { l.add(s) } else { before.append(s); while before.reduce(0, { $0 + Int($1.frameLength) }) > Int(l.rate * 2) { before.removeFirst() } }
+        if let w, w.add(l.floats(s)) {
+            let old = open ? [] : before; before = []
+            DispatchQueue.main.async { guard mine == self.round, !(Voice.talking && Voice.saying.lowercased().contains("sarathi")) else { return }; let sure = w.sure; if sure { Voice.stop() }; self.begin(true, old, sure) }
+        }
+    }
+    private func begin(_ byName: Bool, _ old: [AVAudioPCMBuffer] = [], _ sure: Bool = true) {
+        guard let l = line else { return }; if wake == nil { if !awake { l.forget() } } else if awake, last != "" { fresh() } else if current < 0 { current = l.id }
+        work.async { if let l = self.now { for x in old { l.add(x) } }; self.before = []; self.open = true }; prepare()
+        last = ""; awake = true; called = byName; since = Date(); changed = Date(); maybe = byName && !sure; if maybe { return }; words(""); if byName { woke() }; Voice.warm()
+    }
+    private func close() { awake = false; ending = false; last = ""; words(nil); if wake != nil { work.async { self.open = false }; fresh() } else { line?.forget() }; if once { once = false; if !Ear.on { stop() } } }
+    private func said(_ t: String) -> String { called ? Ear.after(t) : Ear.command(t) ?? t }
     private func hear(_ t: String) {
-        guard t != last, !Voice.talking else { return }
-        last = t; changed = Date(); if !awake, Ear.command(t) != nil { awake = true; woke() }
+        guard t != last, maybe || !Voice.talking else { return }
+        if wake == nil, !awake { if Ear.command(t) != nil { last = t; changed = Date(); since = Date(); awake = true; called = true; words(""); woke() }; return }
+        guard awake else { return }; if t.lowercased().filter({ $0.isLetter || $0.isNumber }) != last.lowercased().filter({ $0.isLetter || $0.isNumber }) { changed = Date() }; last = t
+        if maybe { guard let yes = Ear.meant(t) else { return }; if !yes { if Date().timeIntervalSince(since) > 0.8 { close() }; return }; maybe = false; Voice.stop(); woke(); Voice.warm() }
+        words(said(t))
     }
     private func check() {
-        guard awake else { return }; let quiet = Date().timeIntervalSince(changed)
-        if let c = Ear.command(last), !c.isEmpty { if quiet > 1.4 { awake = false; last = ""; line?.forget(); heard(c) } }
-        else if quiet > 8 { awake = false; last = ""; line?.forget() }
+        guard awake else { return }; let c = said(last), still = Date().timeIntervalSince(changed)
+        if maybe { if Date().timeIntervalSince(since) > 2.5 { close() }; return }
+        if c.filter(\.isLetter).count < 2 { if still > (called ? 7 : 8) { close() }; return }
+        // My own last words, still ringing in the room.
+        if !called, !Voice.saying.isEmpty, Date().timeIntervalSince(since) < 2, Voice.saying.lowercased().contains(c.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .,!?"))) { return }
+        let need = Ear.pause(c); if still > need && (line?.still ?? 9) > min(need, 0.7) || still > need + 0.8 { 
+            // The reader may still be holding the last word, so it finishes before I act.
+            guard wake != nil, let l = line, !ending else { if !ending { act(c) }; return }; ending = true; let id = current
+            let go = { [weak self] in guard let self, self.ending, id == self.current else { return }; self.ending = false; self.act(self.said(self.last)) }
+            Task { await l.finish(); DispatchQueue.main.async(execute: go) }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: go)
+        }
     }
-    private func stop() { timer?.invalidate(); timer = nil; round += 1; awake = false; if engine.isRunning { engine.inputNode.removeTap(onBus: 0); engine.stop() }; line?.end(); line = nil }
+    private var ending = false
+    private func act(_ c: String) { let quit = Ear.enough(c); close(); if !quit, c.filter(\.isLetter).count > 1 { heard(c) } }
+    private func stop() { timer?.invalidate(); timer = nil; round += 1; if awake { words(nil) }; awake = false; once = false; if engine.isRunning { engine.inputNode.removeTap(onBus: 0); engine.stop() }; line?.end(); line = nil; spare?.end(); spare = nil; wanted = false; making = false; work.async { self.now = nil }; wake = nil }
 
     /// Sound in, words out. While the room is quiet nothing is passed on, so the speech reader rests.
     final class Line {
         struct Trouble: Error { let why: String }
         private let analyzer: SpeechAnalyzer, format: AVAudioFormat, feed: AsyncStream<AnalyzerInput>.Continuation, lock = NSLock()
         private var turn: AVAudioConverter?, floor: Float = 0.004, before: [AVAudioPCMBuffer] = [], said = "", from = CMTime.zero, at = CMTime.zero, reader: Task<Void, Never>?
-        private(set) var passed = 0, held = 0
+        var id = 0; private(set) var passed = 0, held = 0; static let trace = ProcessInfo.processInfo.environment["TRACE"] != nil
 
         init(_ out: @escaping (String) -> Void) async throws {
             let no = Trouble(why: "This Mac can't turn English speech into words by itself yet. Turn on Dictation in System Settings, Keyboard, then try again.")
             let here = Locale.current.language.languageCode?.identifier == "en" ? Locale.current : Locale(identifier: "en-US")
             var l = await SpeechTranscriber.supportedLocale(equivalentTo: here); if l == nil { l = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) }; guard let l else { throw no }
-            let t = SpeechTranscriber(locale: l, preset: .progressiveTranscription)
+            let t = SpeechTranscriber(locale: l, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [.audioTimeRange])
             _ = try? await AssetInventory.reserve(locale: l)
             guard await AssetInventory.status(forModules: [t]) == .installed, let f = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else { throw no }
             analyzer = SpeechAnalyzer(modules: [t]); format = f; let (s, c) = AsyncStream<AnalyzerInput>.makeStream(); feed = c
             let hints = AnalysisContext(); hints.contextualStrings = [.general: ["Sarathi", "Hey Sarathi"]]; try? await analyzer.setContext(hints)
             reader = Task { [weak self] in
-                do { for try await r in t.results { guard let self else { return }; if let x = self.take(String(r.text.characters), r.range, r.isFinal) { out(x) } } } catch { }
+                do { for try await r in t.results { guard let self else { return }; if let x = self.take(r.text, r.range, r.isFinal) { out(x) } } } catch { }
             }
             try await analyzer.start(inputSequence: s)
         }
         /// Finished words plus the ones still being worked out. Anything from before the last request is dropped.
-        private func take(_ t: String, _ r: CMTimeRange, _ done: Bool) -> String? {
-            lock.lock(); defer { lock.unlock() }; if r.start < from { return nil }
+        private func take(_ s: AttributedString, _ r: CMTimeRange, _ done: Bool) -> String? {
+            lock.lock(); defer { lock.unlock() }; if r.end <= from { return nil }
+            // Each word has its own time. One result can start in the quiet before the request, so the whole result can't be judged by its start.
+            var t = r.start >= from ? String(s.characters) : s.runs.filter { ($0.audioTimeRange?.end ?? r.start) > from }.map { String(s[$0.range].characters) }.joined()
+            let whole = String(s.characters); defer { lastText = whole; lastEnd = r.end.seconds }
+            if r.start.seconds < oldEnd - 0.2 {   // the last request again, tidied up. Only what comes after it is new, so nothing is done twice.
+                if done { oldEnd = r.end.seconds }; t = Line.rest(whole, after: old); if t.isEmpty { return nil }
+            }
+            if Line.trace { print("     ", String(format: "%.1f-%.1f from %.1f", r.start.seconds, r.end.seconds, from.seconds), done ? "final" : "", String(s.characters), "=>", t) }; if t.isEmpty { return nil }
             let all = said + t; if done { said = String(all.suffix(400)) }; return all.trimmingCharacters(in: .whitespaces)
         }
-        func forget() { lock.lock(); said = ""; from = at; lock.unlock() }
-        func add(_ b: AVAudioPCMBuffer) {
+        private var lastText = "", lastEnd = 0.0, old = "", oldEnd = 0.0
+        /// What follows `old` in `t`, going by letters and numbers only.
+        static func rest(_ t: String, after old: String) -> String {
+            var o = Substring(old.lowercased().filter { $0.isLetter || $0.isNumber }), i = t.startIndex
+            while !o.isEmpty, i < t.endIndex { let c = t[i]; if c.isLetter || c.isNumber { guard Character(c.lowercased()) == o.first else { return "" }; o.removeFirst() }; i = t.index(after: i) }
+            return o.isEmpty ? t[i...].trimmingCharacters(in: CharacterSet(charactersIn: " .,!?")) : ""
+        }
+        func forget() { lock.lock(); said = ""; old = lastText; oldEnd = lastEnd; from = at; lock.unlock() }
+        var rate: Double { format.sampleRate }
+        /// How long the room has been quiet.
+        var still: Double { quiet }
+        /// The microphone's sound in the format the speech reader wants.
+        func turned(_ b: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
             if turn == nil || turn!.inputFormat != b.format { turn = AVAudioConverter(from: b.format, to: format) }
-            guard let turn, let o = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * format.sampleRate / b.format.sampleRate) + 32) else { return }
-            var given = false; turn.convert(to: o, error: nil) { _, s in if given { s.pointee = .noDataNow; return nil }; given = true; s.pointee = .haveData; return b }; guard o.frameLength > 0 else { return }
+            guard let turn, let o = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * format.sampleRate / b.format.sampleRate) + 32) else { return nil }
+            var given = false; turn.convert(to: o, error: nil) { _, s in if given { s.pointee = .noDataNow; return nil }; given = true; s.pointee = .haveData; return b }; return o.frameLength > 0 ? o : nil
+        }
+        /// 16 kHz numbers for the wake model.
+        func floats(_ b: AVAudioPCMBuffer) -> [Float] {
+            let n = Int(b.frameLength); var x: [Float] = []
+            if let p = b.floatChannelData?[0] { x = (0..<n).map { p[$0] } } else if let p = b.int16ChannelData?[0] { x = (0..<n).map { Float(p[$0]) / 32768 } }
+            let k = Int(format.sampleRate / 16000); return k > 1 ? stride(from: 0, to: x.count, by: k).map { x[$0] } : x
+        }
+        func add(_ o: AVAudioPCMBuffer) {
             var sum: Float = 0; let n = Int(o.frameLength)
             if let p = o.floatChannelData?[0] { for i in 0..<n { sum += p[i] * p[i] } } else if let p = o.int16ChannelData?[0] { for i in 0..<n { let x = Float(p[i]) / 32768; sum += x * x } }
             let level = (sum / Float(n)).squareRoot(); floor = level < floor ? max(0.0005, level) : min(0.02, floor * 1.002)
@@ -230,14 +334,33 @@ final class Ear {
         /// For the tests: waits for the last words.
         func finish() async { feed.finish(); try? await analyzer.finalizeAndFinishThroughEndOfInput(); await reader?.value }
     }
+    /// A + in a file's name means it's a reply, without the name.
+    /// `SARATHI --talk a.wav b.wav`: plays sound files in real time through everything the microphone goes through, and prints what it would have done.
+    @MainActor static func talkTest(_ files: [String]) async {
+        let e = Ear(); var got = "-", n = 0; e.woke = { n += 1 }; e.heard = { got = $0 }
+        guard let l = try? await e.reader(), let w = Wake() else { print("The voice isn't downloaded, or this Mac can't read speech."); return }
+        e.use(l); e.wake = w; e.timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in e.check() }
+        for f in files {
+            guard let a = try? AVAudioFile(forReading: URL(fileURLWithPath: f)) else { print("can't open", f); continue }
+            got = "-"; n = 0; if f.contains("+") { e.begin(false) }; let r = a.processingFormat.sampleRate, step = AVAudioFrameCount(r / 20), total = Int(a.length) + Int(r * 4); var i = -Int(r); let start = Date()
+            while i < total {
+                guard let b = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: step) else { break }
+                if i >= 0, a.framePosition < a.length { try? a.read(into: b, frameCount: step) }; let had = Int(b.frameLength); b.frameLength = step
+                for k in 0..<Int(step) { if k >= had { b.floatChannelData![0][k] = 0 }; b.floatChannelData![0][k] += Float.random(in: -0.0002...0.0002) }
+                e.work.async { e.take(b, w, 0) }; i += Int(step)
+                let ahead = Double(i + Int(r)) / r - Date().timeIntervalSince(start); if ahead > 0 { try? await Task.sleep(for: .seconds(ahead)) }
+            }
+            print((f as NSString).lastPathComponent, "|", n > 0 ? "WOKE" : "-", "|", got); if e.awake { e.close() }
+        }
+    }
     /// `SARATHI --hear a.aiff b.aiff`: plays sound files through the same path as the microphone, with quiet around them.
     static func test(_ files: [String]) async {
         for f in files {
             guard let a = try? AVAudioFile(forReading: URL(fileURLWithPath: f)) else { print("can't open", f); continue }
             var words = ""; do {
                 let l = try await Line { words = $0 }; let t = Date()
-                func quiet(_ s: Double) { for _ in 0..<Int(s * 10) { let b = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: AVAudioFrameCount(a.processingFormat.sampleRate / 10))!; b.frameLength = b.frameCapacity; l.add(b) } }
-                quiet(3); while let b = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: 2048), (try? a.read(into: b)) != nil, b.frameLength > 0 { l.add(b) }; quiet(3)
+                func quiet(_ s: Double) { for _ in 0..<Int(s * 10) { let b = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: AVAudioFrameCount(a.processingFormat.sampleRate / 10))!; b.frameLength = b.frameCapacity; if let x = l.turned(b) { l.add(x) } } }
+                quiet(3); while let b = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: 2048), (try? a.read(into: b)) != nil, b.frameLength > 0 { if let x = l.turned(b) { l.add(x) } }; quiet(3)
                 await l.finish(); print((f as NSString).lastPathComponent, "|", words, "|", command(words).map { "WOKE: \($0)" } ?? "-", String(format: "| %.2fs, held %d%%", Date().timeIntervalSince(t), l.held * 100 / max(1, l.held + l.passed)))
             } catch { print("error", (error as? Line.Trouble)?.why ?? "\(error)") }
         }

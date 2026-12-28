@@ -44,9 +44,22 @@ Press **Control-Option-C** on a Mac, or **Ctrl+Alt+C** on Windows, and type:
 | `any new emails`, `read my latest email from Priya` | reads your Gmail. It never sends, moves or deletes |
 | `abre a calculadora`, `adiciona leite na minha lista` | understands Portuguese and answers in it. Hindi too, once you download it (Mac only) |
 | `talk to me`, `start listening` | answers out loud, and wakes to "Sarathi" or "Hey Sarathi" |
+| `why is the sky blue`, then `and at sunset?` | follows on from what you said before, even after a restart |
 | `what's the news`, `latest news about India` | today's stories, each with a link to the newspaper |
 
 **What it won't do:** send messages, call people, pay, book, post or delete. It opens the right place or a draft and leaves the last step to you. In Pilot mode, it asks before it presses anything like that.
+
+## Talk to it
+
+Say **"Hey Sarathi"**, then what you want. It answers in a natural voice, and you can choose from ten.
+
+- **Reply without the name.** After an answer, it listens for about 8 more seconds.
+- **Interrupt it.** Say "Hey Sarathi" while it's talking and it stops to listen.
+- **Take your time.** If you pause on "and" or "to", it waits for the rest.
+
+Get the voice in the **Setup** tab on a Mac (94 MB) or the **AI** tab on Windows (203 MB). It all runs on your computer. On an M-series Mac, speech starts in about a second the first time and faster after that. On Windows, listening uses about 350 MB of memory while it's on.
+
+I trained the name detector for this project. With computer-made voices it had never heard, the Windows version answered to "Hey Sarathi" 24 times out of 30 in Indian accents. In 2 hours of people reading aloud, it never woke by mistake. "Sarathi" on its own is harder for it to catch. It hasn't been tested with many real people yet, so please [tell me how it does with your voice](https://github.com/DevadathanBijunath/sarathi/issues/new/choose).
 
 ## Pilot mode: it uses your apps for you
 
@@ -148,7 +161,7 @@ Settings are in `~/.config/sarathi/config`, which the gear button opens. Press r
 
 ## Privacy
 
-Your commands, to-dos, reminders, routines and what you ask it to remember stay on your computer. For the weather, the name of the place goes to [Open-Meteo](https://open-meteo.com). Your calendar link, Gmail password and Telegram token are kept in the Mac's Keychain, or encrypted for your account on Windows. Listening for "Sarathi" is off until you turn it on. Then the microphone stays on, and your computer listens for the name by itself. On a Mac, all the listening happens on the Mac. On Windows, what you say after the name goes through Windows' own voice typing, which uses Microsoft's online service. Time in each app is only counted once you ask for it, and is kept for a week. If you add them, Sarathi connects to Google for your calendar and Gmail, and to Telegram for your bot. Email text is only read on your computer. The camera is only used when you ask, for one photo that stays on your computer and isn't saved. It never says who somebody is. There's no analytics. General questions, like "how deep is the ocean", are sent to Wikipedia, or to Brave Search if you added a key. Questions with words like I, my, you, he or she aren't sent, but a name you type in a general question is. Turn off **Look up questions online** to keep every question on your computer. Pilot mode reads windows on your computer only, unless you add an OpenRouter key. Your keys are kept in the Mac's Keychain, or encrypted for your Windows account. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
+Your commands, to-dos, reminders, routines and what you ask it to remember stay on your computer. For the weather, the name of the place goes to [Open-Meteo](https://open-meteo.com). Your calendar link, Gmail password and Telegram token are kept in the Mac's Keychain, or encrypted for your account on Windows. Listening for "Sarathi" is off until you turn it on. Then the microphone stays on, and your computer listens for the name by itself. On a Mac, all the listening happens on the Mac. On Windows it's the same once you download the voice. Without that download, what you say after the name goes through Windows' own voice typing, which uses Microsoft's online service. Time in each app is only counted once you ask for it, and is kept for a week. If you add them, Sarathi connects to Google for your calendar and Gmail, and to Telegram for your bot. Email text is only read on your computer. The camera is only used when you ask, for one photo that stays on your computer and isn't saved. It never says who somebody is. There's no analytics. General questions, like "how deep is the ocean", are sent to Wikipedia, or to Brave Search if you added a key. Questions with words like I, my, you, he or she aren't sent, but a name you type in a general question is. Turn off **Look up questions online** to keep every question on your computer. Pilot mode reads windows on your computer only, unless you add an OpenRouter key. Your keys are kept in the Mac's Keychain, or encrypted for your Windows account. Searching or opening a site uses your browser as usual. Claude limits come from Claude Code's own `/usage` command, and chats are read from its local files.
 
 ## Good to know
 
@@ -164,4 +177,4 @@ Your commands, to-dos, reminders, routines and what you ask it to remember stay 
 
 ## Credits
 
-Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). Some features were inspired by [OpenUltron](https://github.com/codeWithNitish01/OpenUltron). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. Web answers use text from [Wikipedia](https://en.wikipedia.org), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [MIT licence](LICENSE).
+Made by [Devadathan B](https://github.com/DevadathanBijunath), with some help from AI. Phone mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy). The Windows AI uses [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-0.8B) (Apache 2.0). The voice is [Supertonic 2](https://huggingface.co/Supertone/supertonic-2) (model under OpenRAIL-M), run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0). On Windows, speech becomes text with [Moonshine](https://github.com/moonshine-ai/moonshine) (MIT). The name detector builds on two models from [openWakeWord](https://github.com/dscripka/openWakeWord), including Google's speech embedding (both Apache 2.0). I trained it on made-up speech from [Piper](https://github.com/rhasspy/piper) voices based on LibriTTS-R and VCTK, and on recordings from [LibriSpeech](https://www.openslr.org/12) (all CC BY 4.0). Some features were inspired by [OpenUltron](https://github.com/codeWithNitish01/OpenUltron). The genie is an original design. This is an independent project, not made or endorsed by Anthropic, Apple, Microsoft, Alibaba or Tailscale. Web answers use text from [Wikipedia](https://en.wikipedia.org), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). [MIT licence](LICENSE).
