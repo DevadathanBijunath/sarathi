@@ -31,6 +31,7 @@ struct Panel: View {
                 }
             case "Style": StyleTab(trick: trick)
             case "Setup":
+                Card { BigPart() }
                 WebCard()
                 PostCard()
                 RemoteCard()

@@ -118,7 +118,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc func flipPet() { UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "petVisible"), forKey: "petVisible") }
     @objc func quit() { NSApp.terminate(nil) }
     /// Quitting while a sentence is still being made would crash the voice engine as it's taken apart, so leave at once. Everything is already saved.
-    func applicationWillTerminate(_ n: Notification) { Voice.stop(); UserDefaults.standard.synchronize(); fflush(stdout); _exit(0) }
+    func applicationWillTerminate(_ n: Notification) { Voice.stop(); Big.shared.stop(); UserDefaults.standard.synchronize(); fflush(stdout); _exit(0) }
 }
 extension UserDefaults { @objc dynamic var petVisible: Bool { bool(forKey: "petVisible") } }
 
@@ -217,6 +217,7 @@ extension App {
         check("reads a forecast", Extras.forecast("Kochi", (try? JSONSerialization.jsonObject(with: Data(#"{"current":{"temperature_2m":29.0,"weather_code":0},"daily":{"temperature_2m_max":[33.0,33.2],"temperature_2m_min":[25.8,25.4],"precipitation_probability_max":[53,0],"weather_code":[51,3]}}"#.utf8))) as? [String: Any] ?? [:]) == "Kochi: 29° and clear now. Today 26–33°, drizzle, 53% chance of rain. Tomorrow 25–33°, cloudy, 0% chance of rain.")
         check("Telegram can't press or open things", ["what's on my list", "remind me at 6pm to call sam", "what's on my calendar tomorrow", "weather in kochi"].allSatisfy { Rules.parse($0).map(Remote.allowed) == true } && ["open safari", "lock the screen", "restart my mac", "take a screenshot", "what am i holding", "look at this with the camera", "check my email", "what's on my clipboard", "what's on my screen", "close chrome", "forget everything", "show my phone", "email sam that i'm late"].allSatisfy { Rules.parse($0).map(Remote.allowed) != true })
         let kept = Past.turns; Past.turns = []; Past.add("who wrote Romeo and Juliet?", "William Shakespeare wrote Romeo and Juliet.")
+        check("shows maths in plain signs", AppleAI.plain("It is $2\\text{H}_2 + \\text{O}_2 \\rightarrow 2\\text{H}_2\\text{O}$.") == "It is 2H₂ + O₂ → 2H₂O." && AppleAI.plain("$7 \\times 13 = 91$") == "7 × 13 = 91" && AppleAI.plain("It costs $5, not $6.") == "It costs $5, not $6.")
         check("doesn't repeat itself", AppleAI.plain("**Names:**\n* Onyx\n* Coal\n* Coal\n* Coal") == "Names:\n* Onyx\n* Coal" && AppleAI.plain("56") == "56")
         check("knows who he is", Past.swap("where was he born?", Past.turns[0]) == "where was William Shakespeare born?" && Past.swap("what's his best play?", Past.turns[0]) == "what's William Shakespeare's best play?")
         check("knows what about means", Past.swap("what about Japan?", Past.Turn(at: Date(), q: "what is the capital of France?", a: "Paris.")) == "what is the capital of Japan?" && Past.swap("and gold", Past.Turn(at: Date(), q: "what's the symbol for iron", a: "Fe.")) == "what's the symbol for gold?" && Past.swap("what about that", Past.turns[0]) == nil)
@@ -365,6 +366,13 @@ if let i = CommandLine.arguments.firstIndex(of: "--hear") {
 if let i = CommandLine.arguments.firstIndex(of: "--say"), CommandLine.arguments.count > i + 2 { Voice.test(CommandLine.arguments[i + 1], CommandLine.arguments[(i + 2)...].joined(separator: " ")); exit(0) }
 // --get-voice: downloads the natural voice without opening the app
 if CommandLine.arguments.contains("--get-voice") { Pack.shared.get { ok in print(ok ? "The voice is ready." : Pack.shared.note); exit(ok ? 0 : 1) }; RunLoop.main.run() }
+// --get-ai: downloads the bigger AI. --ask "question" ...: which AI answers, what it says, and how long it takes
+if CommandLine.arguments.contains("--get-ai") { Big.shared.get { ok in print(ok ? "The better AI is ready." : Big.shared.note); exit(ok ? 0 : 1) }; RunLoop.main.run() }
+if let i = CommandLine.arguments.firstIndex(of: "--ask") {
+    setvbuf(stdout, nil, _IONBF, 0); Task { print("room", Big.roomGb, "GB, needs", Big.need); AppleAI.warmUp(); let t0 = Date(); let up = await Big.shared.soon(60); print("bigger AI up:", up, "after", -t0.timeIntervalSinceNow)
+        for q in CommandLine.arguments[(i + 1)...] { let t = Date(); var first = 0.0, a = ""; do { try await AppleAI.answer(q, before: "") { if first == 0 { first = -t.timeIntervalSinceNow }; a = $0 } } catch { a = "\(error)" }; print(Big.shared.isUp ? "big  " : "apple", String(format: "%.1fs first, %.1fs all |", first, -t.timeIntervalSinceNow), q, "|", a) }
+        Big.shared.stop(); try? await Task.sleep(for: .seconds(1)); exit(0) }; RunLoop.main.run()
+}
 if let i = CommandLine.arguments.firstIndex(of: "--talk") { testing = true; Task { @MainActor in await Ear.talkTest(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; RunLoop.main.run() }
 if let i = CommandLine.arguments.firstIndex(of: "--wake") { Ear.wakeTest(Array(CommandLine.arguments[(i + 1)...])); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--chat"), CommandLine.arguments.count > i + 1 {

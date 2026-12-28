@@ -9,6 +9,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
@@ -19,20 +20,28 @@ public static class Ai {
     class Part { public string Url, Name, Sha; public long Size; }
     static readonly Part Engine = new Part { Name = "engine.zip", Size = 27791543, Sha = "3b6294cce190079e62d8d331557991d0ce88108451f1d34b4b187679eb6e1f4a", Url = "https://github.com/ggml-org/llama.cpp/releases/download/b13729/llama-b13729-bin-win-cpu-x64.zip" };
     static readonly Part Small = new Part { Name = "small.gguf", Size = 532517120, Sha = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517", Url = "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf" };
+    /// The powerful one: smarter, but it needs more memory. Optional, and the small one stays as the backup for when memory is short.
+    static readonly Part Large = new Part { Name = "large.gguf", Size = 2620370976, Sha = "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889", Url = "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF/resolve/main/gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf" };
     public static string Folder = Path.Combine(Life.Folder, "ai");
 
     [StructLayout(LayoutKind.Sequential)] class Mem { public uint Length = 64, Load; public ulong Total, Free, a, b, c, d, e; }
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([In, Out] Mem m);
     public static double FreeGb { get { var m = new Mem(); GlobalMemoryStatusEx(m); return m.Free / 1073741824.0; } }
     static string At(string n) { return Path.Combine(Folder, n); }
-    static Part Have { get { return File.Exists(At(Small.Name)) ? Small : null; } }
+    public static double TotalGb { get { var m = new Mem(); GlobalMemoryStatusEx(m); return m.Total / 1073741824.0; } }
+    static Part running;
+    /// The best one that fits in the memory that's free now.
+    static Part Have { get { bool s = File.Exists(At(Small.Name)), l = File.Exists(At(Large.Name)); if (l && (!s || running == Large && server != null || FreeGb > Large.Size / 1e9 + 0.8)) return Large; return s ? Small : null; } }
+    public static bool Powerful { get { return File.Exists(At(Large.Name)) && Server != null; } }
+    public static bool CanBePowerful { get { return TotalGb > 7; } }
+    public static string LargeSize { get { return (Large.Size / 1e9).ToString("0.0") + " GB"; } }
     static string Server { get { string d = At("engine"); return Directory.Exists(d) ? Directory.GetFiles(d, "llama-server.exe", SearchOption.AllDirectories).FirstOrDefault() : null; } }
     public static bool Ready { get { return Have != null && Server != null; } }
     public static string DownloadSize { get { return ((Engine.Size + Small.Size) / 1e9).ToString("0.0") + " GB"; } }
 
     // --- getting it
-    public static void Install(Action<string> progress) {
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; Directory.CreateDirectory(Folder); var model = Small;
+    public static void Install(Action<string> progress, bool large = false) {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; Directory.CreateDirectory(Folder); var model = large ? Large : Small;
         long need = Engine.Size * 4 + model.Size + 500000000L; if (new DriveInfo(Path.GetPathRoot(Folder)).AvailableFreeSpace < need) throw new Exception("There isn't enough free disk space. It needs about " + (need / 1e9).ToString("0.0") + " GB.");
         if (Server == null) { Get(Engine, p => progress("Getting the engine, " + p + "%")); string tmp = At("engine.new"); if (Directory.Exists(tmp)) Directory.Delete(tmp, true); ZipFile.ExtractToDirectory(At(Engine.Name), tmp); Directory.Move(tmp, At("engine")); File.Delete(At(Engine.Name)); }
         if (!File.Exists(At(model.Name))) Get(model, p => progress("Getting the brain, " + p + "%"));
@@ -50,6 +59,7 @@ public static class Ai {
         if (sha != p.Sha) { File.Delete(part); throw new Exception("The download was damaged, so I threw it away. Please try again."); }
         File.Move(part, At(p.Name));
     }
+    public static void RemoveLarge() { Stop(); if (File.Exists(At(Large.Name))) { for (int i = 0; ; i++) try { File.Delete(At(Large.Name)); break; } catch (IOException) { if (i > 20) throw; Thread.Sleep(150); } } }
     public static void Remove() { Stop(); if (Directory.Exists(Folder)) Directory.Delete(Folder, true); }
 
     // --- running it
@@ -67,7 +77,7 @@ public static class Ai {
             var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); key = Guid.NewGuid().ToString("N");
             var i = new ProcessStartInfo(Server, "-m \"" + At(m.Name) + "\" --host 127.0.0.1 --port " + port + " -c 2048 -np 1 -t " + Math.Max(2, Environment.ProcessorCount / 2) + " --jinja --cache-ram 0 --ctx-checkpoints 1 --reasoning-budget 0 --no-webui") { UseShellExecute = false, CreateNoWindow = true };
             i.EnvironmentVariables["LLAMA_API_KEY"] = key;
-            server = Process.Start(i); try { server.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception) { }
+            server = Process.Start(i); running = m; try { server.PriorityClass = ProcessPriorityClass.Normal; } catch (Exception) { }
             if (job == IntPtr.Zero) { job = CreateJobObject(IntPtr.Zero, null); var b = new byte[IntPtr.Size == 8 ? 144 : 112]; BitConverter.GetBytes(0x2000).CopyTo(b, 16); SetInformationJobObject(job, 9, b, b.Length); } AssignProcessToJobObject(job, server.Handle);
             for (int n = 0; n < 240; n++) { if (server.HasExited) throw new Exception("The AI couldn't start on this PC."); try { var q = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/health"); q.Proxy = null; q.Timeout = 1000; using (q.GetResponse()) return; } catch (WebException) { Thread.Sleep(250); } }
             Stop(); throw new Exception("The AI took too long to start.");
@@ -93,6 +103,14 @@ public static class Ai {
     }
 
     const string Persona = "You are Sarathi, a friendly and clever helper on a Windows PC. Answer the question straight away in one to three short sentences. Plain text only. You can't send, pay, delete or see the screen.";
+    /// Takes out bold marks, and turns maths written in code, like $2\\text{H}_2$, into ordinary signs. A price such as $5 stays as it is.
+    public static string Plain(string s) {
+        s = s.Replace("**", "").Replace("*", ""); if (!s.Contains("\\") && !Regex.IsMatch(s, @"\$[^$\n]*[=^_][^$\n]*\$")) return s.Trim();
+        s = Regex.Replace(s, @"\\(?:text|mathrm|mathbf)\{([^{}]*)\}", "$1"); s = Regex.Replace(s, @"\\d?frac\{([^{}]*)\}\{([^{}]*)\}", "$1/$2");
+        foreach (var p in new[] { @"\rightarrow|\u2192", @"\to |\u2192 ", @"\times|\u00d7", @"\cdot|\u00b7", @"\div|\u00f7", @"\pi|\u03c0", @"\approx|\u2248", @"\sqrt|\u221a", @"\leq|\u2264", @"\geq|\u2265", @"\pm|\u00b1", @"^\circ|\u00b0", @"\circ|\u00b0", @"\%|%", @"\(|", @"\)|", @"\[|", @"\]|" }) { var q = p.Split('|'); s = s.Replace(q[0], Regex.Unescape(q[1])); }
+        s = Regex.Replace(s, @"_\{?(\d+)\}?", m => new string(m.Groups[1].Value.Select(c => (char)(0x2080 + c - '0')).ToArray())); s = Regex.Replace(s, @"\^\{?(\d+)\}?", m => new string(m.Groups[1].Value.Select(c => "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079"[c - '0']).ToArray()));
+        return Regex.Replace(s, @"\$([^$\n]+)\$", "$1").Trim();
+    }
     /// Streams the answer. Call it away from the window's thread.
     /// With notes from the web it answers from those, and null means they didn't help.
     public static string Ask(string question, Action<string> onText, List<Note> notes = null) {
@@ -111,7 +129,7 @@ public static class Ai {
             using (var r = q.GetResponse()) using (var rd = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) { string line; while ((line = rd.ReadLine()) != null) {
                 if (!line.StartsWith("data: {")) continue; var d = js.Deserialize<Dictionary<string, object>>(line.Substring(6)); object c; if (!d.TryGetValue("choices", out c)) continue;
                 var ch = ((System.Collections.ArrayList)c); if (ch.Count == 0) continue; var delta = ((Dictionary<string, object>)ch[0])["delta"] as Dictionary<string, object>; object x; if (delta != null && delta.TryGetValue("content", out x) && x is string) { o.Append((string)x); string soFar = o.ToString().Replace("*", "").Trim(); if (notes == null || !"NOTHING".StartsWith(soFar.Length > 7 ? soFar.Substring(0, 7) : soFar)) onText(soFar); } } }
-            string a = o.ToString().Replace("*", "").Trim(); if (a == "") throw new Exception("I couldn't think of an answer. Try asking another way."); if (notes != null && a.StartsWith("NOTHING")) return null; return a;
+            string a = Plain(o.ToString()); if (a == "") throw new Exception("I couldn't think of an answer. Try asking another way."); if (notes != null && a.StartsWith("NOTHING")) return null; return a;
         } finally {
             Interlocked.Decrement(ref asking); if (idle != null) idle.Dispose(); idle = new Timer(z => { if (asking == 0) Stop(); }, null, 240000, Timeout.Infinite);   // gives the memory back
         }

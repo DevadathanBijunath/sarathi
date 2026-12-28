@@ -61,7 +61,7 @@ public class Main : Form {
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x80; c.ClassStyle |= 0x20000; return c; } }
     protected override void OnPaint(PaintEventArgs e) { using (var p = new Pen(Ui.Line)) e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1); }
-    string Stamp() { return life.S.Phase + life.S.Todos.Count + "/" + life.S.Todos.Count(x => x.Done) + "/" + life.S.Reminders.Count + tab + aiState + Ai.Ready; }
+    string Stamp() { return life.S.Phase + life.S.Todos.Count + "/" + life.S.Todos.Count(x => x.Done) + "/" + life.S.Reminders.Count + tab + aiState + Ai.Ready + Ai.Powerful; }
 
     public void Toggle() { if (Visible) Hide(); else Open(); }
     bool opened;
@@ -132,8 +132,17 @@ public class Main : Form {
     void Words(string s, int h) { Put(new Label { Text = s, Font = Ui.F(13), ForeColor = Ui.Soft }, 0, page.Width, Ui.S(h)); row += Ui.S(h + 6); }
     void AiPage() {
         Title(Ai.Ready ? "Your offline AI is ready" : "Get the offline AI"); 
-        if (Ai.Ready) { Words("Ask me anything. It runs on this PC, for free, and it only goes online to look up general questions. It's small, so check important facts.", 40); if (aiState == "") Pills(0, new Pill("Remove it", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); })); }
-        else { Words("Commands, timers and to-dos already work without it. This adds answers to questions, with a small free AI that runs on this PC. It's a " + Ai.DownloadSize + " download from GitHub and Hugging Face, and uses about 1 GB of memory while you're asking.", 74); if (aiState == "") Pills(0, new Pill("Download it", GetAi) { On = true }); }
+        if (Ai.Ready) {
+            Words(Ai.Powerful ? "Ask me anything. The powerful AI runs on this PC, for free, and it only goes online to look up general questions. When memory is short, the small one answers. Check important facts." : "Ask me anything. It runs on this PC, for free, and it only goes online to look up general questions. It's small, so check important facts.", 58);
+            if (aiState == "") {
+                if (Ai.Powerful) Pills(0, new Pill("Remove the powerful one", () => { try { Ai.RemoveLarge(); } catch (Exception e) { Bubble(e.Message, false); } Build(); }), new Pill("Remove both", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); }));
+                else {
+                    if (Ai.CanBePowerful) { Words("This PC has room for a more powerful AI. It gives better answers but is a little slower. It's a " + Ai.LargeSize + " download from Hugging Face.", 44); Pills(0, new Pill("Get the powerful one", () => GetAi(true)) { On = true }, new Pill("Remove the AI", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); })); }
+                    else Pills(0, new Pill("Remove it", () => { try { Ai.Remove(); } catch (Exception e) { Bubble(e.Message, false); } Build(); }));
+                }
+            }
+        }
+        else { Words("Commands, timers and to-dos already work without it. This adds answers to questions, with a small free AI that runs on this PC. It's a " + Ai.DownloadSize + " download from GitHub and Hugging Face, and uses about 1 GB of memory while you're asking.", 74); if (aiState == "") Pills(0, new Pill("Download it", () => GetAi(false)) { On = true }); }
         if (aiState != "") Words(aiState, 20); else row += Ui.S(34);
         Title("Talking"); Check("Answer out loud", life.S.Talks, v => { life.S.Talks = v; if (!v) Voice.Stop(); }); Check("Listen for \"Sarathi\" or \"Hey Sarathi\"", life.S.Listens, v => { life.S.Listens = v; BeginInvoke((Action)(() => { Listen(); Build(); })); });
         Check("Remember our chats (kept only on this PC)", life.S.KeepsChats, v => { life.S.KeepsChats = Past.On = v; });
@@ -247,7 +256,7 @@ public class Main : Form {
         new Thread(() => { string r = pilot.Run(PilotRules.Steps(text)); On(() => { asking = false; if (!b.IsDisposed) Write(b, r); Past.Add(text, r); Aloud(r); pet.Say(r, Mood.Happy); }); }) { IsBackground = true }.Start();
     }
     void On(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch (InvalidOperationException) { } }
-    void GetAi() { aiState = "Starting\u2026"; Build(); new Thread(() => { string end = "Your offline AI is ready. Ask me something!"; try { Ai.Install(s => On(() => { aiState = s; })); } catch (Exception e) { end = "I couldn't get the AI. " + e.Message; } On(() => { aiState = ""; Bubble(end, false); Build(); pet.Say(end, Mood.Happy); }); }) { IsBackground = true }.Start(); }
+    void GetAi(bool large) { aiState = "Starting\u2026"; Build(); new Thread(() => { string end = "Your offline AI is ready. Ask me something!"; try { Ai.Install(s => On(() => { aiState = s; }), large); } catch (Exception e) { end = "I couldn't get the AI. " + e.Message; } On(() => { aiState = ""; Bubble(end, false); Build(); pet.Say(end, Mood.Happy); }); }) { IsBackground = true }.Start(); }
 
     // --- the conversation
     Art Bubble(string text, bool me) {
