@@ -10,13 +10,15 @@ final class Pack: ObservableObject {
     private static let from = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
     private static let parts = [
         Part(url: from + "v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared-lib.tar.bz2", sha: "9a4eed2cc5315d1de1edd5bba8c826605f1c2e319410c50c900f1b5df172751c", into: "engine", folder: "sherpa-onnx-v2.0.4-osx-arm64-shared-lib/lib", mb: 10),
-        Part(url: from + "tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06.tar.bz2", sha: "8c74359f63edd5045d47747f65331f0f6dbcbc91d7e898dd756d631295fe3259", into: "speaker", folder: "sherpa-onnx-supertonic-tts-int8-2026-03-06", mb: 84)]
+        Part(url: from + "tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06.tar.bz2", sha: "8c74359f63edd5045d47747f65331f0f6dbcbc91d7e898dd756d631295fe3259", into: "speaker", folder: "sherpa-onnx-supertonic-tts-int8-2026-03-06", mb: 84),
+        Part(url: from + "speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", sha: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5", into: "owner.onnx", folder: "", mb: 29)]
+    static var whole: Bool { ready && FileManager.default.fileExists(atPath: dir.path + "/owner.onnx") }
     @Published var note = ""
     @Published var busy = false
     static var ready: Bool { FileManager.default.fileExists(atPath: dir.path + "/engine/libonnxruntime.dylib") && FileManager.default.fileExists(atPath: dir.path + "/speaker/vocoder.int8.onnx") }
 
     func get(_ done: @escaping (Bool) -> Void = { _ in }) {
-        if busy { return }; if Pack.ready { done(true); return }; busy = true; note = "Getting the voice, 94 MB…"
+        if busy { return }; if Pack.whole { done(true); return }; busy = true; note = "Getting the voice…"
         Task { @MainActor in
             var ok = true
             for (i, p) in Pack.parts.enumerated() where ok {
@@ -35,6 +37,7 @@ final class Pack: ObservableObject {
         try await Task.detached {
             var h = SHA256(); let f = try FileHandle(forReadingFrom: file); while let d = try f.read(upToCount: 1 << 20), !d.isEmpty { h.update(data: d) }
             guard h.finalize().map({ String(format: "%02x", $0) }).joined() == p.sha else { throw Trouble(why: "The download wasn't the file I expected, so I didn't use it.") }
+            if p.folder.isEmpty { try fm.createDirectory(at: dir, withIntermediateDirectories: true); try fm.moveItem(at: file, to: home); return }
             let tmp = dir.appending(path: "new-" + p.into); try? fm.removeItem(at: tmp); try fm.createDirectory(at: tmp, withIntermediateDirectories: true); defer { try? fm.removeItem(at: tmp) }
             let t = Process(); t.executableURL = URL(fileURLWithPath: "/usr/bin/tar"); t.arguments = ["-xjf", file.path, "-C", tmp.path]; try t.run(); t.waitUntilExit()
             guard t.terminationStatus == 0 else { throw Trouble(why: "I couldn't unpack the voice. Check there's space on the disk.") }
@@ -43,6 +46,46 @@ final class Pack: ObservableObject {
     }
     /// Opens the engine. False means the voice hasn't been downloaded.
     static func open() -> Bool { ready && voice_libs(dir.path + "/engine/libonnxruntime.dylib", dir.path + "/engine/libsherpa-onnx-c-api.dylib") == 0 }
+}
+
+/// Knows whose voice it is, so it can answer only you. What's saved is a list of numbers that describes the voice, never a recording, and it stays on this Mac.
+/// This is for convenience, not a lock: a recording of you, or someone who sounds like you, could get past it.
+final class Owner: ObservableObject {
+    static let shared = Owner()
+    static var file = ProcessInfo.processInfo.environment["MYVOICE"].map { URL(fileURLWithPath: $0) } ?? Pack.dir.appending(path: "my-voice.json")
+    static let needed = 5, never: Float = 0.12
+    /// How alike a voice must be. Measured on 25 people, then raised a little for someone whose five clips are very alike.
+    private(set) var sure: Float = 0.44
+    @Published private(set) var known = false
+    @Published var note = ""
+    private var model: OpaquePointer?, mine: [Float] = [], first: [[Float]] = []; private let lock = NSLock()
+    init() { if let d = try? Data(contentsOf: Owner.file), let v = try? JSONDecoder().decode([Float].self, from: d), v.count > 1 { mine = Array(v.dropLast()); sure = v.last!; known = true } }
+    func forget() { lock.lock(); mine = []; first = []; lock.unlock(); known = false; note = ""; try? FileManager.default.removeItem(at: Owner.file) }
+    func restart() { lock.lock(); first = []; lock.unlock() }
+    /// Only the talking, at a steady loudness.
+    static func talk(_ x: [Float]) -> [Float] {
+        let k = 800, l = stride(from: 0, to: x.count - k + 1, by: k).map { i in (x[i..<i + k].reduce(0) { $0 + $1 * $1 } / Float(k)).squareRoot() }
+        guard let top = l.max(), top > 0.002 else { return [] }; let loud = l.indices.filter { l[$0] > top * 0.12 }
+        guard let a = loud.first, let b = loud.last else { return [] }; let y = Array(x[(max(0, a - 1) * k)..<min(x.count, (b + 2) * k)]), g = 0.5 / max(0.01, y.map(abs).max() ?? 1); return y.map { $0 * g }
+    }
+    private func print(_ x: [Float]) -> [Float]? {
+        guard x.count > 4800 else { return nil }
+        if model == nil { guard Pack.open() else { return nil }; model = who_open(Pack.dir.path + "/owner.onnx").map { OpaquePointer($0) } }
+        guard let m = model.map({ UnsafeRawPointer($0) }) else { return nil }; var o = [Float](repeating: 0, count: Int(who_size(m)))
+        return who_print(m, x, Int32(x.count), &o) == 1 ? Owner.unit(o) : nil
+    }
+    private static func unit(_ v: [Float]) -> [Float] { let n = max(1e-6, v.reduce(0) { $0 + $1 * $1 }.squareRoot()); return v.map { $0 / n } }
+    private static func like(_ a: [Float], _ b: [Float]) -> Float { a.count == b.count ? zip(a, b).reduce(0) { $0 + $1.0 * $1.1 } : 0 }
+    /// How much this sounds like you, from about 0 to 1. Nil when it can't tell.
+    func score(_ x: [Float]) -> Float? { lock.lock(); defer { lock.unlock() }; return mine.isEmpty ? nil : print(Owner.talk(x)).map { Owner.like($0, mine) } }
+    /// One "Hey Sarathi" while learning. Returns how many it has, or nil if this one sounded like someone else.
+    func learn(_ x: [Float]) -> Int? {
+        lock.lock(); defer { lock.unlock() }; guard let p = print(Owner.talk(x)) else { return nil }
+        if !first.isEmpty, Owner.like(p, Owner.mean(first)) < 0.35 { return nil }; first.append(p); if first.count < Owner.needed { return first.count }
+        let own = first.indices.map { i in var o = first; o.remove(at: i); return Owner.like(first[i], Owner.mean(o)) }.reduce(0, +) / Float(first.count)
+        sure = min(0.55, max(0.44, own * 0.65)); mine = Owner.mean(first); first = []; try? JSONEncoder().encode(mine + [sure]).write(to: Owner.file, options: .atomic); DispatchQueue.main.async { self.known = true }; return Owner.needed
+    }
+    private static func mean(_ v: [[Float]]) -> [Float] { unit(v[0].indices.map { i in v.reduce(0) { $0 + $1[i] } }) }
 }
 
 /// Answers out loud. Uses the natural voice when it's there, and the Mac's own voice for other languages or without the download.

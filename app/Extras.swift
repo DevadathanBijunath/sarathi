@@ -134,6 +134,8 @@ final class Ear {
     private let engine = AVAudioEngine(), work = DispatchQueue(label: "sarathi.ear", qos: .userInitiated)
     private var line: Line?, wake: Wake?, timer: Timer?, last = "", changed = Date(), since = Date(), awake = false, called = false, once = false, maybe = false, round = 0
     private var open = false, before: [AVAudioPCMBuffer] = [], now: Line?   // only touched on `work`
+    private var sound: [Float] = [], learning = false   // only touched on `work`: the last few seconds, for telling whose voice it is
+    private var owed = false   // called, but not sure yet that it's you
     private var spare: Line?, making = false, wanted = false, count = 0, current = 0
 
     /// The Mac spells the name many ways. After "hey" a loose match is safe. On its own it has to be a word nobody says by accident, at the start of a sentence.
@@ -196,7 +198,7 @@ final class Ear {
         if engine.isRunning, line != nil { begin(false) } else { once = true; allow { self.start() } }
     }
     /// After an answer you can carry on without the name for a few seconds.
-    func carryOn() { if engine.isRunning, line != nil, wake != nil, !awake { begin(false) } }
+    func carryOn() { if engine.isRunning, line != nil, wake != nil, !awake { begin(false, [], true, !Owner.shared.known) } }
     private func fail(_ why: String) { stop(); UserDefaults.standard.set(false, forKey: "listens"); problem(why) }
     private func start() {
         let now = once; stop(); once = now; round += 1; let mine = round
@@ -229,15 +231,18 @@ final class Ear {
     private func take(_ b: AVAudioPCMBuffer, _ w: Wake?, _ mine: Int) {
         guard let l = now, let s = l.turned(b) else { return }
         if open { l.add(s) } else { before.append(s); while before.reduce(0, { $0 + Int($1.frameLength) }) > Int(l.rate * 2) { before.removeFirst() } }
-        if let w, w.add(l.floats(s)) {
+        let x = l.floats(s); sound += x; let most = open ? 160000 : 32000; if sound.count > most { sound.removeFirst(sound.count - most) }
+        if let w, w.add(x) {
+            let name = Array(sound.suffix(20800)); if learning { heardLesson(name); return }
+            let like = Owner.shared.score(name) ?? 1; if like < Owner.never { return }; let me = like >= Owner.shared.sure
             let old = open ? [] : before; before = []
-            DispatchQueue.main.async { guard mine == self.round, !(Voice.talking && Voice.saying.lowercased().contains("sarathi")) else { return }; let sure = w.sure; if sure { Voice.stop() }; self.begin(true, old, sure) }
+            DispatchQueue.main.async { guard mine == self.round, !(Voice.talking && Voice.saying.lowercased().contains("sarathi")) else { return }; let sure = w.sure && me; if sure { Voice.stop() }; self.begin(true, old, sure, me) }
         }
     }
-    private func begin(_ byName: Bool, _ old: [AVAudioPCMBuffer] = [], _ sure: Bool = true) {
+    private func begin(_ byName: Bool, _ old: [AVAudioPCMBuffer] = [], _ sure: Bool = true, _ me: Bool = true) {
         guard let l = line else { return }; if wake == nil { if !awake { l.forget() } } else if awake, last != "" { fresh() } else if current < 0 { current = l.id }
         work.async { if let l = self.now { for x in old { l.add(x) } }; self.before = []; self.open = true }; prepare()
-        last = ""; awake = true; called = byName; since = Date(); changed = Date(); maybe = byName && !sure; if maybe { return }; words(""); if byName { woke() }; Voice.warm()
+        owed = !me; last = ""; awake = true; called = byName; since = Date(); changed = Date(); maybe = byName && !sure; if maybe { return }; words(""); if byName { woke() }; Voice.warm()
     }
     private func close() { awake = false; ending = false; last = ""; words(nil); if wake != nil { work.async { self.open = false }; fresh() } else { line?.forget() }; if once { once = false; if !Ear.on { stop() } } }
     private func said(_ t: String) -> String { called ? Ear.after(t) : Ear.command(t) ?? t }
@@ -245,8 +250,8 @@ final class Ear {
         guard t != last, maybe || !Voice.talking else { return }
         if wake == nil, !awake { if Ear.command(t) != nil { last = t; changed = Date(); since = Date(); awake = true; called = true; words(""); woke() }; return }
         guard awake else { return }; if t.lowercased().filter({ $0.isLetter || $0.isNumber }) != last.lowercased().filter({ $0.isLetter || $0.isNumber }) { changed = Date() }; last = t
-        if maybe { guard let yes = Ear.meant(t) else { return }; if !yes { if Date().timeIntervalSince(since) > 0.8 { close() }; return }; maybe = false; Voice.stop(); woke(); Voice.warm() }
-        words(said(t))
+        if maybe { guard let yes = Ear.meant(t) else { return }; if !yes { if Date().timeIntervalSince(since) > 0.8 { close() }; return }; maybe = false; if !owed { Voice.stop(); woke(); Voice.warm() } }
+        if !owed || !called { words(said(t)) }
     }
     private func check() {
         guard awake else { return }; let c = said(last), still = Date().timeIntervalSince(changed)
@@ -262,7 +267,18 @@ final class Ear {
         }
     }
     private var ending = false
-    private func act(_ c: String) { let quit = Ear.enough(c); close(); if !quit, c.filter(\.isLetter).count > 1 { heard(c) } }
+    private func act(_ c: String) {
+        if !owed { done(c); return }; let id = current   // now there's a whole sentence to judge by
+        work.async { let x = Owner.talk(self.sound), like = Owner.shared.score(self.sound) ?? 0; DispatchQueue.main.async { guard self.awake, id == self.current else { return }; if like >= (x.count < 16000 ? 0.3 : Owner.shared.sure) { self.owed = false; if self.called { Voice.stop(); self.woke() }; self.done(c) } else { self.close() } } }
+    }
+    /// Learns your voice from five "Hey Sarathi"s.
+    func learn() { let o = Owner.shared; o.forget(); o.note = "Say “Hey Sarathi” 5 times, in your normal voice."; work.async { self.learning = true } }
+    func stopLearning() { work.async { self.learning = false; Owner.shared.restart() }; Owner.shared.note = "" }
+    private func heardLesson(_ x: [Float]) {
+        let o = Owner.shared, n = o.learn(x); if n == Owner.needed { learning = false }
+        DispatchQueue.main.async { NSSound(named: "Pop")?.play(); o.note = n == nil ? "That one sounded different. Say “Hey Sarathi” again." : n == Owner.needed ? "" : "Got \(n!) of \(Owner.needed). Say “Hey Sarathi” again." }
+    }
+    private func done(_ c: String) { let quit = Ear.enough(c); close(); if !quit, c.filter(\.isLetter).count > 1 { heard(c) } }
     private func stop() { timer?.invalidate(); timer = nil; round += 1; if awake { words(nil) }; awake = false; once = false; if engine.isRunning { engine.inputNode.removeTap(onBus: 0); engine.stop() }; line?.end(); line = nil; spare?.end(); spare = nil; wanted = false; making = false; work.async { self.now = nil }; wake = nil }
 
     /// Sound in, words out. While the room is quiet nothing is passed on, so the speech reader rests.
@@ -334,7 +350,7 @@ final class Ear {
         /// For the tests: waits for the last words.
         func finish() async { feed.finish(); try? await analyzer.finalizeAndFinishThroughEndOfInput(); await reader?.value }
     }
-    /// A + in a file's name means it's a reply, without the name.
+    /// A + in a file's name means it's a reply, without the name. An @ means it's for learning the voice.
     /// `SARATHI --talk a.wav b.wav`: plays sound files in real time through everything the microphone goes through, and prints what it would have done.
     @MainActor static func talkTest(_ files: [String]) async {
         let e = Ear(); var got = "-", n = 0; e.woke = { n += 1 }; e.heard = { got = $0 }
@@ -342,7 +358,7 @@ final class Ear {
         e.use(l); e.wake = w; e.timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in e.check() }
         for f in files {
             guard let a = try? AVAudioFile(forReading: URL(fileURLWithPath: f)) else { print("can't open", f); continue }
-            got = "-"; n = 0; if f.contains("+") { e.begin(false) }; let r = a.processingFormat.sampleRate, step = AVAudioFrameCount(r / 20), total = Int(a.length) + Int(r * 4); var i = -Int(r); let start = Date()
+            got = "-"; n = 0; if f.contains("+") { e.begin(false, [], true, !Owner.shared.known) }; if f.contains("@"), !Owner.shared.known { e.work.async { e.learning = true } }; let r = a.processingFormat.sampleRate, step = AVAudioFrameCount(r / 20), total = Int(a.length) + Int(r * 4); var i = -Int(r); let start = Date()
             while i < total {
                 guard let b = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: step) else { break }
                 if i >= 0, a.framePosition < a.length { try? a.read(into: b, frameCount: step) }; let had = Int(b.frameLength); b.frameLength = step

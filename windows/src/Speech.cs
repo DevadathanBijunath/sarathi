@@ -19,7 +19,9 @@ public static class Pack {
     static readonly Part[] Parts = {
         new Part { Url = From + "v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-lib.tar.bz2", Sha = "02b6a651f12fbddab0264a5cacc91a99507e591e0407de3c3a136495797bb838", Into = "engine", Inside = @"sherpa-onnx-v2.0.4-win-x64-shared-MD-Release-lib\lib", Mb = 8 },
         new Part { Url = From + "tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06.tar.bz2", Sha = "8c74359f63edd5045d47747f65331f0f6dbcbc91d7e898dd756d631295fe3259", Into = "speaker", Inside = "sherpa-onnx-supertonic-tts-int8-2026-03-06", Mb = 84 },
-        new Part { Url = From + "asr-models/sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2", Sha = "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891", Into = "listener", Inside = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27", Mb = 111 } };
+        new Part { Url = From + "asr-models/sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2", Sha = "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891", Into = "listener", Inside = "sherpa-onnx-moonshine-base-en-quantized-2026-02-27", Mb = 111 },
+        new Part { Url = From + "speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx", Sha = "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5", Into = "owner.onnx", Mb = 29 } };
+    public static bool Whole { get { return Ready && File.Exists(At("owner.onnx")); } }
     public static string Dir = Path.Combine(Life.Folder, "voice");
     public static int Mb { get { return Parts.Sum(p => p.Mb); } }
     public static string At(string n) { return Path.Combine(Dir, n); }
@@ -28,11 +30,12 @@ public static class Pack {
     public static void Install(Action<string> progress) {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; Directory.CreateDirectory(Dir); if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Dir))).AvailableFreeSpace < 900000000L) throw new Exception("There isn't enough free disk space. It needs about 0.9 GB while it unpacks.");
         for (int n = 0; n < Parts.Length; n++) {
-            var p = Parts[n]; if (Directory.Exists(At(p.Into))) continue; string file = At(p.Into + ".part"), tmp = At("new-" + p.Into), at = "Getting the voice, part " + (n + 1) + " of " + Parts.Length;
+            var p = Parts[n]; if (Directory.Exists(At(p.Into)) || File.Exists(At(p.Into))) continue; string file = At(p.Into + ".part"), tmp = At("new-" + p.Into), at = "Getting the voice, part " + (n + 1) + " of " + Parts.Length;
             var q = (HttpWebRequest)WebRequest.Create(p.Url); q.UserAgent = "sarathi"; q.Timeout = 30000; q.ReadWriteTimeout = 60000;
             using (var r = q.GetResponse()) using (var i = r.GetResponseStream()) using (var o = File.Create(file)) { var b = new byte[131072]; long have = 0; int k, last = -1; while ((k = i.Read(b, 0, b.Length)) > 0) { o.Write(b, 0, k); have += k; int c = (int)(have * 100 / Math.Max(1, r.ContentLength)); if (c != last) progress(at + ", " + (last = c) + "%"); } }
             string sha; using (var h = SHA256.Create()) using (var f = File.OpenRead(file)) sha = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLower();
             if (sha != p.Sha) { File.Delete(file); throw new Exception("The download wasn't the file I expected, so I didn't use it. Please try again."); }
+            if (p.Inside == null) { File.Move(file, At(p.Into)); continue; }
             progress("Unpacking part " + (n + 1) + "\u2026"); if (Directory.Exists(tmp)) Directory.Delete(tmp, true); Directory.CreateDirectory(tmp);
             var t = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xjf \"" + file + "\" -C \"" + tmp + "\"") { UseShellExecute = false, CreateNoWindow = true }); t.WaitForExit(); if (t.ExitCode != 0) throw new Exception("I couldn't unpack the voice.");
             Directory.Move(Path.Combine(tmp, p.Inside), At(p.Into)); Directory.Delete(tmp, true); File.Delete(file);
@@ -106,6 +109,18 @@ static class Native {
     public static string Read(IntPtr r, float[] x) {
         IntPtr s = newStream(r); try { accept(s, 16000, x, x.Length); decode(r, s); IntPtr o = result(s); if (o == IntPtr.Zero) return ""; try { IntPtr t = Marshal.ReadIntPtr(o); int n = 0; if (t == IntPtr.Zero) return ""; while (Marshal.ReadByte(t, n) != 0) n++; var b = new byte[n]; Marshal.Copy(t, b, 0, n); return Encoding.UTF8.GetString(b).Trim(); } finally { freeResult(o); } } finally { freeStream(s); }
     }
+    // --- whose voice it is
+    static IntPtr who; static int whoSize;
+    /// Turns 16 kHz speech into a list of numbers that describes the voice, or null.
+    public static float[] Print(float[] x) {
+        if (who == IntPtr.Zero) { if (!Open() || !Pack.Whole) return null; var c = new byte[24]; Put(c, 0, Pack.At("owner.onnx")); Put(c, 8, 1); Put(c, 16, "cpu"); who = Fn<Create>("SherpaOnnxCreateSpeakerEmbeddingExtractor")(c); if (who == IntPtr.Zero) return null; whoSize = Fn<Size>("SherpaOnnxSpeakerEmbeddingExtractorDim")(who); }
+        IntPtr s = Fn<Get1>("SherpaOnnxSpeakerEmbeddingExtractorCreateStream")(who);
+        try {
+            Fn<Accept>("SherpaOnnxOnlineStreamAcceptWaveform")(s, 16000, x, x.Length); Fn<Free1>("SherpaOnnxOnlineStreamInputFinished")(s); if (Fn<Ask2>("SherpaOnnxSpeakerEmbeddingExtractorIsReady")(who, s) == 0) return null;
+            IntPtr v = Fn<Get2>("SherpaOnnxSpeakerEmbeddingExtractorComputeEmbedding")(who, s); if (v == IntPtr.Zero) return null; var o = new float[whoSize]; Marshal.Copy(v, o, 0, whoSize); Fn<Free1>("SherpaOnnxSpeakerEmbeddingExtractorDestroyEmbedding")(v); return o;
+        } finally { Fn<Free1>("SherpaOnnxDestroyOnlineStream")(s); }
+    }
+    [UnmanagedFunctionPointer(C)] delegate int Size(IntPtr a); [UnmanagedFunctionPointer(C)] delegate int Ask2(IntPtr a, IntPtr b); [UnmanagedFunctionPointer(C)] delegate IntPtr Get2(IntPtr a, IntPtr b);
     // --- small models
     public class Net {
         readonly IntPtr s; readonly IntPtr[] ins, outs;
@@ -202,10 +217,44 @@ public static class Voice {
 }
 
 /// Listens for "Sarathi" or "Hey Sarathi", then turns what you say into words. All of it happens on this PC, and no sound is saved or sent.
+/// Knows whose voice it is, so it can answer only you. What's saved is a list of numbers that describes the voice, never a recording, and it stays on this PC.
+/// This is for convenience, not a lock: a recording of you, or someone who sounds like you, could get past it.
+public static class VoiceMatch {
+    public const int Needed = 5; public const float Never = 0.12f;
+    /// How alike a voice must be. Measured on 25 people, then raised a little for someone whose five clips are very alike.
+    public static float Sure = 0.44f;
+    static float[] mine; static bool looked; static readonly List<float[]> first = new List<float[]>(); static readonly object gate = new object();
+    static string File0 { get { return Pack.At("my-voice.txt"); } }
+    public static bool Known { get { lock (gate) { if (!looked) { looked = true; try { if (File.Exists(File0)) mine = File.ReadAllText(File0).Split(' ').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); if (mine != null) { Sure = mine[mine.Length - 1]; mine = mine.Take(mine.Length - 1).ToArray(); } } catch (Exception) { mine = null; } } return mine != null; } } }
+    public static void Forget() { lock (gate) { mine = null; looked = true; first.Clear(); if (File.Exists(File0)) File.Delete(File0); } }
+    public static void Restart() { lock (gate) first.Clear(); }
+    /// Only the talking, at a steady loudness.
+    public static float[] Talking(float[] x) {
+        const int k = 800; int n = x.Length / k; var l = new double[n]; for (int i = 0; i < n; i++) { double p = 0; for (int j = i * k; j < (i + 1) * k; j++) p += x[j] * x[j]; l[i] = Math.Sqrt(p / k); }
+        double top = n == 0 ? 0 : l.Max(); if (top <= 0.002) return new float[0]; int a = Array.FindIndex(l, v => v > top * 0.12), b = Array.FindLastIndex(l, v => v > top * 0.12); a = Math.Max(0, a - 1) * k; b = Math.Min(x.Length, (b + 2) * k);
+        var y = x.Skip(a).Take(b - a).ToArray(); float g = 0.5f / Math.Max(0.01f, y.Max(v => Math.Abs(v))); return y.Select(v => v * g).ToArray();
+    }
+    static float[] Unit(float[] v) { float n = (float)Math.Max(1e-6, Math.Sqrt(v.Sum(z => (double)z * z))); return v.Select(z => z / n).ToArray(); }
+    static float Like(float[] a, float[] b) { float s = 0; if (a.Length == b.Length) for (int i = 0; i < a.Length; i++) s += a[i] * b[i]; return s; }
+    static float[] Mean() { return Mean(first); } static float[] Mean(List<float[]> f) { return Unit(Enumerable.Range(0, f[0].Length).Select(i => f.Sum(v => v[i])).ToArray()); }
+    static float[] Print(float[] x) { x = Talking(x); if (x.Length < 4800) return null; var p = Native.Print(x); return p == null ? null : Unit(p); }
+    /// How much this sounds like you, from about 0 to 1. Less than 0 when it can't tell.
+    public static float Score(float[] x) { if (!Known) return 1; lock (gate) { var p = Print(x); return p == null || mine == null ? -1 : Like(p, mine); } }
+    /// One "Hey Sarathi" while learning. Returns how many it has, or 0 if this one sounded like someone else.
+    public static int Learn(float[] x) {
+        lock (gate) {
+            var p = Print(x); if (p == null || first.Count > 0 && Like(p, Mean()) < 0.35f) return 0; first.Add(p); if (first.Count < Needed) return first.Count;
+            float own = Enumerable.Range(0, first.Count).Average(i => Like(first[i], Mean(first.Where((z, j) => j != i).ToList()))); Sure = Math.Min(0.55f, Math.Max(0.44f, own * 0.65f));
+            mine = Mean(); looked = true; first.Clear(); File.WriteAllText(File0, string.Join(" ", mine.Concat(new[] { Sure }).Select(v => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture)))); return Needed;
+        }
+    }
+}
+
 public class Talk : IDisposable {
     [DllImport("winmm.dll")] static extern int waveInOpen(out IntPtr h, int dev, ref WaveFormat f, IntPtr cb, IntPtr u, int flags); [DllImport("winmm.dll")] static extern int waveInPrepareHeader(IntPtr h, IntPtr p, int n); [DllImport("winmm.dll")] static extern int waveInUnprepareHeader(IntPtr h, IntPtr p, int n); [DllImport("winmm.dll")] static extern int waveInAddBuffer(IntPtr h, IntPtr p, int n); [DllImport("winmm.dll")] static extern int waveInStart(IntPtr h); [DllImport("winmm.dll")] static extern int waveInReset(IntPtr h); [DllImport("winmm.dll")] static extern int waveInClose(IntPtr h);
     public Action Woke = () => { }; public Action<string> Heard = x => { }, Words = x => { };   // Words(null) means I've stopped listening
     readonly Wake wake = new Wake(); IntPtr reader; readonly List<float> kept = new List<float>(); volatile bool quit, begin; Thread loop;
+    public volatile bool Learning; public Action<int> Lesson = n => { }; bool owed;   // owed: called, but not sure yet that it's you
     bool awake, called, maybe; int spoke; double quiet, since, checkedAt, floor = 0.004; string text = ""; bool fresh; public bool Always = true;
     const int Step = 1280;
 
@@ -252,16 +301,21 @@ public class Talk : IDisposable {
     public void Take(float[] x) {
         kept.AddRange(x); if (!awake && kept.Count > 32000) kept.RemoveRange(0, kept.Count - 32000);
         double p = 0; foreach (var v in x) p += v * v; p = Math.Sqrt(p / x.Length); floor = p < floor ? Math.Max(0.0005, p) : Math.Min(0.02, floor * 1.004); bool loud = p > Math.Max(0.004, floor * 3); double dt = x.Length / 16000.0; since += dt;
-        if (wake.Add(x) && Always && !(Voice.Talking && Voice.Saying.ToLower().Contains("sarathi"))) { if (wake.Sure) Voice.Stop(); Open(true); maybe = !wake.Sure; if (!maybe) { Words(""); Woke(); } return; }
-        if (begin) { begin = false; if (!awake) { kept.Clear(); Open(false); } } if (!awake || Voice.Talking && !maybe) return;
+        if (wake.Add(x) && Always && !(Voice.Talking && Voice.Saying.ToLower().Contains("sarathi"))) {
+            var name = kept.Skip(Math.Max(0, kept.Count - 20800)).ToArray(); if (Learning) { int n = VoiceMatch.Learn(name); if (n == VoiceMatch.Needed) Learning = false; Lesson(n); return; }
+            float like = VoiceMatch.Score(name); if (VoiceMatch.Known && like >= 0 && like < VoiceMatch.Never) return; bool me = like >= VoiceMatch.Sure, sure = wake.Sure && me;
+            if (sure) Voice.Stop(); Open(true); owed = !me; maybe = !sure; if (!maybe) { Words(""); Woke(); } return; }
+        if (begin) { begin = false; if (!awake) { kept.Clear(); Open(false); owed = VoiceMatch.Known; } } if (!awake || Voice.Talking && !maybe) return;
         if (loud) { spoke++; quiet = 0; if (spoke > 2) fresh = true; } else quiet += dt;
         if (maybe) {   // not certain it was my name, so check the words before making a sound
-            if (since < 0.25) return; if (checkedAt > 0 && since - checkedAt < 0.5) return; checkedAt = since; bool? yes = Meant(Read()); if (yes == false && since > 0.8 || since > 2.5) { Close(); return; } if (yes != true) return; maybe = false; Voice.Stop(); fresh = true; Words(""); Woke(); return; }
-        if (fresh && quiet > 0.3) { fresh = false; string t = Read(); if (t == "" && text != "") return; text = called ? After(t) : t; if (!called && since < 2.5 && Voice.Saying != "" && Voice.Saying.ToLower().Contains(text.ToLower().Trim(' ', '.', ',', '!', '?'))) text = ""; Words(text); }
-        else if (fresh && since > 1 && spoke % 12 == 0 && loud) { string t = Read(); Words(called ? After(t) : t); }
-        if (text.Count(char.IsLetter) > 1 && !fresh && quiet > Pause(text)) { string c = text; Close(); if (!Enough(c)) Heard(c); }
-        else if (text.Count(char.IsLetter) <= 1 && quiet > (called ? 7 : 8) || kept.Count > 16000 * 30) { string c = text; Close(); if (c.Count(char.IsLetter) > 1 && !Enough(c)) Heard(c); }
+            if (since < 0.25) return; if (checkedAt > 0 && since - checkedAt < 0.5) return; checkedAt = since; bool? yes = Meant(Read()); if (yes == false && since > 0.8 || since > 2.5) { Close(); return; } if (yes != true) return; maybe = false; fresh = true; if (!owed) { Voice.Stop(); Words(""); Woke(); } return; }
+        if (fresh && quiet > 0.3) { fresh = false; string t = Read(); if (t == "" && text != "") return; text = called ? After(t) : t; if (!called && since < 2.5 && Voice.Saying != "" && Voice.Saying.ToLower().Contains(text.ToLower().Trim(' ', '.', ',', '!', '?'))) text = ""; if (!owed || !called) Words(text); }
+        else if (fresh && since > 1 && spoke % 12 == 0 && loud) { string t = Read(); if (!owed || !called) Words(called ? After(t) : t); }
+        if (text.Count(char.IsLetter) > 1 && !fresh && quiet > Pause(text)) { string c = text; if (!Mine()) { Close(); return; } Close(); if (!Enough(c)) Heard(c); }
+        else if (text.Count(char.IsLetter) <= 1 && quiet > (called ? 7 : 8) || kept.Count > 16000 * 30) { string c = text; if (c.Count(char.IsLetter) > 1 && !Mine()) c = ""; Close(); if (c.Count(char.IsLetter) > 1 && !Enough(c)) Heard(c); }
     }
+    /// When the name alone wasn't enough to go by, there's now a whole sentence to judge by.
+    bool Mine() { if (!owed) return true; var x = kept.Skip(Math.Max(0, kept.Count - 160000)).ToArray(); if (VoiceMatch.Score(x) < (VoiceMatch.Talking(x).Length < 16000 ? 0.3f : VoiceMatch.Sure)) return false; owed = false; if (called) { Voice.Stop(); Woke(); } return true; }
     /// Loading the reader takes a few seconds on a busy PC, so it happens before anyone speaks.
     void Read0() { if (reader == IntPtr.Zero) reader = Native.Reader(); if (reader != IntPtr.Zero) Native.Read(reader, new float[16000]); }
     string Read() { if (reader == IntPtr.Zero) reader = Native.Reader(); string t = reader == IntPtr.Zero ? "" : Native.Read(reader, Spoken()); Note("read " + (kept.Count / 16000.0).ToString("0.0") + "s: " + t); return t; }
@@ -272,7 +326,7 @@ public class Talk : IDisposable {
         if (a < 0) return new float[Step]; a = Math.Max(0, a - 2) * Step; b = Math.Min(kept.Count, (b + 4) * Step); var x = kept.GetRange(a, b - a).ToArray(); foreach (var v in x) top = Math.Max(top, Math.Abs(v)); float g = Math.Min(8, 0.6f / top); for (int i = 0; i < x.Length; i++) x[i] *= g; return x;
     }
     public Action<string> Trace; void Note(string s) { if (Trace != null) Trace(since.ToString("0.0") + " " + s); }
-    void Open(bool byName) { Note("open"); awake = true; called = byName; text = ""; quiet = 0; since = 0; spoke = 0; fresh = byName; checkedAt = 0; maybe = false; if (!byName) Words(""); }
+    void Open(bool byName) { Note("open"); awake = true; called = byName; owed = false; text = ""; quiet = 0; since = 0; spoke = 0; fresh = byName; checkedAt = 0; maybe = false; if (!byName) Words(""); }
     void Close() { Note("close, quiet " + quiet.ToString("0.0") + ", text " + text); awake = maybe = false; text = ""; kept.Clear(); Words(null); }
     public void Dispose() { quit = true; if (loop != null && Thread.CurrentThread != loop) loop.Join(2000); }
 
@@ -282,6 +336,7 @@ public class Talk : IDisposable {
         Voice.Quiet = true; var t = Stopwatch.StartNew(); double all = 0; var r = new Random(1);
         IntPtr rd = Native.Reader(); Native.Read(rd, new float[16000]); Console.WriteLine("reader ready after " + t.Elapsed.TotalSeconds.ToString("0.0") + "s");
         foreach (var f in files.SelectMany(p => Directory.Exists(p) ? Directory.GetFiles(p, "*.wav") : new[] { p }).Where(p => !Path.GetFileName(p).StartsWith("._"))) { string got = "-", saw = ""; int woke = 0; double slow = 0; var k = new Talk { Woke = () => woke++, Heard = c => got = c, Words = c => saw += c == null ? "" : c + "/", reader = rd }; if (Environment.GetEnvironmentVariable("TRACE") != null) k.Trace = z => Console.WriteLine("      " + z); var x = Enumerable.Repeat(0f, 32000).Concat(Wav(f)).Concat(Enumerable.Repeat(0f, 40000)).Select(v => v + (float)(r.NextDouble() - .5) * 0.0004f).ToArray(); all += x.Length / 16000.0;
+            if (Path.GetFileName(f).Contains("@") && !VoiceMatch.Known) k.Learning = true; if (Path.GetFileName(f).StartsWith("+")) k.Now(); k.Lesson = n => got = "lesson " + n;
             for (int i = 0; i + Step <= x.Length; i += Step) { var s = Stopwatch.StartNew(); k.Take(x.Skip(i).Take(Step).ToArray()); slow = Math.Max(slow, s.Elapsed.TotalMilliseconds); } Console.WriteLine(Path.GetFileName(f) + " | " + (woke > 0 ? "WOKE" : "-") + " | " + got + (got == "-" && woke > 0 ? " (saw " + saw + " raw " + k.Read() + ")" : "") + " | slowest step " + slow.ToString("0") + " ms"); }
         Console.WriteLine(all.ToString("0") + "s of sound in " + t.Elapsed.TotalSeconds.ToString("0.0") + "s, memory " + Process.GetCurrentProcess().PrivateMemorySize64 / 1048576 + " MB"); return 0;
     }

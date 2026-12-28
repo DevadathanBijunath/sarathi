@@ -8,14 +8,14 @@ static const void *(*so_create)(const SoTtsConfig *);
 static void (*so_destroy)(const void *);
 static const SoGeneratedAudio *(*so_generate)(const void *, const char *, const SoGenerationConfig *, void *, void *);
 static void (*so_free)(const SoGeneratedAudio *);
-static void *ort_lib;
+static void *ort_lib, *so_lib;
 
 /// Opens the two libraries. Returns 0 when both are there.
 int voice_libs(const char *ort, const char *so) {
     if (!ort_lib) ort_lib = dlopen(ort, RTLD_NOW | RTLD_GLOBAL);
     if (!ort_lib) return 1;
     if (so && !so_create) {
-        void *l = dlopen(so, RTLD_NOW); if (!l) return 2;
+        void *l = dlopen(so, RTLD_NOW); if (!l) return 2; so_lib = l;
         *(void **)&so_destroy = dlsym(l, "SherpaOnnxDestroyOfflineTts"); *(void **)&so_generate = dlsym(l, "SherpaOnnxOfflineTtsGenerateWithConfig");
         *(void **)&so_free = dlsym(l, "SherpaOnnxDestroyOfflineTtsGeneratedAudio"); *(void **)&so_create = dlsym(l, "SherpaOnnxCreateOfflineTts");
         if (!so_create || !so_destroy || !so_generate || !so_free) { so_create = 0; return 3; }
@@ -37,6 +37,23 @@ const SoGeneratedAudio *voice_make(const void *v, const char *text, int who, flo
     return so_generate(v, text, &g, 0, 0);
 }
 void voice_free(const SoGeneratedAudio *a) { if (a) so_free(a); }
+
+// MARK: whose voice it is
+#define SO(ret, name, ...) ((ret (*)(__VA_ARGS__))dlsym(so_lib, "SherpaOnnx" name))
+const void *who_open(const char *model) {
+    if (!so_lib || !dlsym(so_lib, "SherpaOnnxCreateSpeakerEmbeddingExtractor")) return 0;
+    SoWhoConfig c = {model, 1, 0, "cpu"}; return SO(const void *, "CreateSpeakerEmbeddingExtractor", const SoWhoConfig *)(&c);
+}
+void who_close(const void *w) { if (w) SO(void, "DestroySpeakerEmbeddingExtractor", const void *)(w); }
+int who_size(const void *w) { return w ? SO(int32_t, "SpeakerEmbeddingExtractorDim", const void *)(w) : 0; }
+/// Turns 16 kHz speech into a list of numbers that describes the voice. Returns 1 when it worked.
+int who_print(const void *w, const float *x, int n, float *out) {
+    if (!w) return 0; const void *s = SO(const void *, "SpeakerEmbeddingExtractorCreateStream", const void *)(w); const float *v = 0;
+    SO(void, "OnlineStreamAcceptWaveform", const void *, int32_t, const float *, int32_t)(s, 16000, x, n); SO(void, "OnlineStreamInputFinished", const void *)(s);
+    if (SO(int32_t, "SpeakerEmbeddingExtractorIsReady", const void *, const void *)(w, s)) v = SO(const float *, "SpeakerEmbeddingExtractorComputeEmbedding", const void *, const void *)(w, s);
+    if (v) { memcpy(out, v, sizeof(float) * (size_t)who_size(w)); SO(void, "SpeakerEmbeddingExtractorDestroyEmbedding", const float *)(v); }
+    SO(void, "DestroyOnlineStream", const void *)(s); return v != 0;
+}
 
 // MARK: small models, for hearing the name
 // ONNX Runtime hands out one table of functions. The numbers are places in that table, which never change between versions.

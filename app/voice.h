@@ -22,3 +22,8 @@ const SoGeneratedAudio *voice_make(const void *v, const char *text, int who, flo
 void voice_free(const SoGeneratedAudio *a);
 void *ort_open(const char *path);
 int ort_run(void *s, const char *in, float *x, const int64_t *shape, int dims, const char *out, float *y, int n);
+typedef struct SoWhoConfig { const char *model; int32_t num_threads; int32_t debug; const char *provider; } SoWhoConfig;
+const void *who_open(const char *model);
+void who_close(const void *w);
+int who_size(const void *w);
+int who_print(const void *w, const float *x, int n, float *out);

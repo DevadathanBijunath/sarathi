@@ -124,6 +124,10 @@ public class Main : Form {
         if (Pack.Ready) { int vx = 0; for (int v = 0; v < 10; v++) { int k0 = v; if (v == 5) { row += Ui.S(32); vx = 0; } vx = Pills(vx, new Pill(Voice.Names[v], () => { life.S.VoiceWho = Voice.Who = k0; life.Save(); Voice.Say("Hi, I'm " + Voice.Names[k0] + ". This is how I sound."); Build(); }) { On = life.S.VoiceWho == v }); } row += Ui.S(36); }
         else { Words("Get a natural voice, and a listener that's better at hearing you. Both run on this PC. It's a " + Pack.Mb + " MB download from GitHub.", 38); if (voiceState == "") Pills(0, new Pill("Get the voice", GetVoice) { On = true }); if (voiceState != "") Words(voiceState, 20); else row += Ui.S(34); }
         if (life.S.Listens) Words(Pack.Ready ? "The microphone stays on while this is on. This PC does the listening, so no sound is saved or sent." : "The microphone stays on while this is on. This PC listens for the name by itself. After that, Windows' own voice typing takes down what you say, and it uses Microsoft's online service.", Pack.Ready ? 38 : 56);
+        if (life.S.Listens && Pack.Ready) {
+            Words(voiceState != "" ? voiceState : lesson != "" ? lesson : VoiceMatch.Known ? "It answers only your voice." : "It answers anyone who says the name.", 20);
+            if (lesson != "") Pills(0, new Pill("Cancel", () => { lesson = ""; if (talk != null) talk.Learning = false; VoiceMatch.Restart(); Build(); })); else if (VoiceMatch.Known) Pills(0, new Pill("Forget my voice", () => { VoiceMatch.Forget(); Build(); })); else if (voiceState == "") Pills(0, new Pill("Learn my voice", () => { if (Pack.Whole) Learn(); else GetVoice(true); }) { On = true }); row += Ui.S(34);
+        }
         Title("Web answers"); Check("Look up questions online", life.S.Web, v => { life.S.Web = v; BeginInvoke((Action)Build); });
         Words("General questions and news go to Wikipedia. Turn this off to keep every question on this PC.", 38);
         if (!life.S.Web) return;
@@ -228,10 +232,17 @@ public class Main : Form {
         string clip = a.Skill.StartsWith("clip") ? Extras.Clip() : "", q0 = said; var b = Bubble("One moment\u2026", false);
         new Thread(() => { string r; try { r = Extras.Work(a, life, clip); } catch (Exception e) { r = "That didn't work: " + e.Message; } On(() => { if (!b.IsDisposed) Write(b, r); Past.Add(q0, a.Skill == "weather" || a.Skill == "brief" || a.Skill == "status" ? r : ""); Aloud(r); }); }) { IsBackground = true }.Start();
     }
-    string voiceState = "";
-    void GetVoice() {
+    string voiceState = "", lesson = "";
+    void Learn() {
+        if (talk == null) { Bubble("Turn on listening first, then I can learn your voice.", false); return; }
+        VoiceMatch.Forget(); lesson = "Say \"Hey Sarathi\" 5 times, in your normal voice."; Build();
+        talk.Lesson = n => On(() => { System.Media.SystemSounds.Asterisk.Play(); lesson = n == VoiceMatch.Needed ? "" : n == 0 ? "That one sounded different. Say \"Hey Sarathi\" again." : "Got " + n + " of " + VoiceMatch.Needed + ". Say \"Hey Sarathi\" again."; Build(); });
+        talk.Learning = true;
+    }
+    void GetVoice() { GetVoice(false); }
+    void GetVoice(bool thenLearn) {
         voiceState = "Getting the voice\u2026"; Build(); DateTime shown = DateTime.MinValue;
-        new Thread(() => { string bad = null; try { Pack.Install(s => { voiceState = s; if ((DateTime.Now - shown).TotalSeconds > 1) { shown = DateTime.Now; On(Build); } }); } catch (Exception e) { bad = e is System.Net.WebException ? "The download stopped. Check your internet connection and try again." : e.Message; } On(() => { voiceState = ""; Build(); if (bad != null) { Bubble(bad, false); return; } Voice.Say("Hi, I'm Sarathi. This is my new voice."); Listen(); }); }) { IsBackground = true }.Start();
+        new Thread(() => { string bad = null; try { Pack.Install(s => { voiceState = s; if ((DateTime.Now - shown).TotalSeconds > 1) { shown = DateTime.Now; On(Build); } }); } catch (Exception e) { bad = e is System.Net.WebException ? "The download stopped. Check your internet connection and try again." : e.Message; } On(() => { voiceState = ""; Build(); if (bad != null) { Bubble(bad, false); return; } if (thenLearn) { Learn(); return; } Voice.Say("Hi, I'm Sarathi. This is my new voice."); Listen(); }); }) { IsBackground = true }.Start();
     }
     Talk talk;
     void Words0(string s) { hearing = s; if (s != null && s != "") { ask.Text = s; ask.SelectionStart = s.Length; } else if (s == null) ask.Text = ""; Hint(s == null ? "Ask, or say what to do" : "Listening\u2026"); }
