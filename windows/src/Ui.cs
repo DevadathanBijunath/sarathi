@@ -54,7 +54,7 @@ public class Main : Form {
         ask.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Submit(ask.Text); ask.Text = ""; } };
         var shut = new Pill("\u2715", Hide, 11) { Width = Ui.S(28), AccessibleName = "Close" }; shut.Location = new Point(W - P - shut.Width, P);
         chat.AutoScroll = true; chat.Bounds = new Rectangle(P, Ui.S(58), W - 2 * P, 0); page.Width = W - 2 * P; page.Left = P; page.BackColor = chat.BackColor = Ui.Back; Controls.AddRange(new Control[] { ask, face, shut, chat, page });
-        KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Hide(); }; Deactivate += delegate { if (!Pinned) Hide(); };
+        Activated += delegate { byVoice = false; }; KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Hide(); }; Deactivate += delegate { if (!Pinned) Hide(); };
         tick.Tick += delegate { if (!Visible) return; face.Invalidate(); if (ring != null) ring.Invalidate(); if (Stamp() != stamp) Build(); }; tick.Start(); Build();
     }
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
@@ -65,8 +65,24 @@ public class Main : Form {
 
     public void Toggle() { if (Visible) Hide(); else Open(); }
     bool opened;
-    public void Open() { if (!opened) { opened = true; if (chat.Controls.Count == 0) foreach (var t in Past.Shown()) { Bubble(t.Q, true); if (t.A != "") Bubble(t.A, false); } }
-        var a = Screen.FromPoint(Cursor.Position).WorkingArea; if (Stamp() != stamp) Build(); Location = new Point(a.Left + (a.Width - W) / 2, a.Top + (int)(a.Height * 0.14)); Show(); Activate(); SetForegroundWindow(Handle); ask.Focus(); }
+    // Opens when you call me. It doesn't take the keyboard from the app you're in, stays while I listen and answer, and then closes by itself.
+    bool byVoice; Point mouse; DateTime idleAt; System.Windows.Forms.Timer away; protected override bool ShowWithoutActivation { get { return byVoice; } }
+    public void Pop() {
+        idleAt = DateTime.Now; if (Visible) return; byVoice = true; mouse = Cursor.Position; Place(); Show(); byVoice = true;
+        if (away == null) { away = new System.Windows.Forms.Timer { Interval = 250 }; away.Tick += delegate { if (!byVoice || !Visible) { away.Stop(); return; } var m = Cursor.Position; bool near = m != mouse && Bounds.Contains(m); mouse = m; if (asking || hearing != null || Voice.Talking || near) idleAt = DateTime.Now; if ((DateTime.Now - idleAt).TotalSeconds > 5) { away.Stop(); Hide(); } }; } away.Start();
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    /// SARATHI.exe --pop : does the window come up without taking over the keyboard, stay while I listen, and close when it's done?
+    public void PopTest(Action done) {
+        IntPtr front = GetForegroundWindow(); Action<string> state = n => Console.WriteLine(n + " | open " + Visible + " | took the keyboard " + (GetForegroundWindow() == Handle)); hearing = ""; Pop(); state("after the name"); DateTime t0 = DateTime.Now; int step = 0;
+        var t = new System.Windows.Forms.Timer { Interval = 100 }; t.Tick += delegate {
+            double s = (DateTime.Now - t0).TotalSeconds; if (step == 0 && s > 7) { state("7s, still listening"); step = 1; hearing = null; Submit("what is 15% of 240", false); } else if (step == 1 && s > 9) { state("2s after the answer"); step = 2; }
+            else if (step == 2 && (!Visible || s > 25)) { state("closed itself after " + (s - 7).ToString("0.0") + "s"); step = 3; Pop(); Activate(); state("called again and clicked"); } else if (step == 3 && s > 34) { state("clicked, stays open"); t.Dispose(); done(); }
+        }; t.Start();
+    }
+    public void Open() { byVoice = false; Place(); Show(); Activate(); SetForegroundWindow(Handle); ask.Focus(); }
+    void Place() { if (!opened) { opened = true; if (chat.Controls.Count == 0) foreach (var t in Past.Shown()) { Bubble(t.Q, true); if (t.A != "") Bubble(t.A, false); } }
+        var a = Screen.FromPoint(Cursor.Position).WorkingArea; if (Stamp() != stamp) Build(); Location = new Point(a.Left + (a.Width - W) / 2, a.Top + (int)(a.Height * 0.14)); }
 
     // --- the page under the ask box
     T Put<T>(T c, int x, int w, int h) where T : Control { c.Bounds = new Rectangle(x, row, w, h); page.Controls.Add(c); return c; }
@@ -199,10 +215,10 @@ public class Main : Form {
     }
     void Write(Art b, string text) { int before = b.AccessibleName == null ? 0 : b.Height; b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); if (before > 0) foreach (Control c in chat.Controls) if (c.Top > b.Top) c.Top += b.Height - before; b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
 
-    string waiting; bool byVoice;   // what you said while I was still writing the last answer
+    string waiting; bool aloud;   // what you said while I was still writing the last answer
     public void Submit(string text) { Submit(text, false); }
     public void Submit(string text, bool spoken) {
-        text = text.Trim(); if (text == "") return; if (asking && spoken) { waiting = text; return; } byVoice = spoken; heard = false; Voice.Next(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
+        text = text.Trim(); if (text == "") return; if (asking && spoken) { waiting = text; return; } aloud = spoken; heard = false; Voice.Next(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps; string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (sw.Success) { life.S.Pilot = !sw.Value.ToLower().Contains("off"); life.Save(); Bubble(life.S.Pilot ? "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me." : "Pilot mode is off.", false); Build(); return; }
@@ -253,7 +269,7 @@ public class Main : Form {
     Ear ear; bool heard; System.Windows.Forms.Timer hush; string typed = ""; DateTime since;
     public void Listen() {
         if (ear != null) { ear.Dispose(); ear = null; } if (talk != null) { var old = talk; talk = null; Voice.Finished = () => { }; ThreadPool.QueueUserWorkItem(z => old.Dispose()); Words0(null); } if (!life.S.Listens || Pinned) return;
-        if (Pack.Ready) try { talk = new Talk { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (life.S.Talks) Voice.Warm(); Ai.Warm(); if (!Visible) Open(); ask.Focus(); }), Words = s => On(() => Words0(s)), Heard = s => On(() => Submit(s, true)) }; talk.Start(); var mine = talk; Voice.Finished = () => { if (talk == mine) mine.Now(); }; return; } catch (Exception e) { talk = null; life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
+        if (Pack.Ready) try { talk = new Talk { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (life.S.Talks) Voice.Warm(); Ai.Warm(); Pop(); }), Refused = () => On(() => { if (byVoice && !asking && !Voice.Talking) Hide(); }), Words = s => On(() => Words0(s)), Heard = s => On(() => { Pop(); Submit(s, true); }) }; talk.Start(); var mine = talk; Voice.Finished = () => { if (talk == mine) mine.Now(); }; return; } catch (Exception e) { talk = null; life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
         try { ear = new Ear { Woke = () => On(() => { System.Media.SystemSounds.Asterisk.Play(); if (!Visible) Open(); ask.Text = typed = ""; ask.Focus(); heard = true; since = DateTime.Now; var t = new System.Windows.Forms.Timer { Interval = 350 }; t.Tick += delegate { t.Dispose(); if (ask.Focused) Ear.VoiceTyping(); }; t.Start(); }) }; ear.Start(); }
         catch (Exception e) { life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
         if (hush == null) { hush = new System.Windows.Forms.Timer { Interval = 300 }; hush.Tick += delegate { if (!heard) return; if (ask.Text != typed) { typed = ask.Text; since = DateTime.Now; } double q = (DateTime.Now - since).TotalSeconds; if (typed.Trim() != "" && q > 2) { string s = typed; ask.Text = ""; Submit(s); } else if (q > 15) heard = false; }; hush.Start(); }
@@ -263,7 +279,7 @@ public class Main : Form {
         if (!web && !Ai.Ready) { Bubble("I need my offline AI to answer that. Open the AI tab to get it, or type \"search " + (q.Length > 40 ? "\u2026" : q) + "\" to look it up.", false); return; }
         if (asking) { Bubble("One question at a time, please. I'm still thinking.", false); return; }
         string q0 = said; asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue; bool stream = life.S.Talks && !Voice.Talking;
-        if (stream && byVoice) { var w = new System.Windows.Forms.Timer { Interval = 700 }; w.Tick += delegate { w.Dispose(); if (asking && thinking == b) Voice.Filler(); }; w.Start(); }
+        if (stream && aloud) { var w = new System.Windows.Forms.Timer { Interval = 700 }; w.Tick += delegate { w.Dispose(); if (asking && thinking == b) Voice.Filler(); }; w.Start(); }
         Action<string> live = s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (b.IsDisposed) return; Write(b, s); if (stream && asking && thinking == b) Voice.Follow(s, false); }); };
         new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; Past.Add(q0, a); if (!b.IsDisposed) { Write(b, a); if (stream) { last = a; Voice.Follow(a, true); } else Aloud(a); if (links != null) Sources(links); } if (waiting != null) { string w = waiting; waiting = null; Submit(w, true); } }); }) { IsBackground = true }.Start();
     }

@@ -32,9 +32,10 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         pilot.fly = { [weak self] r in self?.pet.fly(over: r) }
         pilot.$status.removeDuplicates().sink { [weak self] t in if !t.isEmpty { self?.pet.tell(t) } }.store(in: &subs)
         store.life = life
-        Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); if !self.box.isOpen { self.box.toggle() } }
+        Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); self.box.pop() }
+        Ear.shared.refused = { [weak self] in self?.box.dismiss() }
         Ear.shared.words = { [weak self] t in self?.brain.hearing = t }; Voice.finished = { Ear.shared.carryOn() }
-        Ear.shared.heard = { [weak self] t in self?.brain.submit(t, spoken: true) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
+        Ear.shared.heard = { [weak self] t in self?.box.pop(); self?.brain.submit(t, spoken: true) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
         if Ear.on, !testing { Ear.shared.set(true) }
         Remote.shared.ask = { [weak self] t in await self?.brain.fromPhone(t) ?? "" }; if !testing { Remote.shared.start() }
         store.onEvent = { [weak self] t, m, a in self?.pet.say(t, m, a) }
@@ -290,6 +291,18 @@ if let i = CommandLine.arguments.firstIndex(of: "--web") {
     dispatchMain()
 }
 if CommandLine.arguments.contains("--follow") { setvbuf(stdout, nil, _IONBF, 0); Task { @MainActor in await Voice.followTest(); fflush(stdout); _exit(0) }; RunLoop.main.run() }
+// Does the window come up by itself while another app is in front, stay there, and close when it's done?
+if CommandLine.arguments.contains("--pop") {
+    testing = true; setvbuf(stdout, nil, _IONBF, 0); let app = NSApplication.shared; app.setActivationPolicy(.accessory)
+    Task { @MainActor in
+        let b = Brain(store: Store(), life: Life(prefs: UserDefaults(suiteName: "local.sarathi.test")!)), box = CommandBox(b); try? await Task.sleep(for: .seconds(1))
+        func state(_ n: String) { let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []; let i = l.firstIndex { ($0[kCGWindowOwnerPID as String] as? Int32) == getpid() && (($0[kCGWindowBounds as String] as? [String: Any])?["Width"] as? Double ?? 0) > 300 }; if ProcessInfo.processInfo.environment["TRACE"] != nil { print("  ", l.count, "windows, mine:", l.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == getpid() }, "says visible", box.isOpen, "mouse", NSEvent.mouseLocation, box.view?.window?.frame ?? .zero, "active space", box.view?.window?.isOnActiveSpace ?? false, "seen", box.view?.window?.occlusionState.contains(.visible) ?? false, "screens", NSScreen.screens.map(\.frame)) }; let front = NSWorkspace.shared.frontmostApplication; print(n, "| on screen", i != nil, "| above normal windows", i.map { (l[$0][kCGWindowLayer as String] as? Int ?? 0) > 0 } ?? false, "| took the keyboard", box.isKey, "| other app still in front", front?.processIdentifier != getpid()) }
+        state("before"); b.hearing = ""; let t = Date(); box.pop(); try? await Task.sleep(for: .milliseconds(150)); state("0.15s after the name"); b.hearing = "what's the capital"; try? await Task.sleep(for: .seconds(6)); state("6s, still listening")
+        b.hearing = nil; b.submit("what is 15% of 240"); try? await Task.sleep(for: .seconds(2)); state("2s after the answer"); if let v = box.view, let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: NSTemporaryDirectory() + "pop.png")) }
+        while box.isOpen, Date().timeIntervalSince(t) < 25 { try? await Task.sleep(for: .milliseconds(100)) }; state("closed itself \(String(format: "%.1f", Date().timeIntervalSince(t) - 6.2))s after the answer"); exit(0)
+    }
+    app.run()
+}
 // How long until the first words of an answer are ready to be spoken: --quick "question" ...
 if let i = CommandLine.arguments.firstIndex(of: "--quick") {
     testing = true; setvbuf(stdout, nil, _IONBF, 0)

@@ -56,6 +56,7 @@ Say **"Hey Sarathi"**, then what you want. It answers in a natural voice, and yo
 - **Reply without the name.** After an answer, it listens for about 8 more seconds.
 - **Interrupt it.** Say "Hey Sarathi" while it's talking and it stops to listen.
 - **Only you, if you like.** Press **Learn my voice** and say "Hey Sarathi" five times. After that it ignores other people. It saves numbers that describe your voice, not a recording, and they stay on your computer. It isn't a lock: someone who sounds a lot like you, or a recording of you, can get past it.
+- **It comes to you.** Say "Hey Sarathi" and its window opens over whatever you're doing, without taking your keyboard, then closes itself when it's done.
 - **Take your time.** If you pause on "and" or "to", it waits for the rest.
 
 Get the voice in the **Setup** tab on a Mac (123 MB) or the **AI** tab on Windows (232 MB). It all runs on your computer. On an M-series Mac, speech starts in about a second the first time and faster after that. On Windows, listening uses about 350 MB of memory while it's on.

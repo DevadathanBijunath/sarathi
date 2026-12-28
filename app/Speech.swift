@@ -53,7 +53,7 @@ final class Pack: ObservableObject {
 final class Owner: ObservableObject {
     static let shared = Owner()
     static var file = ProcessInfo.processInfo.environment["MYVOICE"].map { URL(fileURLWithPath: $0) } ?? Pack.dir.appending(path: "my-voice.json")
-    static let needed = 5, never: Float = 0.12
+    static let needed = 5, never: Float = 0.12, near: Float = 0.3   // near: enough to open the window, not enough to obey
     /// How alike a voice must be. Measured on 25 people, then raised a little for someone whose five clips are very alike.
     private(set) var sure: Float = 0.44
     @Published private(set) var known = false

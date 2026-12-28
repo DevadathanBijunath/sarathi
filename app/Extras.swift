@@ -130,7 +130,7 @@ enum AppTime {
 final class Ear {
     static let shared = Ear()
     static var on: Bool { UserDefaults.standard.bool(forKey: "listens") }
-    var heard: (String) -> Void = { _ in }, woke: () -> Void = {}, problem: (String) -> Void = { _ in }, words: (String?) -> Void = { _ in }
+    var heard: (String) -> Void = { _ in }, woke: () -> Void = {}, problem: (String) -> Void = { _ in }, words: (String?) -> Void = { _ in }, refused: () -> Void = {}   // refused: it was someone else
     private let engine = AVAudioEngine(), work = DispatchQueue(label: "sarathi.ear", qos: .userInitiated)
     private var line: Line?, wake: Wake?, timer: Timer?, last = "", changed = Date(), since = Date(), awake = false, called = false, once = false, maybe = false, round = 0
     private var open = false, before: [AVAudioPCMBuffer] = [], now: Line?   // only touched on `work`
@@ -234,15 +234,15 @@ final class Ear {
         let x = l.floats(s); sound += x; let most = open ? 160000 : 32000; if sound.count > most { sound.removeFirst(sound.count - most) }
         if let w, w.add(x) {
             let name = Array(sound.suffix(20800)); if learning { heardLesson(name); return }
-            let like = Owner.shared.score(name) ?? 1; if like < Owner.never { return }; let me = like >= Owner.shared.sure
+            let like = Owner.shared.score(name) ?? 1; if like < Owner.never { return }; let me = like >= Owner.shared.sure, near = like >= Owner.near
             let old = open ? [] : before; before = []
-            DispatchQueue.main.async { guard mine == self.round, !(Voice.talking && Voice.saying.lowercased().contains("sarathi")) else { return }; let sure = w.sure && me; if sure { Voice.stop() }; self.begin(true, old, sure, me) }
+            DispatchQueue.main.async { guard mine == self.round, !(Voice.talking && Voice.saying.lowercased().contains("sarathi")) else { return }; if w.sure && me { Voice.stop() }; self.begin(true, old, w.sure && near, me, near) }
         }
     }
-    private func begin(_ byName: Bool, _ old: [AVAudioPCMBuffer] = [], _ sure: Bool = true, _ me: Bool = true) {
+    private func begin(_ byName: Bool, _ old: [AVAudioPCMBuffer] = [], _ sure: Bool = true, _ me: Bool = true, _ close: Bool = true) {
         guard let l = line else { return }; if wake == nil { if !awake { l.forget() } } else if awake, last != "" { fresh() } else if current < 0 { current = l.id }
         work.async { if let l = self.now { for x in old { l.add(x) } }; self.before = []; self.open = true }; prepare()
-        owed = !me; last = ""; awake = true; called = byName; since = Date(); changed = Date(); maybe = byName && !sure; if maybe { return }; words(""); if byName { woke() }; Voice.warm(); AppleAI.warmUp()
+        owed = !me; near = close; last = ""; awake = true; called = byName; since = Date(); changed = Date(); maybe = byName && !sure; if maybe { return }; words(""); if byName { woke() }; Voice.warm(); AppleAI.warmUp()
     }
     private func close() { awake = false; ending = false; last = ""; words(nil); if wake != nil { work.async { self.open = false }; fresh() } else { line?.forget() }; if once { once = false; if !Ear.on { stop() } } }
     private func said(_ t: String) -> String { called ? Ear.after(t) : Ear.command(t) ?? t }
@@ -250,8 +250,8 @@ final class Ear {
         guard t != last, maybe || !Voice.talking else { return }
         if wake == nil, !awake { if Ear.command(t) != nil { last = t; changed = Date(); since = Date(); awake = true; called = true; words(""); woke() }; return }
         guard awake else { return }; if t.lowercased().filter({ $0.isLetter || $0.isNumber }) != last.lowercased().filter({ $0.isLetter || $0.isNumber }) { changed = Date() }; last = t
-        if maybe { guard let yes = Ear.meant(t) else { return }; if !yes { if Date().timeIntervalSince(since) > 0.8 { close() }; return }; maybe = false; if !owed { Voice.stop(); woke(); Voice.warm() } }
-        if !owed || !called { words(said(t)) }
+        if maybe { guard let yes = Ear.meant(t) else { return }; if !yes { if Date().timeIntervalSince(since) > 0.8 { close() }; return }; maybe = false; if !owed { Voice.stop() }; if !owed || near { words(""); woke(); Voice.warm() } }
+        if !owed || !called || near { words(said(t)) }
     }
     private func check() {
         guard awake else { return }; let c = said(last), still = Date().timeIntervalSince(changed)
@@ -266,10 +266,10 @@ final class Ear {
             Task { await l.finish(); DispatchQueue.main.async(execute: go) }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: go)
         }
     }
-    private var ending = false
+    private var ending = false, near = true
     private func act(_ c: String) {
         if !owed { done(c); return }; let id = current   // now there's a whole sentence to judge by
-        work.async { let x = Owner.talk(self.sound), like = Owner.shared.score(self.sound) ?? 0; DispatchQueue.main.async { guard self.awake, id == self.current else { return }; if like >= (x.count < 16000 ? 0.3 : Owner.shared.sure) { self.owed = false; if self.called { Voice.stop(); self.woke() }; self.done(c) } else { self.close() } } }
+        work.async { let x = Owner.talk(self.sound), like = Owner.shared.score(self.sound) ?? 0; DispatchQueue.main.async { guard self.awake, id == self.current else { return }; if like >= (x.count < 16000 ? 0.3 : Owner.shared.sure) { self.owed = false; if self.called { Voice.stop(); if !self.near { self.woke() } }; self.done(c) } else { self.close(); self.refused() } } }
     }
     /// Learns your voice from five "Hey Sarathi"s.
     func learn() { let o = Owner.shared; o.forget(); o.note = "Say “Hey Sarathi” 5 times, in your normal voice."; work.async { self.learning = true } }

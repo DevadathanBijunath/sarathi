@@ -12,23 +12,43 @@ final class KeyPanel: NSPanel {
 final class CommandBox {
     static let shortcut = "⌃⌥C"
     private let panel: KeyPanel
-    private var hot: EventHotKeyRef?
+    private var hot: EventHotKeyRef?, byVoice = false, idle = Date(), timer: Timer?, mouse = CGPoint.zero; private weak var brain: Brain?
     init(_ brain: Brain) {
+        self.brain = brain
         panel = KeyPanel(contentRect: CGRect(x: 0, y: 0, width: 560, height: 440), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.level = .floating; panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: BoxView(brain: brain) { [weak self] in self?.panel.orderOut(nil) })
+        // Clicking in it makes it an ordinary window: it stays until you click somewhere else.
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { [weak self] _ in self?.byVoice = false }
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in self?.panel.orderOut(nil) }
     }
     var view: NSView? { panel.contentView }
     var isOpen: Bool { panel.isVisible }
+    var isKey: Bool { panel.isKeyWindow }
+    /// Opens when you call me. It doesn't take the keyboard from the app you're in, stays while I listen and answer, and then closes by itself.
+    func pop() {
+        idle = Date(); if panel.isVisible { return }
+        byVoice = true; mouse = NSEvent.mouseLocation; place(); panel.orderFrontRegardless(); AppleAI.warmUp(); timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] t in
+            guard let self, self.byVoice, self.panel.isVisible else { t.invalidate(); return }
+            let m = NSEvent.mouseLocation, near = m != self.mouse && self.panel.frame.contains(m); self.mouse = m   // you're reading or scrolling
+            if self.brain?.thinking == true || self.brain?.hearing != nil || Voice.talking || near { self.idle = Date(); if Ear.Line.trace { print("   open because", self.brain?.thinking == true ? "thinking" : self.brain?.hearing != nil ? "listening" : Voice.talking ? "talking" : "mouse moving over it") } }
+            if Date().timeIntervalSince(self.idle) > 5 { self.panel.orderOut(nil); t.invalidate() }
+        }
+    }
+    /// It was someone else's voice.
+    func dismiss() { if byVoice, brain?.thinking != true, !Voice.talking { panel.orderOut(nil) } }
     func toggle() {
         if panel.isVisible { panel.orderOut(nil); return }
-        let a = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        panel.setFrameOrigin(CGPoint(x: a.midX - 280, y: a.maxY - a.height * 0.18 - 440))
+        byVoice = false; place()
         panel.makeKeyAndOrderFront(nil)
         AppleAI.warmUp()
         NotificationCenter.default.post(name: .boxOpened, object: nil)
+    }
+    private func place() {
+        let a = (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        panel.setFrameOrigin(CGPoint(x: a.midX - 280, y: a.maxY - a.height * 0.18 - 440))
     }
     /// A system-wide shortcut. This API needs no accessibility permission.
     func registerShortcut() -> Bool {

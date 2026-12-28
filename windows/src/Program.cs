@@ -32,6 +32,7 @@ static class Program {
         if (a.Length > 2 && a[0] == "--talk") { Pack.Dir = Path.GetFullPath(a[1]); return Talk.Test(a.Skip(2).ToArray()); }
         if (a.Length > 1 && a[0] == "--hears") { Directory.CreateDirectory(a[1]); return Check.Hearing(a[1]); }
         if (a.Length > 2 && a[0] == "--more") { Ai.Folder = a[1]; var l = new Life(null); l.S.City = "Kochi"; Console.WriteLine(Extras.Work(new Act(a[2], string.Join(" ", a.Skip(3))), l, "The meeting moved to Friday at 3. Bring the blue folder and tell Anu.")); Ai.Stop(); return 0; }   // does one of the slower jobs for real
+        if (a.Length > 0 && a[0] == "--pop") { Voice.Quiet = true; Past.On = false; Ui.Theme(0); var l1 = new Life(null); var p1 = new Pet(l1, new ContextMenuStrip(), Ui.K); var w1 = new Main(l1, p1); var h1 = w1.Handle; w1.PopTest(() => Application.Exit()); Application.Run(); return 0; }
         if (a.Length > 1 && a[0] == "--selftest") { if (a.Length > 2) Pack.Dir = Path.GetFullPath(a[2]); } if (a.Length > 1 && a[0] == "--selftest") return Check.Run(a[1]);
         if (a.Length > 2 && a[0] == "--web") { Ai.Folder = a[1]; return Check.OnWeb(a.Skip(2).ToArray()); }
         if (a.Length > 2 && a[0] == "--chat") { Ai.Folder = a[2]; return Past.Test(a[1]); }

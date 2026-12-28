@@ -257,7 +257,7 @@ public static class Voice {
 /// Knows whose voice it is, so it can answer only you. What's saved is a list of numbers that describes the voice, never a recording, and it stays on this PC.
 /// This is for convenience, not a lock: a recording of you, or someone who sounds like you, could get past it.
 public static class VoiceMatch {
-    public const int Needed = 5; public const float Never = 0.12f;
+    public const int Needed = 5; public const float Never = 0.12f, Near = 0.3f;   // near: enough to open the window, not enough to obey
     /// How alike a voice must be. Measured on 25 people, then raised a little for someone whose five clips are very alike.
     public static float Sure = 0.44f;
     static float[] mine; static bool looked; static readonly List<float[]> first = new List<float[]>(); static readonly object gate = new object();
@@ -340,19 +340,20 @@ public class Talk : IDisposable {
         double p = 0; foreach (var v in x) p += v * v; p = Math.Sqrt(p / x.Length); floor = p < floor ? Math.Max(0.0005, p) : Math.Min(0.02, floor * 1.004); bool loud = p > Math.Max(0.004, floor * 3); double dt = x.Length / 16000.0; since += dt;
         if (wake.Add(x) && Always && !(Voice.Talking && Voice.Saying.ToLower().Contains("sarathi"))) {
             var name = kept.Skip(Math.Max(0, kept.Count - 20800)).ToArray(); if (Learning) { int n = VoiceMatch.Learn(name); if (n == VoiceMatch.Needed) Learning = false; Lesson(n); return; }
-            float like = VoiceMatch.Score(name); if (VoiceMatch.Known && like >= 0 && like < VoiceMatch.Never) return; bool me = like >= VoiceMatch.Sure, sure = wake.Sure && me;
-            if (sure) Voice.Stop(); Open(true); owed = !me; maybe = !sure; if (!maybe) { Words(""); Woke(); } return; }
+            float like = VoiceMatch.Score(name); if (VoiceMatch.Known && like >= 0 && like < VoiceMatch.Never) return; bool me = !VoiceMatch.Known || like >= VoiceMatch.Sure; near = !VoiceMatch.Known || like >= VoiceMatch.Near;
+            if (wake.Sure && me) Voice.Stop(); bool n0 = near; Open(true); near = n0; owed = !me; maybe = !(wake.Sure && near); if (!maybe) { Words(""); Woke(); } return; }
         if (begin) { begin = false; if (!awake) { kept.Clear(); Open(false); owed = VoiceMatch.Known; } } if (!awake || Voice.Talking && !maybe) return;
         if (loud) { spoke++; quiet = 0; if (spoke > 2) fresh = true; } else quiet += dt;
         if (maybe) {   // not certain it was my name, so check the words before making a sound
-            if (since < 0.25) return; if (checkedAt > 0 && since - checkedAt < 0.5) return; checkedAt = since; bool? yes = Meant(Read()); if (yes == false && since > 0.8 || since > 2.5) { Close(); return; } if (yes != true) return; maybe = false; fresh = true; if (!owed) { Voice.Stop(); Words(""); Woke(); } return; }
-        if (fresh && quiet > 0.3) { fresh = false; string t = Read(); if (t == "" && text != "") return; text = called ? After(t) : t; if (!called && since < 2.5 && Voice.Saying != "" && Voice.Saying.ToLower().Contains(text.ToLower().Trim(' ', '.', ',', '!', '?'))) text = ""; if (!owed || !called) Words(text); }
-        else if (fresh && since > 1 && spoke % 12 == 0 && loud) { string t = Read(); if (!owed || !called) Words(called ? After(t) : t); }
-        if (text.Count(char.IsLetter) > 1 && !fresh && quiet > Pause(text)) { string c = text; if (!Mine()) { Close(); return; } Close(); if (!Enough(c)) Heard(c); }
+            if (since < 0.25) return; if (checkedAt > 0 && since - checkedAt < 0.5) return; checkedAt = since; bool? yes = Meant(Read()); if (yes == false && since > 0.8 || since > 2.5) { Close(); return; } if (yes != true) return; maybe = false; fresh = true; if (!owed) Voice.Stop(); if (!owed || near) { Words(""); Woke(); } return; }
+        if (fresh && quiet > 0.3) { fresh = false; string t = Read(); if (t == "" && text != "") return; text = called ? After(t) : t; if (!called && since < 2.5 && Voice.Saying != "" && Voice.Saying.ToLower().Contains(text.ToLower().Trim(' ', '.', ',', '!', '?'))) text = ""; if (!owed || !called || near) Words(text); }
+        else if (fresh && since > 1 && spoke % 12 == 0 && loud) { string t = Read(); if (!owed || !called || near) Words(called ? After(t) : t); }
+        if (text.Count(char.IsLetter) > 1 && !fresh && quiet > Pause(text)) { string c = text; if (!Mine()) { Close(); Refused(); return; } Close(); if (!Enough(c)) Heard(c); }
         else if (text.Count(char.IsLetter) <= 1 && quiet > (called ? 7 : 8) || kept.Count > 16000 * 30) { string c = text; if (c.Count(char.IsLetter) > 1 && !Mine()) c = ""; Close(); if (c.Count(char.IsLetter) > 1 && !Enough(c)) Heard(c); }
     }
     /// When the name alone wasn't enough to go by, there's now a whole sentence to judge by.
-    bool Mine() { if (!owed) return true; var x = kept.Skip(Math.Max(0, kept.Count - 160000)).ToArray(); if (VoiceMatch.Score(x) < (VoiceMatch.Talking(x).Length < 16000 ? 0.3f : VoiceMatch.Sure)) return false; owed = false; if (called) { Voice.Stop(); Woke(); } return true; }
+    bool Mine() { if (!owed) return true; var x = kept.Skip(Math.Max(0, kept.Count - 160000)).ToArray(); if (VoiceMatch.Score(x) < (VoiceMatch.Talking(x).Length < 16000 ? 0.3f : VoiceMatch.Sure)) return false; owed = false; if (called) { Voice.Stop(); if (!near) Woke(); } return true; }
+    bool near = true; public Action Refused = () => { };   // it was someone else
     /// Loading the reader takes a few seconds on a busy PC, so it happens before anyone speaks.
     void Read0() { if (reader == IntPtr.Zero) reader = Native.Reader(); if (reader != IntPtr.Zero) Native.Read(reader, new float[16000]); }
     string Read() { if (reader == IntPtr.Zero) reader = Native.Reader(); string t = reader == IntPtr.Zero ? "" : Native.Read(reader, Spoken()); Note("read " + (kept.Count / 16000.0).ToString("0.0") + "s: " + t); return t; }
@@ -363,7 +364,7 @@ public class Talk : IDisposable {
         if (a < 0) return new float[Step]; a = Math.Max(0, a - 2) * Step; b = Math.Min(kept.Count, (b + 4) * Step); var x = kept.GetRange(a, b - a).ToArray(); foreach (var v in x) top = Math.Max(top, Math.Abs(v)); float g = Math.Min(8, 0.6f / top); for (int i = 0; i < x.Length; i++) x[i] *= g; return x;
     }
     public Action<string> Trace; void Note(string s) { if (Trace != null) Trace(since.ToString("0.0") + " " + s); }
-    void Open(bool byName) { Note("open"); awake = true; called = byName; owed = false; text = ""; quiet = 0; since = 0; spoke = 0; fresh = byName; checkedAt = 0; maybe = false; if (!byName) Words(""); }
+    void Open(bool byName) { Note("open"); awake = true; called = byName; owed = false; near = true; text = ""; quiet = 0; since = 0; spoke = 0; fresh = byName; checkedAt = 0; maybe = false; if (!byName) Words(""); }
     void Close() { Note("close, quiet " + quiet.ToString("0.0") + ", text " + text); awake = maybe = false; text = ""; kept.Clear(); Words(null); }
     public void Dispose() { quit = true; if (loop != null && Thread.CurrentThread != loop) loop.Join(2000); }
 
