@@ -50,7 +50,7 @@ public static class Extras {
     // --- memory
     public static bool IsSecret(string s) { return Regex.IsMatch(s, @"\b(?:password|passcode|passphrase|pin|otp|cvv|(?:secret|api|private|recovery) (?:key|phrase|code)|(?:card|aadhaar|passport|account|social security) (?:number|no))\b|(?:\d[ -]?){12,}", O); }
     const string Small = "^(?:remember|tell|again|name|keep|thing|should|would|called|about|most|my|me|we|our|you|your|it|that|this|she|he|her|his)$";
-    static HashSet<string> Keys(string t) { return new HashSet<string>(Web.Words(t.Replace("\u2019", "'")).Where(w => w.Length > 1 && !Regex.IsMatch(w, Small)).Select(w => { foreach (var e in new[] { "ing", "ed", "s" }) if (w.Length > e.Length + 2 && w.EndsWith(e)) return w.Substring(0, w.Length - e.Length); return w; })); }
+    public static HashSet<string> Keys(string t) { return new HashSet<string>(Web.Words(t.Replace("\u2019", "'")).Where(w => w.Length > 1 && !Regex.IsMatch(w, Small)).Select(w => { foreach (var e in new[] { "ing", "ed", "s" }) if (w.Length > e.Length + 2 && w.EndsWith(e)) return w.Substring(0, w.Length - e.Length); return w; })); }
     /// The thing you told me that answers this question, or null.
     public static string Recall(string q, List<string> all) {
         q = q.Replace("\u2019", "'"); if (!Regex.IsMatch(q, @"^(?:hey |sarathi,? |do you (?:remember|know) |tell me |can you tell me )*(?:what|what's|whats|where|where's|when|when's|who|who's|which|how|do i|did i|am i|is my|are my)\b", O) || !Regex.IsMatch(q, @"\b(?:i|my|me|mine|we|our)\b|'s \w+", O)) return null;

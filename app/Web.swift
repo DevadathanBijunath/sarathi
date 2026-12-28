@@ -85,6 +85,8 @@ enum Web {
         // Read all of the first page, and of the one whose name fits the question best: "2026 World Cup", not "2026 World Cup Group A".
         func fit(_ t: String) -> Double { let w = Set(words(t)), k = Set(key); return Double(w.intersection(k).count) - 0.6 * Double(w.subtracting(k).count) }
         if let i = hits.indices.max(by: { fit(hits[$0].title) - Double($0) * 0.01 < fit(hits[$1].title) - Double($1) * 0.01 }), i > 0, fit(hits[i].title) > fit(hits[0].title) { let b = hits.remove(at: i); hits.insert(b, at: fit(b.title) >= 1 ? 0 : 1) }
+        // "the capital of France": unless a page is about just that, France's own page knows best.
+        if let m = q.firstMatch(of: #/\bof (?:the )?(\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)*)[?.! ]*$/#), fit(hits.first?.title ?? "") < 2, hits.first?.title != String(m.1), let p = try? await pages(["titles": String(m.1), "exintro": "1"]).first { hits.removeAll { $0.title == p.title }; hits.insert(p, at: 0) }
         for i in 0..<min(2, hits.count) { if let full = try? await pages(["titles": hits[i].title]).first { hits[i] = full } }
         var parts: [(page: Int, text: String, words: Set<String>, bonus: Double)] = [], notes: [Note] = []
         for (i, h) in hits.prefix(4).enumerated() {

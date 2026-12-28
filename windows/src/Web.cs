@@ -84,6 +84,9 @@ public static class Web {
         // Read all of the first page, and of the one whose name fits the question best: "2026 World Cup", not "2026 World Cup Group A".
         Func<string, double> fit = t => { var w = Words(t).Distinct().ToList(); int n = w.Count(key.Contains); return n - 0.6 * (w.Count - n); };
         if (hits.Count > 1) { var best = hits.OrderByDescending(h => fit(h[0])).First(); if (fit(best[0]) > fit(hits[0][0])) { hits.Remove(best); hits.Insert(fit(best[0]) >= 1 ? 0 : 1, best); } }
+        // "the capital of France": unless a page is about just that, France's own page knows best.
+        var place = Regex.Match(q, @"\bof (?:the )?(\p{Lu}[\p{L}'\u2019-]*(?: \p{Lu}[\p{L}'\u2019-]*)*)[?.! ]*$");
+        if (place.Success && (hits.Count == 0 || fit(hits[0][0]) < 2 && hits[0][0] != place.Groups[1].Value)) try { var p = Pages("titles", place.Groups[1].Value, "exintro", "1"); if (p.Count > 0) { hits.RemoveAll(h => h[0] == p[0][0]); hits.Insert(0, p[0]); } } catch (Exception) { }
         for (int i = 0; i < Math.Min(2, hits.Count); i++) try { var full = Pages("titles", hits[i][0]); if (full.Count > 0) hits[i] = full[0]; } catch (Exception) { }
         var parts = new List<Part>(); var notes = new List<Note>(); int rank = 0;
         foreach (var h in hits.Take(4)) {

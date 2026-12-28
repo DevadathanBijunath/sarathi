@@ -1,0 +1,46 @@
+# One message per line. An empty line starts a new chat. ">" is what the answer must mention.
+who wrote Romeo and Juliet?
+> shakespeare
+where was he born?
+> stratford
+what else did he write?
+> hamlet|macbeth|othello|dream|lear
+
+what is the capital of France?
+> paris
+what about Japan?
+> tokyo
+and Italy?
+> rome
+
+my sister Anu loves mangoes
+my best friend is called Rohan
+what fruit does my sister love?
+> mango
+what's my best friend's name?
+> rohan
+
+I have a chemistry test on Friday about acids
+what should I revise first?
+> acid
+what subject was that test?
+> chemistry
+
+give me three ideas for a birthday present for my dad
+tell me more about the second one
+make that cheaper
+
+what is photosynthesis?
+> light|sun
+explain it to a five year old
+> plant
+why does that matter?
+> oxygen|food|life
+what did I ask you first?
+> photosynthesis
+
+what's a good name for a black cat?
+what did we talk about today?
+> cat
+what did I ask you about volcanoes?
+> can't find
