@@ -122,7 +122,11 @@ enum AppleAI {
         for try await x in s.streamResponse(to: before.isEmpty ? text : "\(before)\n\nNew message: \(text)", options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 260)) { part(plain(x.content)) }
     }
     /// Takes out the marks some answers come with, and any "Sarathi:" at the front.
-    static func plain(_ s: String) -> String { s.replacing(#/\*\*|^#+ |^Sarathi: /#.anchorsMatchLineEndings(), with: "").replacing(#/\n{2,}/#, with: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+    static func plain(_ s: String) -> String {
+        let t = s.replacing(#/\*\*|^#+ |^Sarathi: /#.anchorsMatchLineEndings(), with: ""); var seen = Set<String>()
+        // Now and then it gets stuck and lists the same thing over and over, so each line is kept once.
+        return t.components(separatedBy: "\n").filter { l in let k = l.trimmingCharacters(in: CharacterSet(charactersIn: " *-•.0123456789")).lowercased(); return k.isEmpty ? l.contains(where: \.isNumber) : seen.insert(k).inserted }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     /// One short line, the same every time.
     static func line(_ rules: String, _ text: String) async throws -> String { try await LanguageModelSession(instructions: rules).respond(to: text, options: GenerationOptions(sampling: .greedy)).content }
 }

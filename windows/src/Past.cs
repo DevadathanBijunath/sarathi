@@ -87,13 +87,13 @@ public static class Past {
         var k = Extras.Keys(q); if (k.Count == 0) return new List<Turn>();
         return Turns.Select((t, i) => new { t, i, fit = Extras.Keys(t.Q + " " + t.A).Count(k.Contains) / (double)k.Count }).Where(x => x.fit >= 0.5 && !not.Contains(x.t)).OrderByDescending(x => x.fit).ThenByDescending(x => x.i).Take(n).Select(x => x.t).ToList();
     }
-    /// What the AI should know before it answers: this chat, older chats about the same thing, and what you asked it to remember.
+    /// What the AI should know before it answers: older chats about the same thing, and what you asked it to remember. This chat goes to it as real messages.
     public static string Context(string q) {
         var r = Recent(); var old = On ? Related(q, r, 2) : new List<Turn>(); var k = Extras.Keys(q + " " + string.Join(" ", r.Select(x => x.Q)));
         var told = Last(Memories.Where(m => Extras.Keys(m).Overlaps(k)), 4); var o = new List<string>();
         if (told.Count > 0) o.Add("The user told you before:\n" + string.Join("\n", told.Select(x => "- " + x)));
-        if (old.Count > 0) o.Add("From an older chat:\n" + Talk(old, 200)); if (r.Count > 0) o.Add("This chat so far:\n" + Talk(r, 260));
-        string s = string.Join("\n\n", o); return s.Length > 2600 ? s.Substring(s.Length - 2600) : s;
+        if (old.Count > 0) o.Add("From an older chat:\n" + Talk(old, 200));
+        string s = string.Join("\n\n", o); return s.Length > 1500 ? s.Substring(s.Length - 1500) : s;
     }
     static readonly HashSet<string> Filler = new HashSet<string>("did ask asked asking talk talked talking say said chat chats chatted discuss discussed conversation conversations last time remember question questions our we past old previous today yesterday earlier before show week first thing things know ago day days on history were was just sunday monday tuesday wednesday thursday friday saturday me my you your i that have been this tell told any anything something again".Split(' '));
     static bool AboutChats(string q) { return Regex.IsMatch(q, @"\b(?:did|have|were|was) (?:i|we)\b.*\b(?:talk|ask|chat|discuss|say|said)|\b(?:old|past|previous|last) (?:chats?|conversations?|question)\b", O); }
