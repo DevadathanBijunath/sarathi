@@ -61,7 +61,7 @@ public static class Draw {
     }
 
     // --- the hand
-    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e); [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k); [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr w); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Edge r); [StructLayout(LayoutKind.Sequential)] struct Edge { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e); [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Edge r); [StructLayout(LayoutKind.Sequential)] struct Edge { public int L, T, R, B; }
     /// Keeps the genie off the page while it draws, and shows how far it is. Set by the window.
     public static Action<bool> Hide = h => { }; public static Action<string> Say = s => { };
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms); [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
@@ -69,6 +69,14 @@ public static class Draw {
     static void Move(int x, int y) { var b = Screen.PrimaryScreen.Bounds; mouse_event(0x8001, (int)((x * 65536L + 32768) / b.Width), (int)((y * 65536L + 32768) / b.Height), 0, UIntPtr.Zero); }
     static bool Turn(Point a, Point b, Point c) { double t = Math.Abs(Math.Atan2(b.Y - a.Y, b.X - a.X) - Math.Atan2(c.Y - b.Y, c.X - b.X)); if (t > Math.PI) t = 2 * Math.PI - t; return t > .5; }
     public static volatile bool Stop; public static volatile bool Busy;
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint f);
+    /// Windows won't let an app in the background put another window in front. So it lifts Paint above the rest and clicks its title bar, as you would.
+    static void Raise(IntPtr w) {
+        for (int i = 0; i < 4 && Pc.GetForegroundWindow() != w; i++) { Places.Front(w); Thread.Sleep(120); }
+        for (int i = 0; i < 3 && Pc.GetForegroundWindow() != w; i++) {
+            Edge e; SetWindowPos(w, (IntPtr)(-1), 0, 0, 0, 0, 0x13); Thread.Sleep(200); if (GetWindowRect(w, out e)) { Move((e.L + e.R) / 2, Math.Max(e.T, Screen.FromHandle(w).Bounds.Top) + 12); Thread.Sleep(40); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(300); } SetWindowPos(w, (IntPtr)(-2), 0, 0, 0, 0, 0x13);
+        }
+    }
     static bool Paint(IntPtr w) { uint p; Pc.GetWindowThreadProcessId(w, out p); try { using (var q = System.Diagnostics.Process.GetProcessById((int)p)) if (q.ProcessName.ToLower() == "mspaint") return true; } catch (ArgumentException) { } return Pilot.Class(w) == "MSPaintApp"; }
     /// Opens Paint, draws, and says how it went. Call it away from the window's thread.
     public static string Do(string x, Action<string> say) {
@@ -76,7 +84,7 @@ public static class Draw {
         try {
             var lines = Lines(x, say); if (lines == null) return "I couldn't find out how to draw " + A(x) + ". Try something else, like a cat or a rocket."; say("Drawing " + A(x) + "\u2026");
             var old = Pilot.Windows().Where(Paint).ToList(); Pc.Go("ms-paint:"); IntPtr w = IntPtr.Zero; for (int i = 0; i < 60 && w == IntPtr.Zero; i++) { Thread.Sleep(200); w = Pilot.Windows().FirstOrDefault(y => Paint(y) && (!old.Contains(y) || i > 20)); } if (w == IntPtr.Zero) return "Paint didn't open.";
-            Pc.ShowWindow(w, 3); Thread.Sleep(900); for (int i = 0; i < 10 && Pc.GetForegroundWindow() != w; i++) { SetForegroundWindow(w); Thread.Sleep(100); } Edge e; if (!GetWindowRect(w, out e)) return "Paint closed.";
+            Pc.ShowWindow(w, 3); Thread.Sleep(900); Raise(w); if (Pc.GetForegroundWindow() != w) return "Paint opened, but Windows kept it behind another window. Click Paint, then ask me again."; Thread.Sleep(250); Edge e; if (!GetWindowRect(w, out e)) return "Paint closed.";
             Rectangle page = Page(new Rectangle(e.L, e.T, e.R - e.L, e.B - e.T)); if (page.Width < 120 || page.Height < 120) return "I couldn't find the page to draw on in Paint.";
             float x0 = lines.Min(l => l.Min(p => p.X)), x1 = lines.Max(l => l.Max(p => p.X)), y0 = lines.Min(l => l.Min(p => p.Y)), y1 = lines.Max(l => l.Max(p => p.Y)), s = Math.Min(page.Width * .8f / Math.Max(1, x1 - x0), page.Height * .8f / Math.Max(1, y1 - y0)), dx = page.X + page.Width / 2f - (x0 + x1) / 2 * s, dy = page.Y + page.Height / 2f - (y0 + y1) / 2 * s; GetAsyncKeyState(0x1B);
             foreach (var l in lines) {
