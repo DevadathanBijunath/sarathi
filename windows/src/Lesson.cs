@@ -67,9 +67,23 @@ public partial class Pilot {
         l.Odd++;
     }
     internal string Saw = "";   // for the tests
+    [DllImport("user32.dll", EntryPoint = "WindowFromPoint")] static extern IntPtr WindowBelow(Point p);   // the window that really gets the click
+    /// The smallest thing at that spot in a window.
+    static AutomationElement Inside(AutomationElement e, Point p) {
+        for (int depth = 0; depth < 25; depth++) {
+            AutomationElement best = null; double size = double.MaxValue;
+            foreach (AutomationElement k in e.FindAll(TreeScope.Children, Condition.TrueCondition)) { var r = k.Current.BoundingRectangle; if (!r.IsEmpty && !k.Current.IsOffscreen && r.Contains(p.X, p.Y) && r.Width * r.Height < size) { size = r.Width * r.Height; best = k; } }
+            if (best == null) break; e = best;
+        }
+        return e;
+    }
     /// True when it's dealt with: noted, or not something to note.
     bool Under(Point p, Lesson l) {
-        var e = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)); int pid = e.Current.ProcessId; Saw += e.Current.ControlType.ProgrammaticName + " \"" + e.Current.Name + "\"; "; if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return true;
+        var e = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)); int pid = e.Current.ProcessId; Saw += e.Current.ControlType.ProgrammaticName + " \"" + e.Current.Name + "\"; "; int self = System.Diagnostics.Process.GetCurrentProcess().Id;
+        if (pid == self) {   // the genie may be floating over it. Clicks go through the genie, so this looks through it too.
+            var w = WindowBelow(p); uint o; GetWindowThreadProcessId(w, out o); if (w == IntPtr.Zero || o == self) return true;
+            e = Inside(AutomationElement.FromHandle(w), p); pid = (int)o; Saw += "under the genie: " + e.Current.ControlType.ProgrammaticName + " \"" + e.Current.Name + "\"; ";
+        }
         string app = App(pid), words = ""; if (PilotRules.Blocked(new Scr { App = app }) != null) { Forget(); return true; }
         for (int i = 0; i < 7 && e != null; i++, e = TreeWalker.ControlViewWalker.GetParent(e)) {
             var c = e.Current; var k = c.ControlType; string n = Regex.Replace(c.Name ?? "", "[\u200b-\u200f\u202a-\u202e]", "").Trim(); if (n == "") n = (c.HelpText ?? "").Trim();
