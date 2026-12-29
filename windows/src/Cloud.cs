@@ -37,7 +37,8 @@ public static class Cloud {
     static readonly object gate = new object(); static readonly Dictionary<string, DateTime> rest = new Dictionary<string, DateTime>(); static List<string> list; static DateTime listed;
     public static string Used = "", Trouble = "";   // which AI answered last, and why one couldn't
     static List<Shop> Open(bool always) {
-        List<Shop> a; if (Test.Count > 0) a = Test; else if (!On && !always) return new List<Shop>(); else { a = Shops.Where(s => Has(s.Id)).ToList(); if (On && Fine(Own)) a.Add(new Shop("own", "Your own", Own.Trim('/', ' '), "", "auto")); }
+        List<Shop> a; if (Test.Count > 0) a = Test; else if (!On && !always) return new List<Shop>(); else { a = new[] { Shops[1], Shops[0], Shops[2] }.Where(s => Has(s.Id)).ToList();   // the quickest first
+            if (On && Fine(Own)) a.Add(new Shop("own", "Your own", Own.Trim('/', ' '), "", "auto")); }
         lock (gate) return a.Where(s => !rest.ContainsKey(s.Id) || rest[s.Id] < DateTime.Now).ToList();
     }
     public static bool Ready { get { return Open(false).Count > 0; } }
@@ -71,6 +72,7 @@ public static class Cloud {
 
     // --- asking
     /// Asks each service in turn until one answers, or gives back null. Card numbers, long codes and email addresses are taken out first.
+    [ThreadStatic] static bool quick;   // a command has to be, so after ten seconds this PC has a go by itself
     public static string Ask(string rules, List<string[]> talk, int most, object form, bool always, Action<string> part) {
         int mine = Ai.Turn; var js = new JavaScriptSerializer(); ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         var said = new List<object> { new { role = "system", content = rules } }; foreach (var t in talk) said.Add(new { role = t[0], content = PilotRules.Hide(t[1]) });
@@ -82,7 +84,7 @@ public static class Cloud {
             HttpWebRequest q = null; var o = new StringBuilder(); bool late = false;
             try {
                 q = (HttpWebRequest)WebRequest.Create(s.Url + "/chat/completions"); q.Method = "POST"; q.ContentType = "application/json"; q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.ServicePoint.Expect100Continue = false; if (k != "") q.Headers["Authorization"] = "Bearer " + k; Ai.Current = q; var q0 = q;
-                using (new System.Threading.Timer(z => { late = true; try { q0.Abort(); } catch (Exception) { } }, null, 40000, System.Threading.Timeout.Infinite)) {
+                using (new System.Threading.Timer(z => { late = true; try { q0.Abort(); } catch (Exception) { } }, null, quick ? 10000 : 40000, System.Threading.Timeout.Infinite)) {
                     var raw = Encoding.UTF8.GetBytes(js.Serialize(b)); using (var w = q.GetRequestStream()) w.Write(raw, 0, raw.Length);
                     using (var r = (HttpWebResponse)q.GetResponse()) {
                         if (r.StatusCode != HttpStatusCode.OK) { Tired(s, (int)r.StatusCode, r.Headers); continue; }
@@ -94,7 +96,7 @@ public static class Cloud {
                 }
                 if (Ai.Dropped(mine) || o.ToString().Trim() != "") { Trouble = ""; return o.ToString(); } Tired(s, 0, null);
             } catch (Exception e) {
-                if (Ai.Dropped(mine)) return o.ToString(); var we = e as WebException; var r = we == null ? null : we.Response as HttpWebResponse;
+                if (Ai.Dropped(mine)) return o.ToString(); if (late && quick) return null; var we = e as WebException; var r = we == null ? null : we.Response as HttpWebResponse;
                 if (r != null) { Tired(s, (int)r.StatusCode, r.Headers); r.Close(); } else if (we != null && we.Status == WebExceptionStatus.NameResolutionFailure && !late) Trouble = "There's no internet, so I'm using the AI on this PC."; else Tired(s, 0, null);
             } finally { if (Ai.Current == q) Ai.Current = null; }
         }
@@ -130,10 +132,12 @@ public static class Cloud {
         var a = Rules.Parse(c); if (a != null) return a; if (Regex.IsMatch(c, @"^(?:make|design) .*\b(?:card|poster|logo|invitation|invite|flyer|banner|slides?|presentation|resume|cv|certificate|menu|thumbnail)\b", O)) return new Act("design", Rules.Core(c, "design"));
         return Regex.IsMatch(c, @"^(?:buy|order) \w", O) ? new Act("shop", Rules.Core(c, "shop")) : null;
     }
+    /// Some free AIs now and then say their thinking out loud instead of an answer.
+    static bool Rambles(string a) { return Regex.IsMatch(a, @"\bwait, (?:i|me|no|let|actually)\b|\blet me think\b|\bi need to (?:respond|reply|answer|stop)\b|\bthe user (?:wants|is|said|asked)\b", O); }
     /// The commands or the answer in what it wrote. Null when it made something up, so the usual way can have a go.
     public static List<Act> Read(string raw, string said, string before, bool pilot) {
         var lines = raw.Split('\n').Select(l => l.Trim(' ', '\t', '\r', '`', '*', '"')).Where(l => l != "").ToList(); string look = lines.Select(l => After("LOOK:", l)).FirstOrDefault(l => l != null); if (look != null) return look == "" ? null : new List<Act> { new Act("look", look) };
-        var todo = lines.Select(l => After("DO:", l)).Where(l => l != null).ToList(); if (todo.Count == 0) { string a = Ai.Plain(raw); return a == "" ? null : new List<Act> { new Act("said", a) }; }
+        var todo = lines.Select(l => After("DO:", l)).Where(l => l != null).ToList(); if (todo.Count == 0) { string a = Ai.Plain(raw); return a == "" || Rambles(a) ? null : new List<Act> { new Act("said", a) }; }
         var o = new List<Act>();
         foreach (var c in todo.Take(6)) {
             string pic = Draw.Wants(c); if (pic != null) { o.Add(new Act("draw", pic)); continue; } var a = Known(c);
@@ -159,7 +163,7 @@ public static class Cloud {
     /// What to do about a request, or null. Call it away from the window's thread.
     public static List<Act> Plan(string t, bool pilot) {
         var talk = new List<string[]>(); for (int i = 0; i < Shown.Length; i++) talk.Add(new[] { i % 2 == 0 ? "user" : "assistant", Shown[i] }); talk.AddRange(Talk()); talk.Add(new[] { "user", t });
-        string r = Ask(Rule(pilot), talk, 400, null, false, null); return r == null ? null : Read(r, t, string.Join(" ", Past.Recent().Select(h => h.Q + " " + h.A)), pilot);
+        string r; quick = true; try { r = Ask(Rule(pilot), talk, 400, null, false, null); } finally { quick = false; } return r == null ? null : Read(r, t, string.Join(" ", Past.Recent().Select(h => h.Q + " " + h.A)), pilot);
     }
     /// Answers a question a few words at a time, or null. What you've asked me to remember stays on this PC.
     public static string Answer(string q, Action<string> onText, List<Note> notes) {

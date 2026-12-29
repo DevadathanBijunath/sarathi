@@ -39,7 +39,7 @@ enum Cloud {
     static var used = "", trouble = ""   // which AI answered last, and why one couldn't
     private static func all(_ always: Bool) -> [Shop] {
         if !test.isEmpty { return test }; guard on || always else { return [] }
-        return shops.filter { has($0.id) } + (on && fine(own) ? [Shop(id: "own", name: "Your own", url: own.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")), page: "", model: "auto")] : [])
+        return [shops[1], shops[0], shops[2]].filter { has($0.id) } + (on && fine(own) ? [Shop(id: "own", name: "Your own", url: own.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")), page: "", model: "auto")] : [])
     }
     private static func open(_ always: Bool = false) -> [Shop] { let a = all(always); lock.lock(); defer { lock.unlock() }; return a.filter { (rest[$0.id] ?? .distantPast) < Date() } }
     static var ready: Bool { !open().isEmpty }
@@ -166,12 +166,14 @@ enum Cloud {
         if c.range(of: "(?i)^(?:make|design) .*\\b(?:card|poster|logo|invitation|invite|flyer|banner|slides?|presentation|resume|cv|certificate|menu|thumbnail)\\b", options: .regularExpression) != nil { return Mac.act("design", c, "") }
         return c.range(of: "(?i)^(?:buy|order) \\w", options: .regularExpression) != nil ? Mac.act("shop", c, "") : nil
     }
+    /// Some free AIs now and then say their thinking out loud instead of an answer.
+    static func rambles(_ a: String) -> Bool { a.range(of: #"(?i)\bwait, (?:i|me|no|let|actually)\b|\blet me think\b|\bi need to (?:respond|reply|answer|stop)\b|\bthe user (?:wants|is|said|asked)\b"#, options: .regularExpression) != nil }
     /// The commands or the answer in what it wrote. Nil when it made something up, so the usual way can have a go.
     static func read(_ raw: String, _ said: String, _ before: String, pilot: Bool) -> [Brain.Plan]? {
         let lines = raw.components(separatedBy: "\n").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t`*\"")) }.filter { !$0.isEmpty }
         func after(_ p: String, _ l: String) -> String? { l.uppercased().hasPrefix(p) ? l.dropFirst(p.count).trimmingCharacters(in: CharacterSet(charactersIn: " .;`\"")) : nil }
         if let q = lines.lazy.compactMap({ after("LOOK:", $0) }).first { return q.isEmpty ? nil : [.look(q)] }
-        let todo = lines.compactMap { after("DO:", $0) }; if todo.isEmpty { let a = AppleAI.plain(raw); return a.isEmpty ? nil : [.said(a)] }
+        let todo = lines.compactMap { after("DO:", $0) }; if todo.isEmpty { let a = AppleAI.plain(raw); return a.isEmpty || rambles(a) ? nil : [.said(a)] }
         var out: [Brain.Plan] = []
         for c in todo.prefix(6) {
             if let a = known(c) { guard yours(a, said + " " + before) else { return nil }; out.append(.act(a)) }
@@ -197,7 +199,9 @@ enum Cloud {
     }
     static func plan(_ t: String) async throws -> [Brain.Plan]? {
         let p = Pilot.on && Pilot.allowed, r = Past.recent()
-        do { return read(try await ask(rules(pilot: p), shown.flatMap { [("user", $0.0), ("assistant", $0.1)] } + talk(r) + [("user", t)], most: 400), t, r.map { $0.q + " " + $0.a }.joined(separator: " "), pilot: p) }
+        let all = shown.flatMap { [("user", $0.0), ("assistant", $0.1)] } + talk(r) + [("user", t)]
+        // A command has to be quick, so after ten seconds this Mac has a go by itself.
+        do { return read(try await AppleAI.limited(10) { try await ask(rules(pilot: p), all, most: 400) }, t, r.map { $0.q + " " + $0.a }.joined(separator: " "), pilot: p) }
         catch is CancellationError { throw CancellationError() } catch { return nil }
     }
     private static func talk(_ r: [Past.Turn]) -> [(String, String)] { r.filter { !$0.a.isEmpty }.flatMap { [("user", $0.full ?? $0.q), ("assistant", String($0.a.prefix(500)))] } }

@@ -17,3 +17,5 @@ do my homework => DO: => none
 tell sam i'm late => DO: message Sam that I'm late => message|sam that i'm late
 tell sam i'm late => DO: message Priya that the exam is cancelled tomorrow => none
 jot down eggs in my notes app => DO: in Notes, click New Note and type eggs => pilot|in notes, click new note and type eggs
+my eyes hurt => I'll get you a me... wait, I need to stop. Let me think about this. Lower the brightness. => none
+should i wait => Please wait, it will be ready in ten minutes. => said

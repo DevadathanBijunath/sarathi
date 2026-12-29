@@ -37,7 +37,7 @@ final class Cloud {
     }
     private String key(String id) { try { String[] s = p.getString("key-" + id, "").split(":"); Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, lock(), new GCMParameterSpec(128, Base64.decode(s[0], 2))); return new String(c.doFinal(Base64.decode(s[1], 2)), StandardCharsets.UTF_8); } catch (GeneralSecurityException | IOException | RuntimeException e) { return null; } }
 
-    private List<Shop> open() { List<Shop> o = new ArrayList<>(); if (on()) for (Shop s : SHOPS) synchronized (rest) { Long t = rest.get(s.id); if (has(s.id) && (t == null || t < System.currentTimeMillis())) o.add(s); } return o; }
+    private List<Shop> open() { List<Shop> o = new ArrayList<>(); if (on()) for (Shop s : new Shop[]{SHOPS[1], SHOPS[0], SHOPS[2]}) synchronized (rest) { Long t = rest.get(s.id); if (has(s.id) && (t == null || t < System.currentTimeMillis())) o.add(s); } return o; }
     boolean ready() { return !open().isEmpty(); }
     private static double number(String s) { try { return Double.parseDouble(s); } catch (RuntimeException e) { return -1; } }
     /** Leaves a service alone for a while after it says no, for as long as it asks when it says how long. */

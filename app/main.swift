@@ -187,7 +187,8 @@ extension App {
                 check("the page is open", self.popover.isShown); check("fits on the screen", w.map { $0.screen!.visibleFrame.insetBy(dx: 0, dy: -2).contains($0.frame) } ?? false); print("window", w?.frame ?? .zero, "screen", w?.screen?.visibleFrame ?? .zero)
                 check("scrolls", s.map { $0.documentView!.frame.height > $0.contentView.bounds.height + 20 } ?? false)
                 let f = all(v, NSTextField.self).filter { $0.isEditable }; check("has the key boxes", f.count >= 1); if let b = f.first { w?.makeFirstResponder(b) }
-                let p = NSApp.mainMenu?.items.first?.submenu?.items.first { $0.keyEquivalent == "v" }; check("takes the keyboard", w?.isKeyWindow == true); check("Command-V reaches the box", p.map { NSApp.target(forAction: $0.action!) is NSText } ?? false)
+                let p = NSApp.mainMenu?.items.first?.submenu?.items.first { $0.keyEquivalent == "v" }; check("has Command-V", p != nil)
+                if NSApp.isActive { check("takes the keyboard", w?.isKeyWindow == true); check("Command-V reaches the box", p.map { NSApp.target(forAction: $0.action!) is NSText } ?? false) } else { print("skipped the keyboard checks: you're using another app") }
                 if let s { s.contentView.scroll(to: CGPoint(x: 0, y: s.documentView!.frame.height - s.contentView.bounds.height)); s.reflectScrolledClipView(s.contentView) }
             }
             at(8) { shot(self.popover.contentViewController?.view, "setup-end"); let w = self.popover.contentViewController?.view.window
