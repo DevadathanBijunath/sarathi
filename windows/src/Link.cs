@@ -275,8 +275,16 @@ public static class Where {
         string l = d.name.ToLower(); yield return Regex.Escape(l); foreach (Match m in Regex.Matches(l, @"[\p{L}\p{N}]+")) if (m.Length > 2 && !Regex.IsMatch(m.Value, "^(?:the|my|galaxy|samsung|air|pro|latitude)$")) yield return Regex.Escape(m.Value);
         foreach (var s in d.kind == "mac" ? new[] { "mac ?book(?: air| pro)?", "mac", "imac" } : d.kind == "windows" ? new[] { "windows(?: pc| laptop| computer)?", "pc", "laptop" } : new[] { "phone", "mobile(?: phone)?", "android(?: phone)?", "cell ?phone" }) yield return s;
     }
+    public static string Last = ""; static DateTime at;
+    /// The same as Parse, but it also knows what "do that on my Mac" and "on the Dell too" mean: the last thing you asked for.
+    public static Job Said(string raw, List<Member> devices, string me) {
+        Func<Job, string> text = k => k != null && (k.Kind == "say" || k.Kind == "here" || k.Kind == "all") ? k.Text : null;
+        var j = Parse(raw, devices, me); if (j == null) { var k = Parse(Rules.Tidy(raw) + " instead", devices, me); if (text(k) == "instead") j = k; }
+        if (text(j) == null || !Regex.IsMatch(text(j), @"^(?:(?:do|open|play|search|show|run) )?(?:that|it|this|(?:the )?same(?: thing)?|too|also|as well|instead)(?: too| also| again| as well| instead)?$", RegexOptions.IgnoreCase)) { Last = raw; at = DateTime.UtcNow; return j; } if (Last == "" || (DateTime.UtcNow - at).TotalMinutes > 10) return Parse(raw, devices, me);
+        at = DateTime.UtcNow; j.Text = text(Parse(Last, devices, me)) ?? Rules.Tidy(Last); return j;
+    }
     public static Job Parse(string raw, List<Member> devices, string me) {
-        string t = Rules.Tidy(raw); if (devices.Count < 2) return null; var words = new List<KeyValuePair<string, string>>(); foreach (var d in devices) foreach (var n in Names(d)) if (!words.Any(w => w.Key == n)) words.Add(new KeyValuePair<string, string>(n, d.id)); words = words.OrderByDescending(w => w.Key.Length).ToList();
+        string t = Regex.Replace(Rules.Tidy(raw), @"\bmy(?=(?:mac(?:book)?|pc|laptop|phone|dell|mobile)\b)", "my ", RegexOptions.IgnoreCase); if (devices.Count < 2) return null; var words = new List<KeyValuePair<string, string>>(); foreach (var d in devices) foreach (var n in Names(d)) if (!words.Any(w => w.Key == n)) words.Add(new KeyValuePair<string, string>(n, d.id)); words = words.OrderByDescending(w => w.Key.Length).ToList();
         string any = "(?:the |my |your |this )?(" + string.Join("|", words.Select(w => w.Key)) + ")(?:'s)?", every = "(?:all|every|each)(?: of)?(?: my| the)? ?(?:devices?|computers?|screens?|things)?|everything|everywhere";
         Func<string, string> id = s => words.Where(w => Regex.IsMatch(s, "^(?:" + w.Key + ")$", RegexOptions.IgnoreCase)).Select(w => w.Value).FirstOrDefault(); Match x; Func<string, bool> m = p => (x = Regex.Match(t, "^(?:" + p + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).Success; x = null; Func<int, string> g = n => x.Groups[n].Value;
         Func<string, string, Job> to = (i, s) => i == me ? new Job { Kind = "here", Text = s } : new Job { Kind = "say", A = i, Text = s };
@@ -290,6 +298,9 @@ public static class Where {
         if (m("(lock|mute|unmute|restart|shut ?down|sleep) " + any)) return to(id(g(2)), g(1).ToLower() == "lock" ? "lock my screen" : g(1));
         if (m("(?:what's|whats|what is|how's|how is|check|show me)(?: the| my)?(?: battery)(?: level| percentage| charge)? (?:on|of|in|for|left on) " + any) || m("(?:what's|whats|what is|how's|check) " + any + " battery(?: level| percentage)?") || m("how much battery (?:does|is left on|is on) " + any + "(?: have(?: left)?)?")) return to(id(g(1)), "battery");
         if (m("(?:on|in) (?:" + every + "),? (.+)") || m("(.+) on (?:" + every + ")")) return new Job { Kind = "all", Text = g(1) };
+        string doing = @"(?:do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))";   // "open Chrome in my MacBook and search for cats"
+        if (m("(" + doing + " .+?),? " + inside + " ?" + any + ",? ((?:and|then) .+)") && !Regex.IsMatch(g(3), "^.+ " + inside + " ?" + any + "$", RegexOptions.IgnoreCase)) return to(id(g(2)), g(1) + " " + g(3));
+        if (m("(" + doing + " .+?),? " + inside + " ?" + any)) return to(id(g(2)), g(1));
         if (m("(?:on|in) " + any + "[,:]? (.+)")) return to(id(g(1)), g(2)); if (m("(?:tell|ask|get|make|have) " + any + " to (.+)")) return to(id(g(1)), g(2));
         if (m("(.+?),? (?:on|from) " + any) && g(1).Split(' ').Length < 40) return to(id(g(2)), g(1)); return null;
     }

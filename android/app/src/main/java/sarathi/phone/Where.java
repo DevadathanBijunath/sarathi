@@ -10,8 +10,16 @@ class Where {
         List<String> l = new ArrayList<>(); String n = d.name.toLowerCase(Locale.ROOT); l.add(Pattern.quote(n)); for (String w : n.split("[^\\p{L}\\p{N}]+")) if (w.length() > 2 && !w.matches("the|my|galaxy|samsung|air|pro|latitude")) l.add(Pattern.quote(w));
         l.addAll(d.kind.equals("mac") ? Arrays.asList("mac ?book(?: air| pro)?", "mac", "imac") : d.kind.equals("windows") ? Arrays.asList("windows(?: pc| laptop| computer)?", "pc", "laptop") : Arrays.asList("phone", "mobile(?: phone)?", "android(?: phone)?", "cell ?phone")); return l;
     }
+    static String last = ""; private static long at;
+    private static String text(Job j) { return j != null && j.kind.matches("say|here|all") ? j.text : null; }
+    /** The same as parse, but it also knows what "do that on my Mac" and "on the Dell too" mean: the last thing you asked for. */
+    static Job said(String raw, List<Member> devices, String me) {
+        Job j = parse(raw, devices, me); if (j == null) { Job k = parse(Rules.tidy(raw) + " instead", devices, me); if ("instead".equals(text(k))) j = k; } long now = System.currentTimeMillis();
+        if (text(j) == null || !text(j).matches("(?i)^(?:(?:do|open|play|search|show|run) )?(?:that|it|this|(?:the )?same(?: thing)?|too|also|as well|instead)(?: too| also| again| as well| instead)?$")) { last = raw; at = now; return j; } if (last.isEmpty() || now - at > 600_000) return parse(raw, devices, me);
+        at = now; String s = text(parse(last, devices, me)); return new Job(j.kind, j.a, j.b, s == null ? Rules.tidy(last) : s);
+    }
     static Job parse(String raw, List<Member> devices, String me) {
-        String t = Rules.tidy(raw); if (devices.size() < 2) return null; LinkedHashMap<String, String> w0 = new LinkedHashMap<>(); for (Member d : devices) for (String n : names(d)) w0.putIfAbsent(n, d.id);
+        String t = Rules.tidy(raw).replaceAll("(?i)\\bmy(?=(?:mac(?:book)?|pc|laptop|phone|dell|mobile)\\b)", "my "); if (devices.size() < 2) return null; LinkedHashMap<String, String> w0 = new LinkedHashMap<>(); for (Member d : devices) for (String n : names(d)) w0.putIfAbsent(n, d.id);
         List<Map.Entry<String, String>> words = new ArrayList<>(w0.entrySet()); words.sort((x, y) -> y.getKey().length() - x.getKey().length()); StringBuilder s = new StringBuilder(); for (Map.Entry<String, String> e : words) s.append(s.length() > 0 ? "|" : "").append(e.getKey());
         String any = "(?:the |my |your |this )?(" + s + ")(?:'s)?", every = "(?:all|every|each)(?: of)?(?: my| the)? ?(?:devices?|computers?|screens?|things)?|everything|everywhere";
         java.util.function.Function<String, String> id = x -> { for (Map.Entry<String, String> e : words) if (x.matches("(?i)" + "(?:" + e.getKey() + ")")) return e.getValue(); return null; };
@@ -26,6 +34,9 @@ class Where {
         if ((g = m(t, "(lock|mute|unmute|restart|shut ?down|sleep) " + any)) != null) return to(id.apply(g[2]), g[1].equalsIgnoreCase("lock") ? "lock my screen" : g[1], me);
         if ((g = m(t, "(?:what's|whats|what is|how's|how is|check|show me)(?: the| my)?(?: battery)(?: level| percentage| charge)? (?:on|of|in|for|left on) " + any)) != null || (g = m(t, "(?:what's|whats|what is|how's|check) " + any + " battery(?: level| percentage)?")) != null || (g = m(t, "how much battery (?:does|is left on|is on) " + any + "(?: have(?: left)?)?")) != null) return to(id.apply(g[1]), "battery", me);
         if ((g = m(t, "(?:on|in) (?:" + every + "),? (.+)")) != null || (g = m(t, "(.+) on (?:" + every + ")")) != null) return new Job("all", null, null, g[1]);
+        String doing = "(?:do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))";   // "open Chrome in my MacBook and search for cats"
+        if ((g = m(t, "(" + doing + " .+?),? " + inside + " ?" + any + ",? ((?:and|then) .+)")) != null && m(g[3], ".+ " + inside + " ?" + any) == null) return to(id.apply(g[2]), g[1] + " " + g[3], me);
+        if ((g = m(t, "(" + doing + " .+?),? " + inside + " ?" + any)) != null) return to(id.apply(g[2]), g[1], me);
         if ((g = m(t, "(?:on|in) " + any + "[,:]? (.+)")) != null || (g = m(t, "(?:tell|ask|get|make|have) " + any + " to (.+)")) != null) return to(id.apply(g[1]), g[2], me);
         if ((g = m(t, "(.+?),? (?:on|from) " + any)) != null && g[1].split(" ").length < 40) return to(id.apply(g[2]), g[1], me); return null;
     }

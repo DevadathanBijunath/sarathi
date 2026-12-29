@@ -50,3 +50,4 @@ open spotify and turn the volume to 30 => open|spotify ; volume|30 set
 open camera and go back => camera| ; press|back
 why is the sky blue => none
 what's 15% of 240 => none
+can you open and open whatsapp => open|whatsapp

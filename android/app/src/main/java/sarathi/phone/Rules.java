@@ -9,7 +9,7 @@ class Rules {
     static String tidy(String s) {
         String t = s.replace('’', '\'').trim().replaceAll("[ .!?,\n]+$", "").replaceFirst("(?i)^(?:(?:hey|hi|ok|okay)[, ]+)?sarathi[,.!]? +", ""), was;
         do { was = t; t = t.replaceFirst("(?i)^(?:(?:can|could|would|will) (?:you|u) |please |pls |just |i want you to |i want to |i wanna |let's |then |and |now |also )(?=.)", ""); } while (!t.equals(was));
-        return t.replaceFirst("(?i),? (?:please|pls|for me|now|thanks|thank you)$", "").trim();
+        return t.replaceFirst("(?i),? (?:please|pls|for me|now|thanks|thank you)$", "").replaceFirst("(?i)^(open|play|search|close|call|start|show|turn|set|go|google)(?:,| and)? (?=\\1\\b)", "").trim();
     }
     private static final String VERBS = "open|launch|start|set|turn|switch|call|ring|text|send|message|take|lock|play|pause|resume|skip|next|go|scroll|tap|press|click|type|write|read|search|google|show|close|mute|unmute|remind|navigate|directions|reply|increase|decrease|wake|make|copy|find";
     static List<String> parts(String s) { List<String> l = new ArrayList<>(); if (parse(tidy(s)) != null && has(tidy(s), "^(?:text|send|message|reply|remind|type|write|whatsapp)\\b|^(?:open |go to )?(?:youtube|google|spotify|maps|play store|amazon|flipkart) (?:and |then )*(?:search|look|play|find)\\b")) { l.add(tidy(s)); return l; } for (String p : tidy(s).split("(?i)(?:,? and then |,? then |,? and |, |; |\\. )(?=(?:please |also )?(?:" + VERBS + ")\\b)")) { p = tidy(p); if (!p.isEmpty()) l.add(p); } return l; }

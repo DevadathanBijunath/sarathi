@@ -252,7 +252,7 @@ final class Brain: ObservableObject {
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }
         if let p = pending { pending = nil; if t.range(of: "(?i)^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b", options: .regularExpression) != nil { slowly(said, start, p); return }; if t.range(of: "(?i)^(?:no|nope|don't|cancel|stop|never mind)\\b", options: .regularExpression) != nil { lines.append(Line(me: false, text: "OK, I left it.")); aloud(start); return } }
-        if let j = MainActor.assumeIsolated({ Link.shared.exists ? Where.parse(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here(let s) = j { t = s } else { slowly(said, start) { await self.far(j) }; return } }
+        if let j = MainActor.assumeIsolated({ Link.shared.exists ? Where.said(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here(let s) = j { t = s } else { slowly(said, start) { await self.far(j) }; return } }
         if let x = Extras.recall(t, life.s.memories ?? []) { lines.append(Line(me: false, text: "You told me: “\(x)”.")); aloud(start); return }
         if let x = Past.reply(t) { lines.append(Line(me: false, text: x)); aloud(start); return }
         if let m = t.wholeMatch(of: #/(?i)(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?/#) {

@@ -481,3 +481,5 @@ what apps are running => running|
 write hello in notes => compose|hello
 rename this file to essay => no|
 click on the search bar => no|
+open chrome and search for what is the meaning of life => open|chrome ; search|what is the meaning of life
+can you open and open chrome => open|chrome

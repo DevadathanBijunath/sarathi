@@ -46,6 +46,7 @@ enum Rules {
         let filler = #/(?i)^(?:hey |hi |ok |okay )?(?:sarathi[, ]+)?(?:(?:can|could|would|will) (?:you|u) |please |pls |plz |just |i want you to |i want to |i wanna |let's |lets |help me (?:to )?|then |and |now |also )/#
         while let m = t.prefixMatch(of: filler), m.0.count > 0, m.0.count < t.count { t.removeSubrange(m.range) }
         if let m = t.firstMatch(of: #/(?i),? (?:please|pls|plz|for me|now|thanks|thank you)$/#) { t.removeSubrange(m.range) }
+        if let m = t.prefixMatch(of: #/(?i)(open|play|search|close|call|start|show|turn|set|go|google)(?:,| and)? (?=\1\b)/#) { t.removeSubrange(m.range) }   // "open and open Chrome"
         return t.trimmingCharacters(in: CharacterSet(charactersIn: " .!?,"))
     }
 

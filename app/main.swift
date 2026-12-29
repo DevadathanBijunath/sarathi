@@ -290,7 +290,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--where"), CommandLine.argument
     let ds = [("m", "MacBook", "mac"), ("d", "Dell", "windows"), ("p", "M31", "android")].map { Member(id: $0.0, name: $0.1, kind: $0.2, pub: "", addr: "", port: 0, added: 1) }; var ok = 0, all = 0
     for l in (try? String(contentsOfFile: CommandLine.arguments[i + 1], encoding: .utf8))?.components(separatedBy: "\n") ?? [] {
         let p = l.components(separatedBy: " => "); guard p.count > 1 else { continue }; all += 1; let got: String
-        switch Where.parse(p[0], ds, me: "m") {
+        Where.last = ""; var j: Where.Job?; for s in p[0].components(separatedBy: " >> ") { j = Where.said(s, ds, me: "m") }; switch j {
         case nil: got = "none"
         case .here(let s): got = "here " + s
         case .say(let d, let s): got = "say \(d) \(s)"

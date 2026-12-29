@@ -36,6 +36,7 @@ public static class Rules {
             t = t.Substring(m.Length);
         }
         t = Regex.Replace(t, @",? (?:please|pls|plz|for me|now|thanks|thank you)$", "", O);
+        t = Regex.Replace(t, @"^(open|play|search|close|call|start|show|turn|set|go|google)(?:,| and)? (?=\1\b)", "", O);   // "open and open Chrome"
         return t.Trim(" .!?,".ToCharArray());
     }
 

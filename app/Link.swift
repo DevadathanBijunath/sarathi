@@ -316,8 +316,17 @@ enum Where {
         let n = NSRegularExpression.escapedPattern(for: d.name.lowercased()); let w = d.name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 && !["the", "my", "galaxy", "samsung", "air", "pro", "latitude"].contains($0) }.map { NSRegularExpression.escapedPattern(for: $0) }
         return [n] + w + (d.kind == "mac" ? ["mac ?book(?: air| pro)?", "mac", "imac"] : d.kind == "windows" ? ["windows(?: pc| laptop| computer)?", "pc", "laptop"] : ["phone", "mobile(?: phone)?", "android(?: phone)?", "cell ?phone"])
     }
+    nonisolated(unsafe) static var last = "", at = Date.distantPast
+    /// The same as parse, but it also knows what "do that on my Mac" and "on the Dell too" mean: the last thing you asked for.
+    static func said(_ raw: String, _ devices: [Member], me: String) -> Job? {
+        func text(_ j: Job?) -> String? { switch j { case .say(_, let s), .here(let s), .all(let s): return s; default: return nil } }
+        func again(_ j: Job?) -> Bool { text(j)?.range(of: "^(?:(?:do|open|play|search|show|run) )?(?:that|it|this|(?:the )?same(?: thing)?|too|also|as well|instead)(?: too| also| again| as well| instead)?$", options: [.regularExpression, .caseInsensitive]) != nil }
+        var j = parse(raw, devices, me: me); if j == nil, let k = parse(Rules.tidy(raw) + " instead", devices, me: me), text(k) == "instead" { j = k }
+        guard again(j) else { last = raw; at = Date(); return j }; guard !last.isEmpty, Date().timeIntervalSince(at) < 600 else { return parse(raw, devices, me: me) }
+        at = Date(); let s = text(parse(last, devices, me: me)) ?? Rules.tidy(last); switch j { case .say(let d, _): return .say(d, s); case .all: return .all(s); default: return .here(s) }
+    }
     static func parse(_ raw: String, _ devices: [Member], me: String) -> Job? {
-        let t = Rules.tidy(raw).replacingOccurrences(of: "’", with: "'"); guard devices.count > 1 else { return nil }
+        let t = Rules.tidy(raw).replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "\\bmy(?=(?:mac(?:book)?|pc|laptop|phone|dell|mobile)\\b)", with: "my ", options: [.regularExpression, .caseInsensitive]); guard devices.count > 1 else { return nil }
         // "phone" means your only phone, or the first one that has that word in its name.
         var words: [(String, String)] = []; for d in devices { for n in names(d) where !words.contains(where: { $0.0 == n }) { words.append((n, d.id)) } }
         words.sort { $0.0.count > $1.0.count }; let any = "(?:the |my |your |this )?(" + words.map(\.0).joined(separator: "|") + ")(?:'s)?", every = "(?:all|every|each)(?: of)?(?: my| the)? ?(?:devices?|computers?|screens?|things)?|everything|everywhere"
@@ -334,6 +343,9 @@ enum Where {
         if let x = m("(lock|mute|unmute|restart|shut ?down|sleep) \(any)"), let a = id(x[2]) { return to(a, x[1].lowercased() == "lock" ? "lock my screen" : x[1]) }
         if let x = m("(?:what's|whats|what is|how's|how is|check|show me)(?: the| my)?(?: battery)(?: level| percentage| charge)? (?:on|of|in|for|left on) \(any)") ?? m("(?:what's|whats|what is|how's|check) \(any) battery(?: level| percentage)?") ?? m("how much battery (?:does|is left on|is on) \(any)(?: have(?: left)?)?"), let a = id(x[1]) { return to(a, "battery") }
         if let x = m("(?:on|in) (?:\(every)),? (.+)") ?? m("(.+) on (?:\(every))") { return .all(x[1]) }
+        let doing = "(?:do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))"   // "open Chrome in my MacBook and search for cats"
+        if let x = m("(\(doing) .+?),? \(inside) ?\(any),? ((?:and|then) .+)"), let a = id(x[2]), x[3].range(of: "^.+ \(inside) ?\(any)$", options: [.regularExpression, .caseInsensitive]) == nil { return to(a, x[1] + " " + x[3]) }
+        if let x = m("(\(doing) .+?),? \(inside) ?\(any)"), let a = id(x[2]) { return to(a, x[1]) }
         if let x = m("(?:on|in) \(any)[,:]? (.+)"), let a = id(x[1]) { return to(a, x[2]) }
         if let x = m("(?:tell|ask|get|make|have) \(any) to (.+)"), let a = id(x[1]) { return to(a, x[2]) }
         if let x = m("(.+?),? (?:on|from) \(any)"), let a = id(x[2]), x[1].split(separator: " ").count < 40 { return to(a, x[1]) }
