@@ -337,7 +337,7 @@ public class Talk : IDisposable {
     /// Every 80 ms of sound comes through here. Until the name is heard, only the small wake model gets it and the last two seconds are kept in memory.
     public void Take(float[] x) {
         kept.AddRange(x); if (!awake && kept.Count > 32000) kept.RemoveRange(0, kept.Count - 32000);
-        double p = 0; foreach (var v in x) p += v * v; p = Math.Sqrt(p / x.Length); floor = p < floor ? Math.Max(0.0005, p) : Math.Min(0.02, floor * 1.004); bool loud = p > Math.Max(0.004, floor * 3); double dt = x.Length / 16000.0; since += dt;
+        double p = 0; foreach (var v in x) p += v * v; p = Math.Sqrt(p / x.Length); Fx.Loud = awake ? (float)Math.Min(1, p * 9) : 0; floor = p < floor ? Math.Max(0.0005, p) : Math.Min(0.02, floor * 1.004); bool loud = p > Math.Max(0.004, floor * 3); double dt = x.Length / 16000.0; since += dt;
         if (wake.Add(x) && Always && !(Voice.Talking && Voice.Saying.ToLower().Contains("sarathi"))) {
             var name = kept.Skip(Math.Max(0, kept.Count - 20800)).ToArray(); if (Learning) { int n = VoiceMatch.Learn(name); if (n == VoiceMatch.Needed) Learning = false; Lesson(n); return; }
             float like = VoiceMatch.Score(name); if (VoiceMatch.Known && like >= 0 && like < VoiceMatch.Never) return; bool me = !VoiceMatch.Known || like >= VoiceMatch.Sure; near = !VoiceMatch.Known || like >= VoiceMatch.Near;

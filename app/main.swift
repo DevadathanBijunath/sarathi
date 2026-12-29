@@ -35,7 +35,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); self.box.pop() }
         Control.aside = { [weak self] in self?.box.aside() }; Control.say = { [weak self] t in self?.brain.tell(t) }
         Ear.shared.refused = { [weak self] in self?.box.dismiss() }
-        Ear.shared.words = { [weak self] t in self?.brain.hearing = t }; Voice.finished = { Ear.shared.carryOn() }
+        Ear.shared.words = { [weak self] t in self?.brain.hearing = t; MainActor.assumeIsolated { Fx.glow(t != nil) } }; brain.flies = { [weak self] out in MainActor.assumeIsolated { if out { self?.pet.leave() } else { self?.pet.arrive() } } }; Voice.finished = { Ear.shared.carryOn() }
         Ear.shared.heard = { [weak self] t in self?.box.pop(); self?.brain.submit(t, spoken: true) }; Ear.shared.problem = { [weak self] t in self?.pet.say(t, .alert) }
         if Ear.on, !testing { Ear.shared.set(true) }
         Link.shared.handle = { [weak self] t, sure in await self?.brain.fromDevice(t, sure) ?? ("", false) }; Link.shared.say = { [weak self] t in self?.brain.tell(t) }
@@ -323,6 +323,11 @@ if let i = CommandLine.arguments.firstIndex(of: "--do") {   // really does these
     for (n, q) in CommandLine.arguments[(i + 1)...].enumerated() { DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) * 4) { if case .mac(let s, let x, let k)? = Rules.parse(q) { print(q, "->", Control.perform(s, x, k) { NSWorkspace.shared.open($0) } ?? "not mine") } else { print(q, "-> not a control") } } }
     DispatchQueue.main.asyncAfter(deadline: .now() + Double(CommandLine.arguments.count - i) * 4 + 3) { exit(0) }
     NSApplication.shared.run()
+}
+if CommandLine.arguments.contains("--fx") {   // shows the light for a few seconds
+    let t0 = Date(); MainActor.assumeIsolated { Fx.glow(true) }; Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in let t = Date().timeIntervalSince(t0); Fx.loud = abs(sin(t * 2.5)); MainActor.assumeIsolated { if t > 5 { Fx.glow(false) } }; if t > 6 { exit(0) } }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { let f = NSScreen.main!.frame; Fx.sparks(CGPoint(x: f.midX, y: 80), CGPoint(x: f.maxX - 20, y: f.maxY - 20)) }
+    NSApplication.shared.setActivationPolicy(.accessory); NSApplication.shared.run()
 }
 if let i = CommandLine.arguments.firstIndex(of: "--knack"), CommandLine.arguments.count > i + 1 {   // --knack tests/settings.txt: which page each request leads to. Nothing is opened.
     let f = CommandLine.arguments[i + 1]

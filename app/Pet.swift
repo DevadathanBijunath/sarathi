@@ -105,6 +105,17 @@ final class Pet: ObservableObject {
         flight = CGPoint(x: p.x, y: min(p.y, s.maxY - 16 * Pet.scale - 8)); if !held { mood = .happy }; resume()
     }
 
+    /// Off to your other device: up and out past the top corner. It drops back in with the answer.
+    private var gone = false
+    @MainActor func leave() {
+        guard visible, !held, flight == nil, !gone, !Fx.calm else { return }; gone = true; mood = .happy; let s = (panel.screen ?? NSScreen.main ?? NSScreen.screens[0]).frame, to = CGPoint(x: s.maxX + 40, y: s.maxY + 40)
+        Fx.sparks(CGPoint(x: pos.x + Pet.size.width / 2, y: pos.y + 8 * Pet.scale), CGPoint(x: s.maxX - 20, y: s.maxY - 20)); flight = to; resume()
+    }
+    @MainActor func arrive() {
+        guard visible, !held, !Fx.calm, gone || flight == nil else { return }; gone = false; flight = nil; let a = area; pos = CGPoint(x: a.maxX - Pet.size.width - 60, y: a.maxY - 40); vel = CGVector(dx: -300, dy: 0); moodEnds = nil; mood = .happy; place()
+        Fx.sparks(CGPoint(x: a.maxX - 20, y: a.maxY - 20), CGPoint(x: pos.x, y: a.midY)); resume()
+    }
+
     private func tick(_ g: Int) {
         guard g == generation else { return }
         let now = Date(), dt = min(now.timeIntervalSince(last), 0.1)

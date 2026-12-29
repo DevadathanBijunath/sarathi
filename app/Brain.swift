@@ -332,7 +332,12 @@ final class Brain: ObservableObject {
 
     private var pending: (() async -> String)?
     private func slowly(_ said: String, _ start: Int, _ f: @escaping () async -> String) { thinking = true; let mine = turn; job = Task { @MainActor in let r = await f(); lines.append(Line(me: false, text: r)); Past.add(said, r); say?(r); if mine != turn { return }; thinking = false; aloud(start) } }
+    var flies: ((Bool) -> Void)?   // the genie goes off to the other device, and comes back
     @MainActor func far(_ j: Where.Job) async -> String {
+        let l = Link.shared, to: [String] = switch j { case .say(let d, _), .shot(let d), .ring(let d): [d]; case .send(_, let a, let b): [a, b].compactMap { $0 }; case .all: l.others.map(\.id); default: [] }
+        let trip = to.contains { $0 != l.me && l.online.contains($0) }; if trip { flies?(true) }; let r = await reach(j); if trip { flies?(false) }; return r
+    }
+    @MainActor private func reach(_ j: Where.Job) async -> String {
         let l = Link.shared; @MainActor func d(_ i: String) -> Member? { l.devices.first { $0.id == i } }
         switch j {
         case .here(let s): return await fromDevice(s, true).0
@@ -350,6 +355,7 @@ final class Brain: ObservableObject {
     /// Something you asked for from another of your own devices. It does what it would do here, except that it checks first before anything that could lose your work.
     @MainActor func fromDevice(_ raw: String, _ sure: Bool) async -> (String, Bool) {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines), name = Link.shared.mine?.name ?? "this Mac"; if t.isEmpty { return ("What should I do?", false) }
+        if t.range(of: "(?i)screen|picture|photo|lock|shot", options: .regularExpression) == nil { flies?(false) }
         if t.range(of: "(?i)\\bpilot(?: mode)?\\b", options: .regularExpression) != nil { return ("Turn Pilot mode on or off at \(name) itself.", false) }
         if t.lowercased() == "battery" { return (perform(.mac("battery", "", 0)), false) }
         if let x = Extras.recall(t, life.s.memories ?? []) { return ("You told me: “\(x)”.", false) }

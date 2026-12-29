@@ -231,7 +231,7 @@ final class Ear {
     private func take(_ b: AVAudioPCMBuffer, _ w: Wake?, _ mine: Int) {
         guard let l = now, let s = l.turned(b) else { return }
         if open { l.add(s) } else { before.append(s); while before.reduce(0, { $0 + Int($1.frameLength) }) > Int(l.rate * 2) { before.removeFirst() } }
-        let x = l.floats(s); sound += x; let most = open ? 160000 : 32000; if sound.count > most { sound.removeFirst(sound.count - most) }
+        let x = l.floats(s); sound += x; if open, !x.isEmpty { Fx.loud = min(1, Double((x.reduce(0) { $0 + $1 * $1 } / Float(x.count)).squareRoot()) * 9) }; let most = open ? 160000 : 32000; if sound.count > most { sound.removeFirst(sound.count - most) }
         if let w, w.add(x) {
             let name = Array(sound.suffix(20800)); if learning { heardLesson(name); return }
             let like = Owner.shared.score(name) ?? 1; if like < Owner.never { return }; let me = like >= Owner.shared.sure, near = like >= Owner.near

@@ -38,7 +38,7 @@ public class Body extends Service implements Link.Host {
 
     // --- your words
     void submit(String text, boolean spoken) {
-        if (running.get() > 0 && text.trim().matches("(?i)(?:please )?(?:stop|cancel|wait|enough|quiet|be quiet|shut up|never ?mind|forget it|stop (?:it|that|talking))[.!]?")) { Turn t = newest; if (t != null) { t.over = true; running.set(0); } Big.of(this).drop(); voice.stop(); add("me", text); add("it", "Stopped."); work(false); return; }
+        if (running.get() > 0 && text.trim().matches("(?i)(?:please )?(?:stop|cancel|wait|enough|quiet|be quiet|shut up|never ?mind|forget it|stop (?:it|that|talking))[.!]?")) { for (Turn t : new Turn[]{newest, thinker}) if (t != null) t.over = true; running.set(0); Big.of(this).drop(); voice.stop(); add("me", text); add("it", "Stopped."); work(false); return; }
         Turn n = new Turn(), was = newest; n.aloud = spoken; newest = n; if (was != null) was.aloud = false; add("me", text); running.incrementAndGet(); work(true);
         new Thread(() -> {
             mine.set(n); String r; try { r = answer(text.trim()); } catch (RuntimeException e) { r = "That didn't work."; } String x = r;

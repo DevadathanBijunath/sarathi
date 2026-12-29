@@ -188,7 +188,7 @@ public class Main : Form {
         var l = Link.One; Func<Func<string>, string> ui = f => (string)Invoke(f); l.Say = s => On(() => { Bubble(s, false); pet.Tell(s); }); l.Changed = () => On(() => { if (tab == "Setup" && !joining) Build(); }); l.SetClip = s => ui(() => { if (s != "") Clipboard.SetText(s); return ""; }); l.GetClip = () => ui(() => Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList()[0] : Extras.Clip()); l.Picture = () => Desk.Grab();
         l.Arrived = (f, d, show) => On(() => { string s = show ? "Here's " + d.name + "'s screen." : System.IO.Path.GetFileName(f) + " arrived from " + d.name + ". It's in Downloads, Sarathi."; Bubble(s, false); pet.Tell(s); System.Diagnostics.Process.Start(show && f.ToLower().EndsWith(".png") ? f : "explorer.exe", show && f.ToLower().EndsWith(".png") ? "" : "/select,\"" + f + "\""); });
         Draw.Hide = h => ui(() => { pet.Visible = !h && life.S.Visible; return ""; }); Draw.Say = s => On(() => Bubble(s, false));
-        l.Handle = (t, sure) => FromDevice(t, sure, life, a => ui(() => Pc.Do(a, life, q => true, k => { }))); l.Load(); l.Start();
+        l.Handle = (t, sure) => { if (!System.Text.RegularExpressions.Regex.IsMatch(t, "screen|picture|photo|lock|shot|draw", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) On(pet.Arrive); return FromDevice(t, sure, life, a => ui(() => Pc.Do(a, life, q => true, k => { }))); }; l.Load(); l.Start();
     }
     /// Something you asked for from another of your own devices. It does what it would do here, except that it checks first before anything that could lose your work.
     public static KeyValuePair<string, bool> FromDevice(string t, bool sure, Life life, Func<Act, string> run) {
@@ -281,7 +281,7 @@ public class Main : Form {
         aloud = spoken; heard = false; Voice.Next(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps;
         if (pending != null) { var p = pending; pending = null; if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Slowly(() => p()); return; } if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:no|nope|don't|cancel|stop|never mind)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Reply("OK, I left it."); return; } }
-        if (Link.One.Exists) { var j = Where.Said(text, Link.One.Here, Link.One.Me); if (j != null && j.Kind == "here") text = j.Text; else if (j != null) { Slowly(() => { Func<string> sure; string r = Link.One.Far(j, out sure); pending = sure; return r; }); return; } }
+        if (Link.One.Exists) { var j = Where.Said(text, Link.One.Here, Link.One.Me); if (j != null && j.Kind == "here") text = j.Text; else if (j != null) { Slowly(() => { Func<string> sure; On(pet.Leave); string r; try { r = Link.One.Far(j, out sure); } finally { On(pet.Arrive); } pending = sure; return r; }); return; } }
         string pic = Draw.Wants(text); if (pic != null) { Work(new Act("draw", pic)); return; }
         string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -333,7 +333,7 @@ public class Main : Form {
         new Thread(() => { string bad = null; try { Pack.Install(s => { voiceState = s; if ((DateTime.Now - shown).TotalSeconds > 1) { shown = DateTime.Now; On(Build); } }); } catch (Exception e) { bad = e is System.Net.WebException ? "The download stopped. Check your internet connection and try again." : e.Message; } On(() => { voiceState = ""; Build(); if (bad != null) { Bubble(bad, false); return; } if (thenLearn) { Learn(); return; } Voice.Say("Hi, I'm Sarathi. This is my new voice."); Listen(); }); }) { IsBackground = true }.Start();
     }
     Talk talk;
-    void Words0(string s) { hearing = s; if (s != null && s != "") { ask.Text = s; ask.SelectionStart = s.Length; } else if (s == null) ask.Text = ""; Hint(s == null ? "Ask, or say what to do" : "Listening\u2026"); }
+    void Words0(string s) { hearing = s; Fx.Glow(s != null); if (s != null && s != "") { ask.Text = s; ask.SelectionStart = s.Length; } else if (s == null) ask.Text = ""; Hint(s == null ? "Ask, or say what to do" : "Listening\u2026"); }
     string hearing; void Hint(string s) { SendMessage(ask.Handle, 0x1501, (IntPtr)1, s); }
     // --- "Hey Sarathi": opens this window, starts Windows' voice typing, and sends it when you stop talking
     Ear ear; bool heard; System.Windows.Forms.Timer hush; string typed = ""; DateTime since;

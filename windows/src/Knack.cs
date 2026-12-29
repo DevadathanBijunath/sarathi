@@ -32,6 +32,7 @@ public static class Knack {
     }
     /// True when Sarathi isn't sure what you meant, so it's worth asking the AI for the right page.
     public static bool Wonders(string text, Act a) {
+        if (a.Skill == "draw" || a.Skill == "knack") return false;
         if (Regex.IsMatch(text, @"^(?:please )?(?:add|set up|connect|install) (?:an?|my|the|another|new)\b.*\b(?:keyboard|language|printer|scanner|fingerprint|face|user|account)$", O)) return true;
         if (Rules.Parse(text) != null || text.Length > 160) return false; if (a.Skill == "brightness") return !Regex.IsMatch(text, @"\b(?:bright|dim|dark|light)", O); if (a.Skill == "unsure") return true; if (a.Skill == "no") return !Regex.IsMatch(text, @"^(?:please )?(?:delete|call|phone|pay|book|order|buy|post|send)\b", O);
         if (a.Skill == "settings") return true; if (a.Skill == "ask") return !Regex.IsMatch(text, @"\?$|^(?:what|who|when|where|which|how|is|are|do|does|did|can|could|will|would|tell|explain|write|give|translate|summari|hi|hello|hey|thank)", O); double sure; Brain.Tiny.Guess(text, out sure); return sure < 0.6;

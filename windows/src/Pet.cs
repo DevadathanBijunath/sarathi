@@ -90,6 +90,9 @@ public class Pet : Form {
         if (r == null) { if (flight != null) { flight = null; vx = vy = 0; moodEnds = null; Set(Mood.Stand, 2); } return; }
         var s = Screen.FromRectangle(r.Value).Bounds; flight = new Point(r.Value.X + r.Value.Width / 2 - Width / 2, Math.Max(s.Top + (int)(17 * Px) - Height, r.Value.Top - Height + (int)(3 * K))); moodEnds = null; covered = false; if (!held) Mood = Mood.Happy; timer.Interval = 33;
     }
+    /// Off to your other device: up and out past the top corner. It drops back in with the answer.
+    bool gone; public void Leave() { if (!Visible || held || flight != null || gone || Fx.Calm) return; gone = true; var s = Screen.FromPoint(new Point((int)x + Width / 2, (int)y + Height / 2)).Bounds; flight = new Point(s.Right + 40, s.Top - Height - 40); moodEnds = null; Mood = Mood.Happy; timer.Interval = 33; }
+    public void Arrive() { if (!Visible || held || Fx.Calm || !gone && flight != null) return; gone = false; flight = null; var a = Area; if (x > a.Right) x = a.Right - 1; x = a.Right - Width - 60 * K; y = a.Top - Height / 2.0; vx = -300 * K; vy = 1; moodEnds = null; Mood = Mood.Happy; timer.Interval = 33; }
     public Point At { get { return new Point((int)x, (int)y); } }
 
     public Bitmap Render() {
