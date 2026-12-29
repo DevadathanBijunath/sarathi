@@ -44,6 +44,10 @@ static class Program {
             while (c0.ElapsedMilliseconds < 7000) { Fx.Loud = (float)Math.Abs(Math.Sin(c0.ElapsedMilliseconds / 400.0)); Application.DoEvents(); System.Threading.Thread.Sleep(10); frames++; if (!out1 && c0.ElapsedMilliseconds > 3500) { out1 = true; Fx.Glow(false); pt.Leave(); } if (!in1 && c0.ElapsedMilliseconds > 5000) { in1 = true; Console.WriteLine("gone to " + pt.At); pt.Arrive(); } }
             cpu.Refresh(); Console.WriteLine("back at " + pt.At + ", " + Math.Round(100 * (cpu.TotalProcessorTime.TotalSeconds - cpu0) / 7 / Environment.ProcessorCount, 1) + "% of the processor"); return 0;
         }
+        if (a.Length > 1 && a[0] == "--show") {   // the same, with the genie beside the pen
+            Ui.Theme(0); var pt = new Pet(new Life(null), new ContextMenuStrip(), Ui.K); pt.Show(); Draw.Pen = p => pt.BeginInvoke(new Action(() => { if (p != null) pt.FlyOver(new Rectangle(p.Value.X + (int)(34 * Ui.K), p.Value.Y, 2, 2)); else { pt.FlyOver(null); pt.Burst(); } })); string said = null;
+            var th = new Thread(() => { said = Draw.Do(Draw.Wants(a[1]), z => { }); }); th.Start(); while (th.IsAlive) { Application.DoEvents(); Thread.Sleep(8); } for (int i = 0; i < 150; i++) { Application.DoEvents(); Thread.Sleep(10); } Console.WriteLine(said); return 0;
+        }
         if (a.Length > 1 && a[0] == "--draw") { foreach (var x in a.Skip(1)) { var c = System.Diagnostics.Stopwatch.StartNew(); Console.WriteLine(x + " -> " + (Draw.Wants(x) ?? "not a drawing")); if (Draw.Wants(x) != null) Console.WriteLine(Draw.Do(Draw.Wants(x), s => Console.WriteLine("  " + s)) + " " + c.ElapsedMilliseconds / 1000.0 + "s"); } return 0; }   // really draws it in Paint
         if (a.Length > 1 && a[0] == "--sight") return Sight.Check(a[1]);
         if (a.Length > 0 && a[0] == "--pilotwindow") return PilotCheck.Target();
