@@ -5,6 +5,7 @@ import AppKit
 enum Control {
     /// What you say | skill | details. "page:" and "app:" only count when I know that page or app.
     private static let table: [(String, String, String)] = [
+        (#"(?:(?:turn|switch) (?:on|off) |enable |disable |put (?:it |this |my mac )?on )?(?:the |my )?(?:do not disturb|dnd)(?: mode)?(?: on| off)?"#, "settings", "do not disturb"),
         (#"(?:open |go (?:in)?to |launch |show |start |take me to )(?:up )?(?:me )?(?:the |my )?(?:system |mac |pc |computer |windows )?(?:settings?|preferences|control panel)(?: app)?"#, "open", "settings"),
         (#"(?:open |go (?:in)?to |go in |get into |take me (?:in)?to |launch |show |start )?(?:up )?(?:the |my )?(?:system |mac |pc |computer |windows )?(?:settings?|preferences|control panel)(?: app)?(?:(?:,? and then|,? then|,? and|,|\.)| to| for| on)? (?:(?:open|go (?:in)?to|go in|get (?:in)?to|take me (?:in)?to|bring up|look for|search for|click(?: on)?|select|choose|show|press|tap(?: on)?|find|into)(?: up)? )?(?:the |my )?(.+?)(?: (?:settings?|page|section|tab|option|menu))?"#, "settings", "page:$1"),
         (#"(?:(?:open|go (?:in)?to|go in|get (?:in)?to|take me (?:in)?to|bring up|look for|search for|click(?: on)?|select|choose|show|press|tap(?: on)?|find|into)(?: up)? )?(?:me )?(?:the |my )?(.+?) (?:settings?|preferences)(?: page| section)?"#, "settings", "page:$1"),
@@ -74,6 +75,7 @@ enum Control {
 
     static func parse(_ raw: String) -> Act? {
         let t = Rules.tidy(raw).replacingOccurrences(of: "’", with: "'"), n = t as NSString; if n.length > 400 { return nil }
+        if t.range(of: "(?i)^rename (?:this|that|the|my) (?:\\w+ )?(?:file|folder|document|photo|picture)\\b", options: .regularExpression) != nil { return .no(raw) }
         for (r, skill, detail) in rules {
             guard let m = r.firstMatch(in: t, range: NSRange(location: 0, length: n.length)) else { continue }
             var d = detail; for i in stride(from: 4, through: 1, by: -1) { d = d.replacingOccurrences(of: "$\(i)", with: i < m.numberOfRanges && m.range(at: i).location != NSNotFound ? n.substring(with: m.range(at: i)) : "") }
