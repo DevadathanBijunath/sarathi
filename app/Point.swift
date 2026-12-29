@@ -211,7 +211,7 @@ extension Pilot {
         else { switch Point.wants(p[0]) { case .at(let x): got = "at|" + x; case .how(let x, let h): got = "how\(h ? " here" : "")|" + x; case .numbers: got = "numbers"; case .write(let x): got = "write|" + x; case .clear: got = "clear"; case nil: break }; if got != "none", Rules.parse(p[0]) != nil { print("note: also a rule:", p[0]) } }
         check(p[0], got, p[1])
     }
-    print("\(ok)/\(all) right"); guard a.count > 1 else { return }
+    print("\(ok)/\(all) right"); guard a.count > 1 else { return }; if Link.locked { print("The screen is locked, so I can't test on real windows."); return }
     let w = NSWindow(contentRect: NSRect(x: 260, y: 320, width: 460, height: 260), styleMask: [.titled], backing: .buffered, defer: false), v = w.contentView!; w.title = "Test"
     for (i, n) in ["Bold", "Insert chart", "Share"].enumerated() { let b = NSButton(title: n, target: nil, action: nil); b.frame = NSRect(x: 30 + i * 140, y: 110, width: 120, height: 32); v.addSubview(b) }
     w.orderFrontRegardless(); try? await Task.sleep(for: .seconds(1)); let s = await Hands(getpid()).look(); print("sees", s.things.map(\.name))

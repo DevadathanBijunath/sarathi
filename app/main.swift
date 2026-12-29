@@ -174,6 +174,7 @@ extension App {
         func at(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
         var bad = 0
         func check(_ name: String, _ ok: Bool) { if !ok { bad += 1 }; print(ok ? "ok  " : "FAIL", name) }
+        if CommandLine.arguments.contains("--form"), MainActor.assumeIsolated({ Link.locked }) { print("The screen is locked, so there's nothing to press. Unlock it and try again."); exit(1) }
         if CommandLine.arguments.contains("--form") {
             Task { @MainActor in try? await Task.sleep(for: .seconds(1.5)); await pilotForm(self.pilot, self.pet, check, { shot($0, $1) }); print("failures:", bad); NSApp.terminate(nil) }
             return

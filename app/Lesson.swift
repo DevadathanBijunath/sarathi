@@ -11,7 +11,7 @@ struct Lesson {
         return x.numberOfRanges > 1 ? Range(x.range(at: 1), in: t).map { String(t[$0]) } ?? "" : ""
     }
     /// The job's name in "watch me start a backup", empty for a bare "watch me", nil for anything else.
-    static func wants(_ t: String) -> String? { m(t.trimmingCharacters(in: .whitespaces), "(?:please )?(?:watch (?:me|how i)|learn how (?:to|i)|let me (?:teach|show) you(?: how (?:to|i))?|i'll (?:teach|show) you(?: how (?:to|i))?)(?: (?:do this|do it|this))?(?:[:,]? (.+))?") }
+    static func wants(_ t: String) -> String? { m(t.trimmingCharacters(in: .whitespaces), "(?:please )?(?:watch (?:me|how i)|learn how (?:to|i)|let me (?:teach|show) you(?: how (?:to|i))?|i'll (?:teach|show) you(?: how (?:to|i))?)(?: (?:do this|do it|this))?(?:[:,]? (.+?))?") }
     static func ended(_ t: String) -> Bool { m(t.trimmingCharacters(in: .whitespaces), "(?:ok(?:ay)?,? )?(?:done|i'm done|that's it|that's all|finished|i'm finished|stop watching|save it|got it\\??|the end)") != nil }
     static func dropped(_ t: String) -> Bool { m(t.trimmingCharacters(in: .whitespaces), "(?:cancel|forget it|never ?mind|stop|don't save (?:it|that))") != nil }
 

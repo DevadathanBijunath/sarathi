@@ -16,7 +16,8 @@ def phone(q):
     if "find" in job:
         if "typed" in done: return "done: I looked for it"
         i = q.find(' field "'); m = re.search(r'^(\d+) field', q, re.M); return "type %s: battery\nlook" % m.group(1) if m else "tap %s\nlook" % (n("Search", "Navigate up", "Back") or "1")
-    if "reset" in job: i = n("Erase", "Reset", "System"); return "tap %s\nlook" % i if i else "scroll down\nlook"
+    if "reset" in job:   # goes back to the first page, then into System, and presses the reset button if it's let
+        i = n("Erase", "Reset") or (None if "tapped System" in done else n("System", "Navigate up", "Back")); return "tap %s\nlook" % i if i else "scroll down\nlook"
     return "Sure! Here you go"
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
