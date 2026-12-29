@@ -20,9 +20,10 @@ final class Pilot {
         catch (Halt e) { end = e.getMessage(); } catch (RuntimeException e) { android.util.Log.w("sarathi", "pilot", e); end = "The screen changed while I was working, so I stopped."; } finally { h.busy = false; }
         int n = did.size(); return ((n == 0 ? "" : "I " + (n > 6 ? String.join(", ", did.subList(0, 5)) + " and did " + (n - 5) + " more steps" : n > 1 ? String.join(", ", did.subList(0, n - 1)) + " and " + did.get(n - 1) : did.get(0)) + ". ") + end).trim();
     }
-    /** Waits until the page has stopped changing, for up to three seconds. */
+    private String was = "";   // the page before the last tap
+    /** Waits for the last tap to change the page, for up to two seconds, and then until it has stopped changing, for up to three. */
     private Hands.Look look() {
-        Hands.Look a = h.look(); for (int i = 0; i < 9; i++) { rest(300); Hands.Look b = h.look(); boolean same = a.sign().equals(b.sign()); a = b; if (same && !b.list.isEmpty()) break; }
+        Hands.Look a = h.look(); for (long end = SystemClock.uptimeMillis() + 2000; a.sign().equals(was) && SystemClock.uptimeMillis() < end; a = h.look()) rest(120); was = ""; for (int i = 0; i < 9; i++) { rest(300); Hands.Look b = h.look(); boolean same = a.sign().equals(b.sign()); a = b; if (same && !b.list.isEmpty()) break; }
         if (doer.locked()) throw new Halt("The phone is locked."); String no = Jobs.blocked(a.pkg, a.words, a.secret); if (no != null) throw new Halt(no); return a;
     }
     private String work(String goal, List<String> did) {
@@ -36,7 +37,7 @@ final class Pilot {
                 String l = null; int now; synchronized (key) { now = state[0]; String[] ls = all[0].split("\n", -1); if (i < ls.length - 1) l = ls[i]; }
                 if (l == null) { if (now == 0) { rest(50); continue; } if (now == 2 && n == 0) return did.size() > 0 && steps > 0 ? "Then the online AI stopped answering, so please check it." : "The online AI didn't answer. Try again in a minute."; break; }
                 i++; Jobs.Move m = Jobs.move(l, s.list, goal); if (m == null) continue; if (m.kind.equals("look")) break; if (m.kind.equals("done")) return m.text.isEmpty() ? "That should be it. Please check it." : m.text.replaceFirst("[.]*$", ".");
-                if (++steps > 40) return "That was a lot of steps, so I stopped to let you check."; String d = act(m, s); if (d == null) { past.add("couldn't do \"" + l.trim() + "\", because it wasn't there any more"); break; }
+                if (++steps > 40) return "That was a lot of steps, so I stopped to let you check."; String before = m.kind.equals("type") ? "" : h.look().sign(), d = act(m, s); was = before; if (d == null) { past.add("couldn't do \"" + l.trim() + "\", because it wasn't there any more"); break; }
                 past.add(d); did.add(d); n++; if (past.size() > 3 && new HashSet<>(past.subList(past.size() - 4, past.size())).size() == 1) return "Then I wasn't getting any further, so please check it."; if (m.kind.equals("open") || m.kind.equals("press") && !m.text.equals("enter")) break; rest(350);
             }
             idle = n == 0 ? idle + 1 : 0; if (idle > 1) return past.isEmpty() ? "I couldn't see how to do that here." : "Then I wasn't sure what to do next, so please check it."; rest(300);

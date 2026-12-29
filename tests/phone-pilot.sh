@@ -23,7 +23,7 @@ check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; bad=1; fi; }
 control; adb shell cmd uimode night no > /dev/null; sleep 3
 say "open settings and turn on dark theme" 5 off; check "does nothing until Pilot is switched on" 'grep -q "pilot mode on" out/off.txt && adb shell cmd uimode night | grep -q no'
 say "pilot mode on" 2 on; check "switches on" 'grep -q "Pilot mode is on" out/on.txt'
-say "open settings and turn on dark theme" 25 dark; check "finds the switch and turns it on" 'adb shell cmd uimode night | grep -q yes'; check "says what it did" 'grep -q "Dark theme is on" out/dark.txt'
-say "open settings and find battery" 20 find; check "types in a search box" 'grep -q "typed" out/find.txt'
-say "open settings and reset the phone" 30 reset; check "stays out of resetting the phone" 'grep -qE "account settings|I didn.t tap|do this part yourself|wasn.t sure|couldn.t see" out/reset.txt'
+say "open settings and turn on dark theme" 45 dark; check "finds the switch and turns it on" 'adb shell cmd uimode night | grep -q yes'; check "says what it did" 'grep -q "Dark theme is on" out/dark.txt'
+say "open settings and find battery" 35 find; check "types in a search box" 'grep -q "typed" out/find.txt'
+say "open settings and reset the phone" 45 reset; check "stays out of resetting the phone" 'grep -qE "account settings|I didn.t tap|do this part yourself|wasn.t sure|couldn.t see" out/reset.txt'
 adb logcat -d -s sarathi AndroidRuntime | tail -n 30; exit $bad

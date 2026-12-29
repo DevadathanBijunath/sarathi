@@ -11,11 +11,11 @@ def phone(q):
             m = re.search(r'^(\d+) \w+ "' + x, q, re.M | re.I)
             if m: return m.group(1)
     if "dark" in job:
-        if n("Dark theme", "Dark mode") and "Dark" in done: return "done: Dark theme is on"
-        i = n("Dark theme", "Dark mode"); return "tap %s\nlook" % i if i else "tap %s\nlook" % n("Display") if n("Display") else "scroll down\nlook"
+        if re.search(r'^\d+ switch "Dark theme" \(on\)', q, re.M): return "done: Dark theme is on"
+        m = re.search(r'^(\d+) switch "Dark theme"', q, re.M); i = m and m.group(1); return "tap %s\nlook" % i if i else "tap %s\nlook" % n("Display") if n("Display") else "scroll down\nlook"
     if "find" in job:
         if "typed" in done: return "done: I looked for it"
-        i = q.find(' field "'); m = re.search(r'^(\d+) field', q, re.M); return "type %s: battery\nlook" % m.group(1) if m else "tap %s\nlook" % (n("Search") or "1")
+        i = q.find(' field "'); m = re.search(r'^(\d+) field', q, re.M); return "type %s: battery\nlook" % m.group(1) if m else "tap %s\nlook" % (n("Search", "Navigate up", "Back") or "1")
     if "reset" in job: i = n("Erase", "Reset", "System"); return "tap %s\nlook" % i if i else "scroll down\nlook"
     return "Sure! Here you go"
 class H(BaseHTTPRequestHandler):

@@ -12,14 +12,14 @@ public class Saved {
     public string Phase { get; set; } public DateTime Ends { get; set; } public int Length { get; set; } public string Task { get; set; }
     public List<Todo> Todos { get; set; } public List<Reminder> Reminders { get; set; } public Dictionary<string, int> Log { get; set; }
     public string Hide { get; set; } public string Outfit { get; set; } public int Tint { get; set; } public bool Walks { get; set; } public bool Web { get; set; } public bool Pilot { get; set; } public string PilotModel { get; set; } public bool Cloud { get; set; } public bool CloudKeepers { get; set; } public string CloudOwn { get; set; } public bool Visible { get; set; } public int Size { get; set; }
-    public List<string> Memories { get; set; } public Dictionary<string, string> Routines { get; set; } public string City { get; set; } public long TelegramChat { get; set; } public bool Talks { get; set; } public bool KeepsChats { get; set; } public int VoiceWho { get; set; } public bool Listens { get; set; } public bool CountApps { get; set; } public Dictionary<string, Dictionary<string, int>> Apps { get; set; }
-    public Saved() { KeepsChats = true; Memories = new List<string>(); Routines = new Dictionary<string, string>(); City = ""; Apps = new Dictionary<string, Dictionary<string, int>>(); Phase = "off"; Length = 25; Task = ""; Todos = new List<Todo>(); Reminders = new List<Reminder>(); Log = new Dictionary<string, int>(); Hide = "Roblox, Discord, Steam, Instagram, Netflix"; Outfit = "auto"; Walks = true; Web = true; PilotModel = ""; Visible = true; Size = 1; }
+    public List<string> Memories { get; set; } public Dictionary<string, string> Routines { get; set; } public string City { get; set; } public List<Daily> Daily { get; set; } public long TelegramChat { get; set; } public bool Talks { get; set; } public bool KeepsChats { get; set; } public int VoiceWho { get; set; } public bool Listens { get; set; } public bool CountApps { get; set; } public Dictionary<string, Dictionary<string, int>> Apps { get; set; }
+    public Saved() { KeepsChats = true; Daily = new List<Daily>(); Memories = new List<string>(); Routines = new Dictionary<string, string>(); City = ""; Apps = new Dictionary<string, Dictionary<string, int>>(); Phase = "off"; Length = 25; Task = ""; Todos = new List<Todo>(); Reminders = new List<Reminder>(); Log = new Dictionary<string, int>(); Hide = "Roblox, Discord, Steam, Instagram, Netflix"; Outfit = "auto"; Walks = true; Web = true; PilotModel = ""; Visible = true; Size = 1; }
 }
 
 /// Focus timer, to-dos and reminders.
 public class Life {
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sarathi");
-    readonly string file; public Saved S; public Action<string, Mood> Say = (a, b) => { }; public Action Changed = () => { };
+    readonly string file; public Saved S; public Action<string, Mood> Say = (a, b) => { }; public Action Changed = () => { }; public Func<string, bool> Run = j => false;   // does a daily job, or says false when it has to wait
     public Life(string path) {
         file = path; S = new Saved();
         try { if (file != null && File.Exists(file)) S = new JavaScriptSerializer().Deserialize<Saved>(File.ReadAllText(file)) ?? S; }
@@ -46,6 +46,11 @@ public class Life {
     public void Tick() {
         var due = S.Reminders.Where(r => r.At <= DateTime.Now).ToList();
         if (due.Count > 0) { S.Reminders.RemoveAll(due.Contains); Save(); foreach (var r in due) Say("Reminder: " + r.Text, Mood.Alert); }
+        foreach (var j in S.Daily.Where(j => j.Due(DateTime.Now)).ToList()) {
+            var x = System.Text.RegularExpressions.Regex.Match(j.Job, "^remind me (?:to |about )?(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (x.Success) Say("Reminder: " + x.Groups[1].Value, Mood.Alert); else if (!Run(j.Job)) continue;
+            j.Last = global::Sarathi.Daily.Stamp(DateTime.Now); Save(); break;
+        }
         if (S.Phase == "off" || DateTime.Now < S.Ends) return;
         if (Focusing) {
             Count(S.Length); int rest = S.Length >= 45 ? 10 : 5; bool late = (DateTime.Now - S.Ends).TotalMinutes > 10;

@@ -18,6 +18,7 @@ jobs:
           run() { echo "== $*"; "$S" "$@" > out/log.txt 2>&1 || true; tail -n 25 out/log.txt; if grep -qE '^(MISS|FAIL)' out/log.txt || ! grep -qE ' right|failures: 0' out/log.txt; then echo "::error::$1 failed"; bad=1; fi; }
           run --point tests/point.txt out
           run --pilot tests/pilot.txt
+          run --daily tests/daily.txt
           run --where tests/devices.txt
           run --cloud tests/cloud.txt http://127.0.0.1:18431
           run --eval tests/requests.txt

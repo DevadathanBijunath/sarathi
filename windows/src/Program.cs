@@ -21,6 +21,7 @@ static class Program {
         if (a.Length > 1 && a[0] == "--eval") { Rules.Clock = DateTime.Today.AddHours(10); Brain.Evaluate(a[1]); return 0; }
         if (a.Length > 1 && a[0] == "--cloud") return Cloud.Check(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "--cloud-ask") return Cloud.Try(a.Skip(1).ToArray());
+        if (a.Length > 1 && a[0] == "--daily") return Daily.Check(a[1]);
         if (a.Length > 1 && a[0] == "--point") return Point0.Check(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "--pilot") { if (a.Length > 3) Ai.Folder = a[3]; return PilotCheck.File(a[1], a.Length > 2 ? int.Parse(a[2]) : -1); }
         if (a.Length > 1 && a[0] == "--record") { Console.WriteLine(Desk.Record(int.Parse(a[2]), Path.GetFullPath(a[1]))); while (Desk.Recording) Thread.Sleep(100); Console.WriteLine(Desk.Failed ?? "saved " + new FileInfo(a[1]).Length + " bytes"); return 0; }
@@ -79,6 +80,7 @@ static class Program {
             using (var tray = new NotifyIcon { Text = "Sarathi", Icon = Face(life), ContextMenuStrip = menu, Visible = true }) {
                 tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) main.Toggle(); };
                 life.Say = (s, m) => { pet.Say(s, m); if (m == Mood.Alert || m == Mood.Dance) { System.Media.SystemSounds.Asterisk.Play(); tray.ShowBalloonTip(8000, "Sarathi", s, ToolTipIcon.None); } };
+                life.Run = main.Daily;
                 var clock = new System.Windows.Forms.Timer { Interval = 1000 }; clock.Tick += delegate { life.Tick(); Extras.Tick(life); if (life.Focusing) { string h = Pc.HideDistraction(life.S.Hide); if (h != null) pet.Say(h + " can wait. " + Math.Max(1, life.Left / 60) + " min to go!", Mood.Alert); } }; clock.Start();
                 var key = new HotKey(main.Toggle); main.Listen(); main.StartPhone(); main.StartLink(); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
                 if (life.S.Visible) pet.Show(); pet.Say(key.Ok ? "Hi! Click me, or press Ctrl+Alt+C." : "Hi! Click me and tell me what you need.", Mood.Happy);

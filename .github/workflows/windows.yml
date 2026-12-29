@@ -30,6 +30,7 @@ jobs:
           windows\SARATHI.exe --pilot tests\pilot.txt || exit /b 1
           windows\SARATHI.exe --sight tests\sight || exit /b 1
           windows\SARATHI.exe --point tests\point.txt pics0 || exit /b 1
+          windows\SARATHI.exe --daily tests\daily.txt || exit /b 1
           windows\SARATHI.exe --pilotform out > form.txt
           type form.txt
           findstr /C:"failures: 0" form.txt || exit /b 1

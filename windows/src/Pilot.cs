@@ -57,7 +57,7 @@ public partial class Pilot {
     /// Does the steps and says plainly what was really done.
     public string Run(List<Step> steps, IntPtr? start = null, List<string> before0 = null) {
         if (Running) return "I'm already busy with something. Press Esc twice to stop me."; Running = true; why = null; mouse = Cursor.Position; escAt = DateTime.MinValue; GetAsyncKeyState(0x1B);
-        var did = new List<string>(); string end = ""; IntPtr w = start ?? Windows().FirstOrDefault(); int at = 0; var past0 = before0 ?? new List<string>(); left = null;
+        var did = new List<string>(); string end = ""; IntPtr w = start ?? Windows().FirstOrDefault(); int at = 0; half = null; var past0 = before0 ?? new List<string>(); left = null;
         try {
             for (int i = 0; i < Math.Min(12, steps.Count); i++) { var s = steps[i]; at = i;
                 if (s.Kind == "open") { Status("Opening " + s.Text + "\u2026"); var before = Windows(); string r = OpenApp(s.Text); if (!r.StartsWith("Opening")) throw new Halt(r); w = Opened(s.Text, before); did.Add("opened " + s.Text); }
@@ -66,7 +66,7 @@ public partial class Pilot {
                 else if (s.Kind == "sum") { end = Calculate(s.Text, w); did.Add("typed " + s.Text + "="); }
                 else did.Add(Act(s, w, i == 0 ? 1 : 5)); }
         }
-        catch (Halt e) { end = Keep(e.Message, steps.Skip(at).ToList(), past0.Concat(did).ToList(), w); }
+        catch (Halt e) { if (half != null && why != null) { did.Add(half); if (steps[at].Kind != "goal") at++; } half = null; end = Keep(e.Message, steps.Skip(at).ToList(), past0.Concat(did).ToList(), w); }
         catch (ElementNotAvailableException) { end = "That window changed while I was working, so I stopped."; }
         catch (Exception e) { end = "Something went wrong, so I stopped. (" + e.GetType().Name + ")"; }
         finally { Running = false; Fly(null); Status(""); }
@@ -90,10 +90,12 @@ public partial class Pilot {
     void Confirm(string q, string what) { Status("Waiting for your OK\u2026"); bool ok = Sure(q); mouse = Cursor.Position; if (!ok) throw new Halt("I didn't press " + what + "."); }
     void Press(Thing t, Hands h) {
         Hover(t); Status("Pressing " + t.Name + "\u2026"); if (PilotRules.NeedsYes(t.Name, h.S)) Confirm("Press \"" + t.Name + "\" in " + h.S.App + "?", "\"" + t.Name + "\"");
-        Pause(Pace); if (!h.Press(t)) throw new Halt(h.S.App + " didn't let me press " + t.Name + "."); Pause(250);
+        Pause(Pace); if (!h.Press(t)) throw new Halt(h.S.App + " didn't let me press " + t.Name + "."); half = "pressed " + t.Name; Pause(250);
     }
     /// One step, checked against the safety rules. Returns what was done, for the report.
-    string Act(Step s, IntPtr w, double wait) {
+    string Act(Step s, IntPtr w, double wait) { half = null; string d = Act0(s, w, wait); half = null; return d; }
+    string half;   // what it had just done if it's stopped before it could say so, so "carry on" never does it twice
+    string Act0(Step s, IntPtr w, double wait) {
         var t0 = Stopwatch.StartNew();
         while (true) {
             var h = Look(w); var all = h.S.Things;
@@ -107,7 +109,7 @@ public partial class Pilot {
                 if (a.One >= 0 && b.One >= 0) {
                     var x = all[a.One]; var y = all[b.One]; if (a.One == b.One) throw new Halt("Those are the same thing.");
                     if (PilotRules.NeedsYes(y.Name, h.S) || Regex.IsMatch(y.Name, @"\b(?:trash|bin)\b", RegexOptions.IgnoreCase)) Confirm("Drag \"" + x.Name + "\" to \"" + y.Name + "\" in " + h.S.App + "?", "or move anything");
-                    Hover(y); Status("Dragging " + x.Name + "\u2026"); Pause(Pace); if (!h.Drag(x, y)) throw new Halt(h.S.App + " wasn't in front, so I didn't drag anything."); mouse = Cursor.Position; Pause(400); return "dragged " + x.Name + " to " + y.Name;
+                    Hover(y); Status("Dragging " + x.Name + "\u2026"); Pause(Pace); if (!h.Drag(x, y)) throw new Halt(h.S.App + " wasn't in front, so I didn't drag anything."); half = "dragged " + x.Name + " to " + y.Name; mouse = Cursor.Position; Pause(400); return "dragged " + x.Name + " to " + y.Name;
                 }
                 if (a.One >= 0) missing(s.Field, b); else missing(s.Text, a);
             } else if (s.Kind.StartsWith("turn")) {
@@ -118,11 +120,11 @@ public partial class Pilot {
                 var boxes = all.Where(b => b.Kind == "field").ToList(); Thing to = h.S.Focus != null && h.S.Focus.Kind == "field" ? h.S.Focus : null; var k = new PilotRules.Hit(); string what = s.Field;
                 if (s.Field != "") { k = PilotRules.Find(s.Field, boxes, "field"); to = k.One >= 0 ? boxes[k.One] : s.Field.ToLower().Contains("search") ? boxes.FirstOrDefault(b => b.Search) : null; }
                 else if (to == null) { to = boxes.FirstOrDefault(b => b.Long) ?? (boxes.Count == 1 ? boxes[0] : null); what = boxes.Count == 0 ? "a place to type" : "the box to type in. Tell me its name, like: type hi in the search box"; }
-                if (to != null) { Hover(to); Status("Typing\u2026"); Pause(Pace); if (!h.Write(s.Text, to)) throw new Halt(h.S.App + " didn't let me type there."); Pause(200); return "typed \"" + (s.Text.Length > 40 ? s.Text.Substring(0, 40) + "\u2026" : s.Text) + "\""; }
+                if (to != null) { Hover(to); Status("Typing\u2026"); Pause(Pace); if (!h.Write(s.Text, to)) throw new Halt(h.S.App + " didn't let me type there."); half = "typed \"" + (s.Text.Length > 40 ? s.Text.Substring(0, 40) + "\u2026" : s.Text) + "\""; Pause(200); return half; }
                 missing(what, k);
             } else {
                 string key = s.Kind == "scroll" ? "page" + s.Text : s.Text; if (key == "enter" && PilotRules.EnterNeedsYes(h.S)) Confirm("Press Enter in " + h.S.App + "?", "Enter");
-                Status(s.Kind == "scroll" ? "Scrolling\u2026" : "Pressing " + key + "\u2026"); ours = key == "escape"; if (!h.Key(key)) throw new Halt(h.S.App + " isn't in front, so I didn't press anything."); Pause(400); return s.Kind == "scroll" ? "scrolled " + s.Text : "pressed " + (key == "enter" ? "Enter" : key);
+                Status(s.Kind == "scroll" ? "Scrolling\u2026" : "Pressing " + key + "\u2026"); ours = key == "escape"; if (!h.Key(key)) throw new Halt(h.S.App + " isn't in front, so I didn't press anything."); half = "pressed " + key; Pause(400); return s.Kind == "scroll" ? "scrolled " + s.Text : "pressed " + (key == "enter" ? "Enter" : key);
             }
             Pause(350);
         }
@@ -137,7 +139,7 @@ public partial class Pilot {
         // A picture can't say what a button does, so this always asks, and shows everything written there: "my account" may be part of "Delete my account".
         string line = hits[0].Line; Confirm("I can only see this one as words in a picture. Press \"" + (line.Length > 60 ? line.Substring(0, 60) : line) + "\" in " + h.S.App + "?", "\"" + line + "\""); Pause(Pace); var p = new Point(t.Box.X + t.Box.Width / 2, t.Box.Y + t.Box.Height / 2);
         if (!h.Front() || Where(h.Win) != r || Sight.Top(p) != h.Win) throw new Halt("The window moved or something covered it, so I didn't press anything.");
-        if (!Sight.Click(p, h.Win)) throw new Halt("Something got in the way, so I didn't press anything."); mouse = Cursor.Position; Pause(400); return "found the words \"" + t.Name + "\" on the screen and clicked them";
+        if (!Sight.Click(p, h.Win)) throw new Halt("Something got in the way, so I didn't press anything."); half = "clicked the words \"" + t.Name + "\""; mouse = Cursor.Position; Pause(400); return "found the words \"" + t.Name + "\" on the screen and clicked them";
     }
     [StructLayout(LayoutKind.Sequential)] struct Side { public int L, T, R, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Side b);
     static Rectangle Where(IntPtr w) { Side s; GetWindowRect(w, out s); return Rectangle.FromLTRB(s.L, s.T, s.R, s.B); }

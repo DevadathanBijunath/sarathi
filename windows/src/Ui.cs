@@ -288,6 +288,8 @@ public class Main : Form {
     static readonly System.Text.RegularExpressions.Regex Regex0 = new System.Text.RegularExpressions.Regex("^(?:ask|clear|routine|power|closeall|pilot)$");
     string waiting; bool waitingAloud, aloud;   // what you said while I was still writing the last answer
     public void Submit(string text) { Submit(text, false); }
+    /// Does a job that runs by itself, unless something else is going on.
+    public bool Daily(string job) { if (asking || Draw.Busy || Voice.Talking || pilot.Running) return false; Pop(); Submit(job); return true; }
     public void Submit(string text, bool spoken) {
         text = text.Trim(); if (text == "") return;
         bool busy = asking || Draw.Busy || Voice.Talking; string bare = Rules.Tidy(text);
@@ -297,6 +299,12 @@ public class Main : Form {
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps;
         if (pending != null) { var p = pending; pending = null; if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Slowly(() => p()); return; } if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:no|nope|don't|cancel|stop|never mind)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Reply("OK, I left it."); return; } }
         if (Link.One.Exists) { var j = Where.Said(text, Link.One.Here, Link.One.Me); if (j != null && j.Kind == "here") text = j.Text; else if (j != null) { Slowly(() => { Func<string> sure; On(pet.Leave); string r; try { r = Link.One.Far(j, out sure); } finally { On(pet.Arrive); } pending = sure; return r; }); return; } }
+        string plan = global::Sarathi.Daily.Manage(text, life.S.Daily); if (plan != null) { life.Save(); Reply(plan); return; }
+        var daily = global::Sarathi.Daily.Said(text, x => Rules.Parse(x) != null || PilotRules.Wants(x, y => Rules.Parse(y) != null));
+        if (daily != null) {
+            var what = Rules.Parse(daily.Job); if (what != null && (what.Skill == "power" || what.Skill == "closeall" || what.Skill == "routine")) { Reply("I only turn off, restart or close things while you're here."); return; }
+            life.S.Daily.RemoveAll(j => j.Text() == daily.Text()); life.S.Daily.Add(daily.Made(DateTime.Now)); life.Save(); Reply("OK. " + daily.Text() + ". This PC has to be on. To end it, say: stop my daily jobs"); return;
+        }
         if (PilotRules.More(text) && pilot.CanCarryOn) { Point(() => pilot.CarryOn(), text); return; }
         string keep = PilotRules.Standing(text); if (keep != null && Rules.Parse(text) == null) { if (Extras.IsSecret(keep)) { Reply("I don't keep passwords, codes or card numbers."); return; } life.S.Memories.RemoveAll(m => m.ToLower() == keep.ToLower()); life.S.Memories.Add(keep); life.Save(); Reply("OK. " + keep + ". I'll stick to that when the online brain works out a job. To drop it, say: forget about " + (Extras.Keys(keep).OrderByDescending(k => k.Length).FirstOrDefault() ?? "it")); return; }
         int mark = Spot.Marks.Count > 0 ? Point0.Number(text) : 0; if (mark > 0) { bool on = life.S.Pilot; Point(() => pilot.Mark(mark, on), text); return; } var show = Point0.Wants(text); if (show != null) { Point(() => pilot.Show(show), text); return; }

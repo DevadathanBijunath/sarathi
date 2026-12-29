@@ -82,7 +82,7 @@ import FoundationModels
     func run(_ steps: [Step], pid start: pid_t? = nil, before: [String] = []) async -> String {
         if running { return "I'm already busy with something. Press Esc twice to stop me." }
         running = true; watch(); defer { running = false; unwatch(); fly(nil); status = "" }
-        var did: [String] = [], pid = start ?? lastApp, shown = "", at = 0; left = nil
+        var did: [String] = [], pid = start ?? lastApp, shown = "", at = 0; left = nil; half = nil
         func keep(_ s: String) -> String { if at < steps.count, ["You moved the mouse, so I stopped.", "You pressed Esc twice, so I stopped.", "I stopped."].contains(s) || s.contains("online") { left = (Array(steps[at...]), before + did, pid, Date()); return s + " Say “carry on” when you're ready." }; return s }
         func said(_ end: String) -> String { (did.isEmpty ? "" : "I " + (did.count > 1 ? did.dropLast().joined(separator: ", ") + " and " + did.last! : did[0]) + ". ") + end }
         do {
@@ -102,7 +102,10 @@ import FoundationModels
                 }
             }
             return said(shown)
-        } catch let h as Halt { return said(keep(h.why)) }
+        } catch let h as Halt {
+            if let x = half, why != nil { did.append(x); if case .goal? = steps[safe: at] {} else { at += 1 } }; half = nil
+            let end = keep(h.why); return said(end)
+        }
         catch { return said("Something went wrong, so I stopped.") }
     }
     private func opened(_ name: String) async throws -> pid_t {
@@ -123,7 +126,9 @@ import FoundationModels
         return (h, s)
     }
     /// One step, checked against the safety rules. Returns what was done, for the report.
-    private func act(_ s: Step, _ pid: pid_t?, wait: Double) async throws -> String {
+    private func act(_ s: Step, _ pid: pid_t?, wait: Double) async throws -> String { half = nil; let d = try await act0(s, pid, wait: wait); half = nil; return d }
+    private var half: String?   // what it had just done if it's stopped before it could say so, so "carry on" never does it twice
+    private func act0(_ s: Step, _ pid: pid_t?, wait: Double) async throws -> String {
         let t0 = Date()
         while true {
             let (h, scr) = try await look(pid)
@@ -161,7 +166,7 @@ import FoundationModels
                 guard let target else { try missing(boxes.isEmpty ? "a place to type" : "the box to type in. Tell me its name, like: type hi in the search box", .none); break }
                 hover(target); status = "Typing…"; try await pause(pace)
                 guard await h.write(text, target) else { throw Halt(why: "\(scr.app) didn't let me type there.") }
-                try await pause(0.2); return "typed “\(text.prefix(40))\(text.count > 40 ? "…" : "")”"
+                let d = "typed “\(text.prefix(40))\(text.count > 40 ? "…" : "")”"; half = d; try await pause(0.2); return d
             case .drag(let a, let b):
                 let from = PilotRules.find(a, scr.things), to = PilotRules.find(b, scr.things)
                 if case .one(let i) = from, case .one(let j) = to {
@@ -169,12 +174,12 @@ import FoundationModels
                     if PilotRules.needsYes(y.name, scr) || PilotRules.has(y.name, "\\b(?:trash|bin)\\b") { try confirm("Drag “\(x.name.prefix(60))” to “\(y.name.prefix(60))” in \(scr.app)?", "or move anything") }
                     hover(y); status = "Dragging \(x.name.prefix(40))…"; try await pause(pace)
                     guard await h.drag(x, y) else { throw Halt(why: "\(scr.app) wasn't in front, so I didn't drag anything.") }
-                    mouse = NSEvent.mouseLocation; try await pause(0.4); return "dragged \(x.name) to \(y.name)"
+                    half = "dragged \(x.name) to \(y.name)"; mouse = NSEvent.mouseLocation; try await pause(0.4); return "dragged \(x.name) to \(y.name)"
                 }
                 if case .one = from { try missing(b, to) } else { try missing(a, from) }
             case .press(let k):
                 if k == "enter", PilotRules.enterNeedsYes(scr) { try confirm("Press Return in \(scr.app)?", "Return") }
-                status = "Pressing \(k)…"; await h.key(k); try await pause(0.4); return "pressed \(k == "enter" ? "Return" : k)"
+                status = "Pressing \(k)…"; await h.key(k); half = "pressed \(k)"; try await pause(0.4); return "pressed \(k == "enter" ? "Return" : k)"
             case .scroll(let down): await h.key(down ? "pagedown" : "pageup"); try await pause(0.3); return "scrolled \(down ? "down" : "up")"
             default: return ""
             }
@@ -201,7 +206,7 @@ import FoundationModels
         try await pause(pace)
         let p = CGPoint(x: f.midX, y: f.midY)
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, let now = Sight.front(pid), now.0 == w.id, now.1 == w.frame, Sight.top(at: p) == w.id else { throw Halt(why: "The window moved or something covered it, so I didn't press anything.") }
-        await Hands(pid).click(p); mouse = NSEvent.mouseLocation; try await pause(0.4)
+        await Hands(pid).click(p); half = "clicked the words “\(t.name)”"; mouse = NSEvent.mouseLocation; try await pause(0.4)
         return "found the words “\(t.name)” on the screen and clicked them"
     }
     private func hover(_ t: Thing) { if t.frame.width > 0 { fly(t.frame) } }
@@ -214,7 +219,7 @@ import FoundationModels
         if PilotRules.needsYes(t.name, s) { try confirm("Press “\(t.name.prefix(60))” in \(s.app)?", "“\(t.name)”") }
         try await pause(pace)
         guard await h.press(t) else { throw Halt(why: "\(s.app) didn't let me press \(t.name).") }
-        try await pause(0.25)
+        half = "pressed \(t.name)"; try await pause(0.25)
     }
 
     /// Presses the calculator's own buttons, then reads the answer off its display.

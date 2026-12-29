@@ -1,0 +1,15 @@
+# request => the job that runs by itself. "none" is an ordinary request.
+every morning at 8 give me my brief => Every day at 8:00 am: give me my brief
+every morning give me my morning brief => Every day at 8:00 am: give me my morning brief
+every weekday at 7:30 tell me my morning brief => Every weekday at 7:30 am: tell me my morning brief
+at 9pm every night, remind me to take my medicine => Every day at 9:00 pm: remind me to take my medicine
+remind me to water the plants every sunday at 6 pm => Every Sunday at 6:00 pm: remind me to water the plants
+open spotify at 5 every evening => Every day at 5:00 pm: open spotify
+every weekend at noon open netflix => Every weekend day at 12:00 pm: open netflix
+each day at 12 am open mail => Every day at 12:00 am: open mail
+Every day at 18:15, open calendar. => Every day at 6:15 pm: open calendar
+every day at 25 open mail => none
+every day I feel tired => none
+every day is a new start => none
+remind me to call sam at 6 => none
+what do people eat every day => none
