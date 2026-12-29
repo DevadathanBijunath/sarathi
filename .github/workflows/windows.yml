@@ -1,6 +1,6 @@
 name: Windows
 on:
-  push: { branches: [main], tags: ['v*'] }
+  push: { branches: [main, magic], tags: ['v*'] }
   pull_request:
 permissions:
   contents: read
@@ -29,6 +29,7 @@ jobs:
         run: |
           windows\SARATHI.exe --pilot tests\pilot.txt || exit /b 1
           windows\SARATHI.exe --sight tests\sight || exit /b 1
+          windows\SARATHI.exe --point tests\point.txt pics0 || exit /b 1
           windows\SARATHI.exe --pilotform out > form.txt
           type form.txt
           findstr /C:"failures: 0" form.txt || exit /b 1

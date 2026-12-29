@@ -256,10 +256,18 @@ public class Main : Form {
         string n = Cloud.Trouble != "" ? Cloud.Trouble : Cloud.Used != "" ? "Last answer: " + Cloud.Used : ""; if (n != "") Words(n, 20);
     }
     readonly Pilot pilot = new Pilot(); bool wired;
-    void Drive(string text) {
-        if (pilot.Running) { Bubble("I'm already busy with something. Press Esc twice to stop me.", false); return; }
+    void Wire() {
         if (!wired) { wired = true; pilot.Status = s => On(() => { if (s != "") pet.Tell(s); }); pilot.Fly = r => On(() => pet.FlyOver(r)); pilot.OpenApp = n => (string)Invoke((Func<string>)(() => { try { return Pc.Do(n[0] == '?' ? new Act("search", n.Substring(1)) : new Act("open", n), life, q => false, pet.Trick); } catch (Exception e) { return "That didn't open: " + e.Message; } }));
             pilot.Sure = q => (bool)Invoke((Func<bool>)(() => { using (var top = new Form { TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, -2000), Size = new Size(1, 1) }) { top.Show(); top.Activate(); return MessageBox.Show(top, q, "Sarathi is waiting for you", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes; } })); }
+        pilot.Ui0 = f => Invoke(f);
+    }
+    /// Points things out in the app behind this window. What it can't show, it answers the ordinary way.
+    void Point(Func<string> f, string text) {
+        Wire(); asking = true; Hide(); string q = said; new Thread(() => { string r; try { r = f(); } catch (Exception e) { r = "That didn't work: " + e.Message; } On(() => { asking = false; said = q; if (r != null) { Reply(r); pet.Say(r, Mood.Happy); } if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); } else if (r == null) { Open(); Carry(text); } }); }) { IsBackground = true }.Start();
+    }
+    void Drive(string text) {
+        if (pilot.Running) { Bubble("I'm already busy with something. Press Esc twice to stop me.", false); return; }
+        Wire();
         var h = Handle; asking = true; var b = Bubble("Working in your apps\u2026 Esc twice stops me.", false); Hide();
         new Thread(() => { string r = pilot.Run(PilotRules.Steps(text)); On(() => { asking = false; if (!b.IsDisposed) Write(b, r); Past.Add(text, r); Aloud(r); pet.Say(r, Mood.Happy); if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); } }); }) { IsBackground = true }.Start();
     }
@@ -289,6 +297,7 @@ public class Main : Form {
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps;
         if (pending != null) { var p = pending; pending = null; if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Slowly(() => p()); return; } if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:no|nope|don't|cancel|stop|never mind)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Reply("OK, I left it."); return; } }
         if (Link.One.Exists) { var j = Where.Said(text, Link.One.Here, Link.One.Me); if (j != null && j.Kind == "here") text = j.Text; else if (j != null) { Slowly(() => { Func<string> sure; On(pet.Leave); string r; try { r = Link.One.Far(j, out sure); } finally { On(pet.Arrive); } pending = sure; return r; }); return; } }
+        int mark = Spot.Marks.Count > 0 ? Point0.Number(text) : 0; if (mark > 0) { bool on = life.S.Pilot; Point(() => pilot.Mark(mark, on), text); return; } var show = Point0.Wants(text); if (show != null) { Point(() => pilot.Show(show), text); return; }
         string pic = Draw.Wants(text); if (pic != null) { Work(new Act("draw", pic)); return; }
         string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);

@@ -29,19 +29,25 @@ public static class Fx {
     /// The colour at a place along the edge, 0 to 1.
     internal static Color At(double u) { u = (u - Math.Floor(u)) * Colors.Length; int i = (int)u; double f = u - i; Color a = Colors[i % Colors.Length], b = Colors[(i + 1) % Colors.Length]; return Color.FromArgb((int)(a.R + (b.R - a.R) * f), (int)(a.G + (b.G - a.G) * f), (int)(a.B + (b.B - a.B) * f)); }
 
-    /// One side of the screen.
-    class Strip : Form {
+    /// A see-through window that's always on top and never takes a click.
+    public class Sheet : Form {
         [StructLayout(LayoutKind.Sequential)] struct P2 { public int X, Y; } [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Blend { public byte Op, Flags, Alpha, Format; }
         [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr w, IntPtr dst, ref P2 pos, ref P2 size, IntPtr src, ref P2 from, int key, ref Blend b, int flags); [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr w); [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr w, IntPtr d);
         [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr d); [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr d); [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr d, IntPtr o); [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
-        readonly int side, start, all; readonly Rectangle at;
-        public Strip(Rectangle r, int side, int start, int all) { at = r; this.side = side; this.start = start; this.all = all; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None; Bounds = r; Text = "Sarathi"; }
+        public readonly Rectangle At;
+        public Sheet(Rectangle r) { At = r; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None; Bounds = r; Text = "Sarathi"; }
         protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x08000000 | 8; return c; } } protected override bool ShowWithoutActivation { get { return true; } }
+        public void Put(Bitmap b) { var at = At; IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen), h = b.GetHbitmap(Color.FromArgb(0)), old = SelectObject(dc, h); try { var pos = new P2 { X = at.X, Y = at.Y }; var size = new P2 { X = at.Width, Y = at.Height }; var from = new P2(); var bl = new Blend { Alpha = 255, Format = 1 }; UpdateLayeredWindow(Handle, screen, ref pos, ref size, dc, ref from, 0, ref bl, 2); } finally { SelectObject(dc, old); DeleteObject(h); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); } }
+    }
+    /// One side of the screen.
+    class Strip : Sheet {
+        readonly int side, start, all; readonly Rectangle at;
+        public Strip(Rectangle r, int side, int start, int all) : base(r) { at = r; this.side = side; this.start = start; this.all = all; }
         public void Paint(double t, float a, float level) {
             bool flat = side % 2 == 0; int len = flat ? at.Width : at.Height, deep = flat ? at.Height : at.Width; var see = new float[deep]; float soft = deep * (0.13f + 0.30f * level) * (1 + 0.12f * (float)Math.Sin(t * 3)); for (int i = 0; i < deep; i++) see[i] = a * (i < 3 ? 1 : 0.75f * (float)Math.Exp(-i / soft) * (1 - i / (float)deep));
             var px = new int[at.Width * at.Height]; for (int k = 0; k < len; k++) { int along = side < 2 ? start + k : start + len - 1 - k; Color c = At(along / (double)all * 2 + t * 0.3); for (int d = 0; d < deep; d++) { float v = see[d]; int x = flat ? k : side == 1 ? deep - 1 - d : d, y = flat ? (side == 0 ? d : deep - 1 - d) : k; px[y * at.Width + x] = (int)(v * 255) << 24 | (int)(c.R * v) << 16 | (int)(c.G * v) << 8 | (int)(c.B * v); } }
             using (var b = new Bitmap(at.Width, at.Height, PixelFormat.Format32bppPArgb)) { var l = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.WriteOnly, b.PixelFormat); Marshal.Copy(px, 0, l.Scan0, px.Length); b.UnlockBits(l);
-                IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen), h = b.GetHbitmap(Color.FromArgb(0)), old = SelectObject(dc, h); try { var pos = new P2 { X = at.X, Y = at.Y }; var size = new P2 { X = at.Width, Y = at.Height }; var from = new P2(); var bl = new Blend { Alpha = 255, Format = 1 }; UpdateLayeredWindow(Handle, screen, ref pos, ref size, dc, ref from, 0, ref bl, 2); } finally { SelectObject(dc, old); DeleteObject(h); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); } }
+                Put(b); }
         }
     }
 }

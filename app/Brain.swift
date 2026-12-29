@@ -282,10 +282,19 @@ final class Brain: ObservableObject {
             return
         }
         Voice.next(); Voice.warm(); let start = lines.count + 1; self.start = start
-        let said = asked ?? t; var quietly = false   // true when the answer is private, so only the question is kept
+        let said = asked ?? t
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }
         if let p = pending { pending = nil; if t.range(of: "(?i)^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b", options: .regularExpression) != nil { slowly(said, start, p); return }; if t.range(of: "(?i)^(?:no|nope|don't|cancel|stop|never mind)\\b", options: .regularExpression) != nil { lines.append(Line(me: false, text: "OK, I left it.")); aloud(start); return } }
+        if let n = Point.number(t), MainActor.assumeIsolated({ !Spot.marks.isEmpty }), let pilot { MainActor.assumeIsolated { Control.aside() }; slowly(said, start) { await pilot.pressMark(n) }; return }
+        if let w = Point.wants(t), let pilot {
+            MainActor.assumeIsolated { Control.aside() }; thinking = true; let mine = turn
+            Task { @MainActor in
+                let r = await pilot.point(w); if mine != turn { return }; thinking = false
+                if let r { lines.append(Line(me: false, text: r)); Past.add(said, r); say?(r); aloud(start) } else { ask(t, said, start) }
+            }
+            return
+        }
         if let x = pictured(t) { MainActor.assumeIsolated { Control.aside() }; slowly(said, start) { await Light.draw(x) { self.say?($0) } }; return }
         if let j = MainActor.assumeIsolated({ Link.shared.exists ? Where.said(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here(let s) = j { t = s } else { slowly(said, start) { await self.far(j) }; return } }
         if let x = Extras.recall(t, life.s.memories ?? []) { lines.append(Line(me: false, text: "You told me: “\(x)”.")); aloud(start); return }
@@ -306,6 +315,11 @@ final class Brain: ObservableObject {
                 return
             }
         }
+        ask(t, said, start)
+    }
+    /// The ordinary way: work out what it means, then do it or answer it.
+    private func ask(_ request: String, _ said: String, _ start: Int) {
+        var t = request, quietly = false   // true when the answer is private, so only the question is kept
         thinking = true
         if spoken, Voice.on, tongue == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if self.thinking, self.start == start { Voice.filler() } } }
         let mine = turn

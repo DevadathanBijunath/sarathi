@@ -15,13 +15,13 @@ using System.Windows.Automation;
 using System.Windows.Forms;
 
 namespace Sarathi {
-public class Halt : Exception { public Halt(string why) : base(why) { } }
+public class Halt : Exception { public bool Soft; public Halt(string why, bool soft = false) : base(why) { Soft = soft; } }   // soft: it only couldn't find something, so an AI may look again
 
 /// Pilot mode: the genie uses other apps for you, one small step at a time. It reads the names of buttons
 /// and boxes through Windows' UI Automation, does a step, then looks again.
 /// Only if a button you named isn't listed does it read a picture of that window (Sight.cs).
 /// Off until you turn it on. PilotRules.cs holds the safety rules. Runs away from the window's thread.
-public class Pilot {
+public partial class Pilot {
     public Action<string> Status = s => { }; public Action<Rectangle?> Fly = r => { }; public Func<string, bool> Sure = q => false; public Func<string, string> OpenApp = n => "";
     public Func<string, Scr, List<string>, KeyValuePair<Step, string>> Think = PilotAi.Next; public int Pace = 450; public bool Minds = true;
     public volatile bool Running; volatile string why; Point mouse; DateTime escAt; bool escDown; static bool ours;
@@ -98,8 +98,8 @@ public class Pilot {
         while (true) {
             var h = Look(w); var all = h.S.Things;
             Action<string, PilotRules.Hit> missing = (n, k) => {
-                if (k.Many != null) throw new Halt("I can see more than one: " + string.Join(", ", k.Many) + ". Which one?"); if (t0.Elapsed.TotalSeconds < wait) return;
-                if (k.Off != null) throw new Halt("\"" + k.Off + "\" is greyed out right now."); throw new Halt("I can't find \"" + n + "\" in " + h.S.App + ".");
+                if (k.Many != null) throw new Halt("I can see more than one: " + string.Join(", ", k.Many) + ". Which one?", true); if (t0.Elapsed.TotalSeconds < wait) return;
+                if (k.Off != null) throw new Halt("\"" + k.Off + "\" is greyed out right now.", true); throw new Halt("I can't find \"" + n + "\" in " + h.S.App + ".", true);
             };
             if (s.Kind == "click") { var k = PilotRules.Find(s.Text, all); if (k.One >= 0) { Press(all[k.One], h); return "pressed " + all[k.One].Name; } if (k.Many == null && k.Off == null && t0.Elapsed.TotalSeconds >= wait) { string done = See(s.Text, h); if (done != null) return done; } missing(s.Text, k); }
             else if (s.Kind == "drag") {
@@ -153,6 +153,7 @@ public class Pilot {
     }
     /// Lets the AI choose the steps for a job the rules don't know. Every step still goes through Act.
     string Work(string goal, ref IntPtr w, List<string> did) {
+        string quick = Stride(goal, ref w, did); if (quick != null) return quick;
         bool trusted = false; var past = new List<string>(); var keys = new HashSet<string>(); string note = "";
         for (int n = 0; n < 8; n++) {
             var s = Look(w).S; Status("Working out the next step\u2026"); KeyValuePair<Step, string> r = default(KeyValuePair<Step, string>); Exception bad = null;

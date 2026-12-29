@@ -19,6 +19,8 @@ import FoundationModels
     var sure: (String) -> Bool = Pilot.ask
     var pace = 0.45, minds = true                          // minds: the mouse stops it (off in the tests, since you may be using it)
     var think: (String, Screen, [String]) async throws -> (Step?, String) = PilotAI.next
+    /// Writes many steps at once. Nil means the online brain, if there is one. The tests put their own here, so they never go online.
+    var scribe: ((String, @escaping @Sendable (String) -> Void) async throws -> String)?, strides = true
     private var why: String?                               // set when something stops the run
     private var mouse = CGPoint.zero, escAt = Date.distantPast, watchers: [Any] = []
     private var lastApp: pid_t?
@@ -30,6 +32,14 @@ import FoundationModels
         if let a = NSWorkspace.shared.frontmostApplication, a.processIdentifier != getpid() { lastApp = a.processIdentifier }
     }
     func stop(_ s: String) { if running, why == nil { why = s } }
+    var appInUse: pid_t? { lastApp }
+    var halted: String? { why }
+    func begin() { running = true; watch() }
+    func end() { running = false; unwatch(); fly(nil); status = "" }
+    func pressOne(_ t: Thing, _ p: pid_t) async -> String {
+        if running { return "I'm already busy with something. Press Esc twice to stop me." }; begin(); defer { end() }
+        do { let (h, s) = try await look(p); try await press(t, h, s); return "I pressed \(t.name)." } catch let h as Halt { return h.why } catch { return "Something went wrong, so I stopped." }
+    }
 
     // MARK: stopping
 
@@ -53,7 +63,7 @@ import FoundationModels
             try await Task.sleep(for: .milliseconds(40))
         } while Date() < end
     }
-    struct Halt: Error { let why: String }
+    struct Halt: Error { let why: String; var soft = false }   // soft: it only couldn't find something, so an AI may look again
     static func ask(_ q: String) -> Bool {
         let a = NSAlert(); a.messageText = q; a.informativeText = "Pilot mode is waiting for you."
         a.addButton(withTitle: "No, stop"); a.addButton(withTitle: "Yes, go ahead"); NSApp.activate(ignoringOtherApps: true)
@@ -110,10 +120,10 @@ import FoundationModels
         while true {
             let (h, scr) = try await look(pid)
             func missing(_ n: String, _ hit: PilotRules.Hit) throws {
-                if case .many(let l) = hit { throw Halt(why: "I can see more than one: \(l.joined(separator: ", ")). Which one?") }
+                if case .many(let l) = hit { throw Halt(why: "I can see more than one: \(l.joined(separator: ", ")). Which one?", soft: true) }
                 if Date().timeIntervalSince(t0) < wait { return }
-                if case .off(let l) = hit { throw Halt(why: "“\(l)” is greyed out right now.") }
-                throw Halt(why: "I can't find “\(n)” in \(scr.app).")
+                if case .off(let l) = hit { throw Halt(why: "“\(l)” is greyed out right now.", soft: true) }
+                throw Halt(why: "I can't find “\(n)” in \(scr.app).", soft: true)
             }
             switch s {
             case .click(let n):
@@ -215,8 +225,43 @@ import FoundationModels
         return after.contains { $0.kind != .button && (digits($0.name) == bare || digits($0.value) == bare) } ? "The answer is \(answer)." : "I couldn't read the display, so please check it."
     }
 
+    private final class Lines: @unchecked Sendable {   // what the AI has written so far, a line at a time
+        private let l = NSLock(); private var all: [String] = [], before = "", state = 0
+        func add(_ x: String, end: Bool = false) { l.lock(); defer { l.unlock() }; if state != 0 { return }; if !x.hasPrefix(before) { state = 1; return }; before = x; all = x.components(separatedBy: "\n"); if !end { all.removeLast() } }   // a different start means another AI took over, so look again
+        func over(_ ok: Bool) { l.lock(); if state == 0 || !ok { state = ok ? 1 : 2 }; l.unlock() }
+        func get(_ i: Int) -> (String?, Int) { l.lock(); defer { l.unlock() }; return (i < all.count ? all[i] : nil, state) }
+    }
+    /// The quick way, with the online brain: one answer holds many steps, and each is done as soon as it's written. Every one still goes through `act`, with all its checks. Nil when no AI answered, so the slower way can have a go.
+    private func stride(_ goal: String, _ pid: inout pid_t?, _ did: inout [String]) async throws -> String? {
+        guard strides, scribe != nil || Cloud.ready else { return nil }; let mine = scribe; var past: [String] = [], idle = 0
+        for turn in 0..<20 {
+            let scr = try await look(pid).1, list = PilotRules.shortlist(goal, scr, 120), q = PilotRules.brief(goal, scr, list, past), lines = Lines(); status = turn == 0 ? "Working it out…" : "Looking again…"
+            let ai = Task.detached { do { let all = if let mine { try await mine(q) { lines.add($0) } } else { try await Cloud.ask(PilotRules.many, [("user", q)], most: 900) { lines.add($0) } }; lines.add(all, end: true); lines.over(true) } catch { lines.over(false) } }
+            defer { ai.cancel() }; var i = 0, n = 0
+            read: while true {
+                let (l, state) = lines.get(i); guard let l else { if state == 0 { try await pause(0.05); continue }; if state == 2, turn == 0, n == 0 { return nil }; break }
+                i += 1; guard let m = PilotRules.move(l, list, goal) else { continue }
+                switch m {
+                case .look: break read
+                case .done(let x): return x.isEmpty ? "That should be it. Please check it." : x.hasSuffix(".") ? x : x + "."
+                case .step(let s):
+                    if past.count >= 40 { return "That was a lot of steps, so I stopped to let you check." }
+                    if past.suffix(3).filter({ $0.contains(s.key) }).count > 2 { return "Then I wasn't getting any further, so please check it." }
+                    do {
+                        if case .open(let name) = s { let r = openApp(name); guard r.hasPrefix("Opening") else { past.append("couldn't open \(name)"); break read }; pid = try await opened(name); did.append("opened \(name)"); past.append("opened \(name)"); n += 1; break read }
+                        let d = try await act(s, pid, wait: 1.2); past.append(d); did.append(d); n += 1; try await pause(0.15)
+                    } catch let h as Halt where h.soft && why == nil { past.append("couldn't do “\(l.prefix(60))”: \(h.why)"); break read }
+                    if let f = NSWorkspace.shared.frontmostApplication?.processIdentifier, f != getpid(), f != pid, lastApp == f { pid = f; break read }   // another app came up
+                }
+            }
+            idle = n == 0 ? idle + 1 : 0; if idle > 1 { return past.isEmpty ? "I couldn't see how to do that here. Try naming the button, like: click New." : "Then I wasn't sure what to do next, so please check it." }
+            try await pause(0.4)
+        }
+        return "That was a lot of steps, so I stopped to let you check."
+    }
     /// Lets the AI choose the steps for a job the rules don't know. Every step still goes through `act`.
     private func work(_ goal: String, _ pid: inout pid_t?, _ did: inout [String]) async throws -> String {
+        if let r = try await stride(goal, &pid, &did) { return r }
         var past: [String] = [], keys: [String] = [], note = ""
         for _ in 0..<8 {
             let scr = try await look(pid).1
@@ -331,6 +376,7 @@ struct Hands {
         }
         walk(w, 0, nil); s.things.removeAll { $0.name.isEmpty }; return s
     }
+    static func frame(_ e: AXUIElement) -> CGRect? { box(all(e)) }
     private static func box(_ a: [String: AnyObject]) -> CGRect? {
         guard let p = a["AXPosition"], let z = a["AXSize"], CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(z) == AXValueGetTypeID() else { return nil }
         var o = CGPoint.zero, s = CGSize.zero; AXValueGetValue(p as! AXValue, .cgPoint, &o); AXValueGetValue(z as! AXValue, .cgSize, &s); return CGRect(origin: o, size: s)
@@ -340,14 +386,14 @@ struct Hands {
         await go {
             guard let bar = Hands.get(self.app, "AXMenuBar") else { return [] }
             var out: [Thing] = []; let end = Date().addingTimeInterval(2.5)
-            func walk(_ e: AXUIElement, _ deep: Int) {
+            func walk(_ e: AXUIElement, _ deep: Int, _ top: AXUIElement, _ name: String) {
                 for c in (Hands.get(e, "AXChildren") as? [AnyObject] ?? []) where Date() < end && out.count < 500 {
                     let c = c as! AXUIElement, n = (Hands.get(c, "AXTitle") as? String ?? "").replacingOccurrences(of: "…", with: "")
-                    if Hands.get(c, "AXRole") as? String == "AXMenuItem", !n.isEmpty { out.append(Thing(kind: .button, name: n, enabled: Hands.get(c, "AXEnabled") as? Bool ?? true, ref: c)) }
-                    if deep < 4 { walk(c, deep + 1) }
+                    if Hands.get(c, "AXRole") as? String == "AXMenuItem", !n.isEmpty { out.append(Thing(kind: .button, name: n, value: name, enabled: Hands.get(c, "AXEnabled") as? Bool ?? true, ref: c, menu: top)) }
+                    if deep < 4 { walk(c, deep + 1, top, name) }
                 }
             }
-            for m in (Hands.get(bar as! AXUIElement, "AXChildren") as? [AnyObject] ?? []).dropFirst() { walk(m as! AXUIElement, 1) }   // not the Apple menu
+            for m in (Hands.get(bar as! AXUIElement, "AXChildren") as? [AnyObject] ?? []).dropFirst() { let m = m as! AXUIElement; walk(m, 1, m, Hands.get(m, "AXTitle") as? String ?? "") }   // not the Apple menu
             return out
         }
     }

@@ -88,6 +88,20 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
     _ = await go("type Asha in the name field"); check("fills a box", name.stringValue == "Asha"); _ = await go("type lofi in the search box"); check("finds the search box", find.stringValue == "lofi")
     _ = await go("type \" After, with commas and more.\" in the text field"); check("adds to a page without losing what's there", page.string == "Before. After, with commas and more.")
     taps.got = []; let sum = await go("calculate 12 + 30"); check("uses a calculator and reads the answer", taps.got == ["1", "2", "Add", "3", "0", "Equals"] && sum.contains("The answer is 42"))
+    // many steps from one answer, each done as soon as its line is written
+    pilot.pace = 0.05; taps.got = []; var early = false, briefs: [String] = []; name.stringValue = ""
+    func line(_ q: String, _ word: String) -> String { q.components(separatedBy: "\n").first { $0.contains("\"\(word)\"") }?.split(separator: " ").first.map(String.init) ?? "0" }
+    pilot.scribe = { q, part in
+        let (a, b) = await MainActor.run { briefs.append(q); return (line(q, "Save"), line(q, "Name")) }; if q.contains("pressed Save") { return "done: Saved it and wrote the number" }
+        part("click \(a)\n"); for _ in 0..<40 { if await MainActor.run(body: { taps.got == ["Save"] }) { await MainActor.run { early = true }; break }; try await Task.sleep(for: .milliseconds(100)) }
+        return "click \(a)\nHere is what I will do:\ntype \(b): Asha (number)\nlook"
+    }
+    let many = await go("pilot: fill it in for 98765 43210"); check("does each step while the next is being written", early && taps.got == ["Save"]); check("types the number you gave, which the AI never saw", name.stringValue == "Asha 98765 43210")
+    check("looks again and says when it's done", briefs.count == 2 && many.contains("Saved it and wrote the number"))
+    pilot.scribe = { q, _ in q.contains("greyed out") ? "done: Printing is off" : "click \(await MainActor.run { line(q, "Save") })\nclick 99\nrm -rf /\nlook" }; taps.got = []; _ = await go("pilot: loop"); check("lines that aren't steps are ignored, and it can't loop for ever", !taps.got.isEmpty && taps.got.count <= 4)
+    pilot.scribe = { q, _ in "click \(await MainActor.run { line(q, "Send") })" }; answer = false; taps.got = []; let before = asked.count; _ = await go("pilot: post it"); check("still asks before sending", taps.got.isEmpty && asked.count == before + 1)
+    pilot.scribe = { _, _ in throw Pilot.Halt(why: "no AI") }; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; _ = await go("pilot: keep it"); check("falls back when the online AI doesn't answer", taps.got == ["Save"])
+    pilot.scribe = nil; pilot.strides = false
     pilot.pace = 0.8; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; var flew = false
     async let job = go("pilot: keep my work"); for _ in 0..<12 { try? await Task.sleep(for: .milliseconds(100)); if pet.origin.y > 340 { flew = true } }; shot(pet.view, "pilot-pet"); _ = await job
     check("an AI's step works the same way", taps.got == ["Save"]); check("the genie flies to the button", flew || !pet.visible)

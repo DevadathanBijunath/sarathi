@@ -1,0 +1,31 @@
+name: Mac
+on:
+  push: { branches: [main, magic] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash build-app.sh "$PWD/built"
+      - name: Does it understand every test request?
+        run: |
+          S=built/SARATHI.app/Contents/MacOS/SARATHI; mkdir -p out; python3 tests/fake-cloud.py 18431 & sleep 2; bad=0
+          run() { echo "== $*"; "$S" "$@" > out/log.txt 2>&1 || true; tail -n 25 out/log.txt; if grep -qE '^(MISS|FAIL)' out/log.txt || ! grep -qE ' right|failures: 0' out/log.txt; then echo "::error::$1 failed"; bad=1; fi; }
+          run --point tests/point.txt out
+          run --pilot tests/pilot.txt
+          run --where tests/devices.txt
+          run --cloud tests/cloud.txt http://127.0.0.1:18431
+          run --eval tests/requests.txt
+          exit $bad
+      - name: Does Pilot mode press the right things, and only those?
+        run: |
+          built/SARATHI.app/Contents/MacOS/SARATHI --selftest out --form > out/form.txt 2>&1 & p=$!; for i in $(seq 1 150); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null || true
+          cat out/form.txt; grep -q 'failures: 0' out/form.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-pictures, path: out }

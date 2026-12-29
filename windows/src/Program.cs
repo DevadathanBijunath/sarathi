@@ -21,6 +21,7 @@ static class Program {
         if (a.Length > 1 && a[0] == "--eval") { Rules.Clock = DateTime.Today.AddHours(10); Brain.Evaluate(a[1]); return 0; }
         if (a.Length > 1 && a[0] == "--cloud") return Cloud.Check(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "--cloud-ask") return Cloud.Try(a.Skip(1).ToArray());
+        if (a.Length > 1 && a[0] == "--point") return Point0.Check(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "--pilot") { if (a.Length > 3) Ai.Folder = a[3]; return PilotCheck.File(a[1], a.Length > 2 ? int.Parse(a[2]) : -1); }
         if (a.Length > 1 && a[0] == "--record") { Console.WriteLine(Desk.Record(int.Parse(a[2]), Path.GetFullPath(a[1]))); while (Desk.Recording) Thread.Sleep(100); Console.WriteLine(Desk.Failed ?? "saved " + new FileInfo(a[1]).Length + " bytes"); return 0; }
         if (a.Length > 1 && a[0] == "--where") {   // --where tests/devices.txt: which device each sentence means
