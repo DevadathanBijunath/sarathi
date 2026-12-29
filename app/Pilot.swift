@@ -261,11 +261,12 @@ import FoundationModels
                 case .step(let s):
                     if past.count >= 40 { return "That was a lot of steps, so I stopped to let you check." }
                     if past.suffix(3).filter({ $0.contains(s.key) }).count > 2 { return "Then I wasn't getting any further, so please check it." }
+                    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier   // one that was in front all along isn't a new one
                     do {
                         if case .open(let name) = s { let r = openApp(name); guard r.hasPrefix("Opening") else { past.append("couldn't open \(name)"); break read }; pid = try await opened(name); did.append("opened \(name)"); past.append("opened \(name)"); n += 1; break read }
                         let d = try await act(s, pid, wait: 1.2); past.append(d); did.append(d); n += 1; try await pause(0.15)
                     } catch let h as Halt where h.soft && why == nil { past.append("couldn't do “\(l.prefix(60))”: \(h.why)"); break read }
-                    if let f = NSWorkspace.shared.frontmostApplication?.processIdentifier, f != getpid(), f != pid, lastApp == f { pid = f; break read }   // another app came up
+                    if let f = NSWorkspace.shared.frontmostApplication?.processIdentifier, f != getpid(), f != pid, f != front, lastApp == f { pid = f; break read }   // another app came up
                 }
             }
             idle = n == 0 ? idle + 1 : 0; if idle > 1 { return past.isEmpty ? "I couldn't see how to do that here. Try naming the button, like: click New." : "Then I wasn't sure what to do next, so please check it." }
@@ -285,9 +286,9 @@ import FoundationModels
             guard let step else { return past.isEmpty ? "I couldn't see how to do that here. Try naming the button, like: click New." : note + "Please check it's what you wanted, or tell me the next step." }
             if keys.contains(step.key) { return note + "Then I wasn't sure what to do next, so please check it." }
             keys.append(step.key)
-            let d = try await act(step, pid, wait: 1); past.append(d); did.append(d)
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier; let d = try await act(step, pid, wait: 1); past.append(d); did.append(d)
             try await pause(0.4)
-            if let f = NSWorkspace.shared.frontmostApplication?.processIdentifier, f != getpid(), f != pid, lastApp == f { pid = f }   // the step opened another app
+            if let f = NSWorkspace.shared.frontmostApplication?.processIdentifier, f != getpid(), f != pid, f != front, lastApp == f { pid = f }   // the step opened another app
         }
         return note + "That was a lot of steps, so I stopped to let you check."
     }

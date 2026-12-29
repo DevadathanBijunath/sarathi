@@ -109,7 +109,8 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
     // you do it once, then it does the same
     pilot.lesson = Lesson("keep it"); let top = NSScreen.screens.first?.frame.maxY ?? 0
     func watchMe(_ c: NSView) { let r = w.convertToScreen(c.convert(c.bounds, to: nil)); pilot.clicked(CGPoint(x: r.midX, y: top - r.midY), test: true) }
-    watchMe(name); name.stringValue = "Zara Khan"; watchMe(v.subviews[0]); watchMe(dark); let got = pilot.learned(), mine = (got?.steps ?? []).filter { !$0.hasPrefix("open ") }
+    pet.view?.window?.orderOut(nil)   // at rest it takes clicks itself, so nobody could press a button under it
+    watchMe(name); name.stringValue = "Zara Khan"; watchMe(v.subviews[0]); watchMe(dark); pet.view?.window?.orderFrontRegardless(); let got = pilot.learned(), mine = (got?.steps ?? []).filter { !$0.hasPrefix("open ") }
     print("    it learned:", mine); check("learns a job from your clicks", mine == ["type \"Zara Khan\" in the Name field", "click \"Save\"", "click \"Dark mode\""] && pilot.lesson == nil)
     name.stringValue = ""; taps.got = []; let wasDark = dark.state; _ = await go("pilot: " + mine.joined(separator: " then ")); check("and does it again", name.stringValue == "Zara Khan" && taps.got == ["Save"] && dark.state != wasDark); dark.state = .off
     pilot.pace = 0.8; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; var flew = false
