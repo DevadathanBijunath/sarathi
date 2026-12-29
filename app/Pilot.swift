@@ -260,11 +260,11 @@ import FoundationModels
                 case .done(let x): return x.isEmpty ? "That should be it. Please check it." : x.hasSuffix(".") ? x : x + "."
                 case .step(let s):
                     if past.count >= 40 { return "That was a lot of steps, so I stopped to let you check." }
-                    if past.suffix(3).filter({ $0.contains(s.key) }).count > 2 { return "Then I wasn't getting any further, so please check it." }
                     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier   // one that was in front all along isn't a new one
                     do {
                         if case .open(let name) = s { let r = openApp(name); guard r.hasPrefix("Opening") else { past.append("couldn't open \(name)"); break read }; pid = try await opened(name); did.append("opened \(name)"); past.append("opened \(name)"); n += 1; break read }
-                        let d = try await act(s, pid, wait: 1.2); past.append(d); did.append(d); n += 1; try await pause(0.15)
+                        let d = try await act(s, pid, wait: 1.2); past.append(d); did.append(d); n += 1
+                        if past.count > 3, Set(past.suffix(4)).count == 1 { return "Then I wasn't getting any further, so please check it." }; try await pause(0.15)
                     } catch let h as Halt where h.soft && why == nil { past.append("couldn't do “\(l.prefix(60))”: \(h.why)"); break read }
                     if let f = NSWorkspace.shared.frontmostApplication?.processIdentifier, f != getpid(), f != pid, f != front, lastApp == f { pid = f; break read }   // another app came up
                 }
