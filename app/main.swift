@@ -15,7 +15,15 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var iconTimer: Timer?
     var closedAt = Date.distantPast
 
+    /// Never seen, as this app has no menu bar of its own, but without it Command-V and its friends do nothing in any text box.
+    static func keys() -> NSMenu {
+        let top = NSMenu(), edit = NSMenu(title: "Edit"), i = NSMenuItem(); i.submenu = edit; top.addItem(i)
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z"); edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        for (t, a, k) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: t, action: a, keyEquivalent: k) }
+        return top
+    }
     func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.mainMenu = App.keys()
         UserDefaults.standard.register(defaults: ["petVisible": true, "phoneAlerts": true, "petWalks": true])
         brain = Brain(store: store, life: life); if !testing { brain.lines = Past.shown().flatMap { $0.a.isEmpty ? [Brain.Line(me: true, text: $0.q)] : [Brain.Line(me: true, text: $0.q), Brain.Line(me: false, text: $0.a)] } }; box = CommandBox(brain)
         if !testing, !box.registerShortcut() { NSLog("SARATHI: the shortcut is taken by another app") }
@@ -90,12 +98,12 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if Date().timeIntervalSince(closedAt) < 0.35 { return }
         store.pollDevices(); store.readLimits()
         let host = NSHostingController(rootView: Panel(store: store, life: life, ask: { [weak self] in self?.popover.close(); self?.box.toggle() },
-                                                             trick: { [weak self] n in self?.popover.close(); self?.doTrick(n) }))
+                                                             trick: { [weak self] n in self?.popover.close(); self?.doTrick(n) }, close: { [weak self] in self?.popover.close() }))
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         let r = v is PetView ? (v as! PetView).body : v.bounds
         popover.show(relativeTo: r, of: v, preferredEdge: edge)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate(ignoringOtherApps: true); popover.contentViewController?.view.window?.makeKey()
     }
     func popoverDidClose(_ n: Notification) { closedAt = Date(); popover.contentViewController = nil }  // stops the animations
 
@@ -167,6 +175,24 @@ extension App {
         func check(_ name: String, _ ok: Bool) { if !ok { bad += 1 }; print(ok ? "ok  " : "FAIL", name) }
         if CommandLine.arguments.contains("--form") {
             Task { @MainActor in try? await Task.sleep(for: .seconds(1.5)); await pilotForm(self.pilot, self.pet, check, { shot($0, $1) }); print("failures:", bad); NSApp.terminate(nil) }
+            return
+        }
+        // The settings page: it fits, scrolls, takes a paste and closes. The clipboard isn't touched.
+        if CommandLine.arguments.contains("--page") {
+            let tab = UserDefaults.standard.string(forKey: "tab"); Cloud.test = [.init(id: "t", name: "Test", url: "http://127.0.0.1:9", page: "", model: "m")]; UserDefaults.standard.set("Setup", forKey: "tab")
+            func all<T: NSView>(_ v: NSView?, _ t: T.Type) -> [T] { guard let v else { return [] }; return (v as? T).map { [$0] } ?? [] + v.subviews.flatMap { all($0, t) } }
+            at(5) { self.toggle(from: self.pet.view!, edge: .maxY); print("opened", self.popover.isShown, "helper on screen", self.pet.view?.window?.isVisible ?? false, "active", NSApp.isActive) }
+            at(7) {
+                let v = self.popover.contentViewController?.view, w = v?.window, s = all(v, NSScrollView.self).first; shot(v, "setup-top")
+                check("the page is open", self.popover.isShown); check("fits on the screen", w.map { $0.screen!.visibleFrame.insetBy(dx: 0, dy: -2).contains($0.frame) } ?? false); print("window", w?.frame ?? .zero, "screen", w?.screen?.visibleFrame ?? .zero)
+                check("scrolls", s.map { $0.documentView!.frame.height > $0.contentView.bounds.height + 20 } ?? false)
+                let f = all(v, NSTextField.self).filter { $0.isEditable }; check("has the key boxes", f.count >= 1); if let b = f.first { w?.makeFirstResponder(b) }
+                let p = NSApp.mainMenu?.items.first?.submenu?.items.first { $0.keyEquivalent == "v" }; check("takes the keyboard", w?.isKeyWindow == true); check("Command-V reaches the box", p.map { NSApp.target(forAction: $0.action!) is NSText } ?? false)
+                if let s { s.contentView.scroll(to: CGPoint(x: 0, y: s.documentView!.frame.height - s.contentView.bounds.height)); s.reflectScrolledClipView(s.contentView) }
+            }
+            at(8) { shot(self.popover.contentViewController?.view, "setup-end"); let w = self.popover.contentViewController?.view.window
+                let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w?.windowNumber ?? 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!; w?.sendEvent(e) }
+            at(9) { check("Esc closes it", !self.popover.isShown); UserDefaults.standard.set(tab, forKey: "tab"); print("failures:", bad); NSApp.terminate(nil) }
             return
         }
         if CommandLine.arguments.contains("--press") {

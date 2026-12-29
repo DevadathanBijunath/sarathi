@@ -7,9 +7,20 @@ struct Panel: View {
     var animate = true
     var ask: () -> Void = {}
     var trick: (String) -> Void = { _ in }
+    var close: (() -> Void)?
     @AppStorage("tab") var tab = "Home"
+    @State private var tall = 300.0
+    /// What's left of the screen for a page, after the helper it hangs from and the parts that stay put.
+    private var room: Double { max(220, (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame.height - 390) }
     var body: some View {
         VStack(spacing: 10) {
+            if let close {
+                HStack {
+                    Text("Sarathi").font(.system(size: 13, weight: .semibold)); Spacer()
+                    Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).frame(width: 24, height: 24).background(Circle().fill(Color.primary.opacity(0.1))).contentShape(Circle()) }
+                        .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close (Esc)").accessibilityLabel("Close")
+                }.padding(.horizontal, 4)
+            }
             Stage(store: store, animate: animate)
             HStack(spacing: 4) {
                 ForEach([("Home", "house"), ("Focus", "timer"), ("Devices", "iphone"), ("Style", "tshirt"), ("Setup", "slider.horizontal.3")], id: \.0) { name, icon in
@@ -19,6 +30,15 @@ struct Panel: View {
                     }.buttonStyle(.plain).accessibilityAddTraits(tab == name ? .isSelected : [])
                 }
             }.padding(3).background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
+            if animate {   // a page that's taller than the screen scrolls
+                ScrollView { VStack(spacing: 10) { page }.onGeometryChange(for: Double.self) { $0.size.height } action: { tall = $0 } }
+                    .frame(height: min(tall, room)).scrollBounceBehavior(.basedOnSize).scrollIndicators(tall > room ? .visible : .hidden).id(tab)
+            } else { page }
+            foot
+        }
+        .padding(12).frame(width: 372)
+    }
+    @ViewBuilder private var page: some View {
             switch tab {
             case "Focus": FocusTab(life: life)
             case "Devices":
@@ -49,6 +69,8 @@ struct Panel: View {
                 TalkCard()
                 PilotCard()
             }
+    }
+    private var foot: some View {
             HStack(spacing: 14) {
                 Text(life.today > 0 ? "\(life.today) min focused today" : "Double-click the helper for a dance").font(.system(size: 10)).foregroundStyle(.secondary)
                 Spacer()
@@ -56,8 +78,6 @@ struct Panel: View {
                 Mini("gearshape", "Settings file") { NSWorkspace.shared.open([URL(fileURLWithPath: Store.config)], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: .init()) }
                 Mini("power", "Quit") { NSApp.terminate(nil) }
             }.padding(.horizontal, 4)
-        }
-        .padding(12).frame(width: 372)
     }
 }
 

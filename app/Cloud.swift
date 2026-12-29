@@ -215,17 +215,22 @@ struct CloudCard: View {
     @State private var typed: [String: String] = [:]
     @State private var bad = ""
     @State private var tick = 0
+    @State private var folded = false
     var body: some View {
         Card {
-            HStack { Text("Online brain").font(.system(size: 13, weight: .semibold)); Spacer(); Toggle("", isOn: $on).labelsHidden().toggleStyle(.switch).controlSize(.mini).accessibilityLabel("Online brain").onChange(of: on) { Cloud.on = on } }
+            HStack {
+                Button { folded.toggle() } label: { HStack(spacing: 5) { Text("Online brain").font(.system(size: 13, weight: .semibold)); if on { Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary) } }.contentShape(Rectangle()) }.buttonStyle(.plain).help(folded ? "Show" : "Hide"); Spacer()
+                 Toggle("", isOn: $on).labelsHidden().toggleStyle(.switch).controlSize(.mini).accessibilityLabel("Online brain").onChange(of: on) { Cloud.on = on; folded = false } }
             Text(on ? "Questions and anything I'm not sure about go to a much bigger AI online, with the last few things we said. Simple commands stay on this Mac." : "Much smarter answers from big AIs online, with your own free key. What you ask would then leave this Mac.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if on {
+            if on, !folded {
                 ForEach(Cloud.shops, id: \.id) { s in
                     HStack {
                         if Cloud.has(s.id) { Text("\(s.name) key saved"); Spacer(); Button("Remove") { Cloud.save("", s.id); tick += 1 } }
                         else {
                             SecureField("\(s.name) key", text: Binding(get: { typed[s.id] ?? "" }, set: { typed[s.id] = $0 })).textFieldStyle(.roundedBorder)
-                            if (typed[s.id] ?? "").isEmpty { Button("Get one") { NSWorkspace.shared.open(URL(string: s.page)!) } }
+                            if (typed[s.id] ?? "").isEmpty {
+                                Button("Paste") { typed[s.id] = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+                                Button("Get one") { NSWorkspace.shared.open(URL(string: s.page)!) } }
                             else { Button("Save") { bad = Cloud.save(typed[s.id]!.trimmingCharacters(in: .whitespacesAndNewlines), s.id) ? "" : "The Keychain didn't save it. Please try again."; typed[s.id] = ""; tick += 1 } }
                         }
                     }
