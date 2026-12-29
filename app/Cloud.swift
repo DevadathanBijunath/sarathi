@@ -46,8 +46,14 @@ enum Cloud {
     private static func key(_ s: Shop) -> String? {
         if !test.isEmpty { return "test" }; if s.id == "own" { return "" }
         lock.lock(); let k = keys[s.id]; lock.unlock(); if let k { return k }
-        guard let n = Web.stored(slot(s.id)) else { return nil }; lock.lock(); keys[s.id] = n; lock.unlock(); return n
+        // After an update, macOS asks whether SARATHI may still use the key, and waits for you. So this doesn't: the AI on this Mac answers until you've said yes.
+        lock.lock(); let already = asking.contains(s.id); asking.insert(s.id); lock.unlock(); if already { trouble = waiting; return nil }
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { let n = Web.stored(slot(s.id)); lock.lock(); if let n { keys[s.id] = n }; asking.remove(s.id); lock.unlock(); done.signal() }
+        if done.wait(timeout: .now() + 4) == .timedOut { trouble = waiting; return nil }
+        lock.lock(); defer { lock.unlock() }; return keys[s.id]
     }
+    private static var asking: Set<String> = []; static let waiting = "macOS is asking if SARATHI may use your saved key, as it does after an update. Click Always Allow in its box, then ask me again."
     /// Leaves a service alone for a while after it says no, for as long as it asks when it says how long.
     private static func tired(_ s: Shop, _ code: Int, _ r: HTTPURLResponse?, _ now: Date = Date()) {
         var until = now.addingTimeInterval(60)
@@ -96,7 +102,7 @@ enum Cloud {
         var said: [[String: Any]] = [["role": "system", "content": rules]] + talk.map { ["role": $0.0, "content": PilotRules.hide($0.1)] }
         if let picture, let t = said.popLast() { said.append(["role": "user", "content": [["type": "text", "text": t["content"] ?? ""], ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + picture.base64EncodedString()]]]]) }
         for s in open(always) where picture == nil || s.id != "groq" {
-            guard let k = key(s) else { trouble = "The Mac didn't let me read the \(s.name) key."; continue }
+            trouble = ""; guard let k = key(s) else { if trouble != waiting { trouble = "The Mac didn't let me read the \(s.name) key." }; continue }
             var b: [String: Any] = ["messages": said, "temperature": form == nil ? 0.3 : 0, "max_tokens": most + 1500, "stream": form == nil]   // room for it to think first
             var m = await models(s); if picture != nil, s.id == "openrouter" { m = sight.isEmpty ? ["openrouter/free"] : sight }; b["model"] = m[0]
             if s.id == "openrouter" {
@@ -312,6 +318,27 @@ func cloudTest(_ a: [String]) async {
 }
 func cloudAsk(_ a: [String]) async {
     setvbuf(stdout, nil, _IONBF, 0); print("ready:", Cloud.ready)
+    // `--cloud-ask screens tests/pilot-screens.txt 10`: ten made-up windows, evenly spread, as the quick Pilot mode asks about them. `--cloud-ask picture file "question"` shows it a picture.
+    if a.count == 3, a[0] == "picture" {
+        guard let j = (try? Data(contentsOf: URL(fileURLWithPath: a[1]))).flatMap(Extras.small) else { print("no picture"); return }; let t = Date()
+        let r = try? await Cloud.see(a[2], j); print(String(format: "%.1fs |", -t.timeIntervalSinceNow), r ?? "nothing", "|", Cloud.used, "|", Cloud.trouble); return
+    }
+    if a.count == 3, a[0] == "screens" {
+        var scr = Screen(), jobs: [(Screen, String)] = [], ok = 0
+        for l in ((try? String(contentsOfFile: a[1], encoding: .utf8)) ?? "").components(separatedBy: "\n") where !l.isEmpty && !l.hasPrefix("#") {
+            if l.hasPrefix("@ ") { let p = l.dropFirst(2).components(separatedBy: " | "); scr = Screen(); scr.app = p[0]; scr.title = p[1]; continue }; if l.hasPrefix("? ") { jobs.append((scr, String(l.dropFirst(2)))); continue }
+            let k = l.split(separator: " ", maxSplits: 1).map(String.init); var x = Thing(kind: .init(rawValue: k[0])!, name: k[1]); if x.kind == .toggle { x.on = x.name.hasSuffix(" on"); x.name = x.name.replacing(#/ (?:on|off)$/#, with: "") }; scr.things.append(x)
+        }
+        let most = min(Int(a[2]) ?? 1, jobs.count)
+        for i in 0..<most {
+            let (s, l) = jobs[i * jobs.count / most], p = l.components(separatedBy: " => "), q = p[0].components(separatedBy: "; already "), list = PilotRules.shortlist(q[0], s, 120), t = Date(); var first = 0.0, got = "nothing"
+            let r = try? await Cloud.ask(PilotRules.many, [("user", PilotRules.brief(q[0], s, list, q.count > 1 ? [q[1]] : []))], most: 900) { _ in if first == 0 { first = -t.timeIntervalSinceNow } }
+            for x in (r ?? "").components(separatedBy: "\n") { if let m = PilotRules.move(x, list, q[0]) { switch m { case .step(let z): got = z.key; case .look: got = "look"; case .done: got = "finished" }; break } }
+            let good = p[1].components(separatedBy: " or ").contains { w in let w = w.lowercased().split(separator: "|"), g = got.lowercased().split(separator: "|"); return w.count == g.count && zip(w, g).allSatisfy { $1.hasPrefix($0) } }
+            if good { ok += 1 }; print(good ? "ok  " : "MISS", String(format: "%.1fs first, %.1fs all |", first, -t.timeIntervalSinceNow), s.app, "|", p[0], "| want", p[1], "| got", got, "|", Cloud.used, Cloud.trouble)
+        }
+        print("\(ok)/\(most) right"); return
+    }
     for q in a {
         let t = Date(); var first = 0.0, out = ""
         if Cloud.unsure(q) { out = "\((try? await Cloud.plan(q)).flatMap { $0 }.map { "\($0)" } ?? "nothing")" } else { try? await Cloud.answer(q) { if first == 0 { first = -t.timeIntervalSinceNow }; out = $0 } }
