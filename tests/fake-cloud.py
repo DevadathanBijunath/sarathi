@@ -1,0 +1,25 @@
+"""Stands in for the online AI services, for the tests: python3 tests/fake-cloud.py port
+/full is used up, /broken is down, /badkey says no, /cut sends nothing, /good answers and /plan gives a command. Nothing leaves this computer."""
+import json, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+seen = {}
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        who = self.path.split("/")[1]; b = self.rfile.read(int(self.headers["Content-Length"])); d = json.loads(b); seen[who] = seen.get(who, 0) + 1
+        bad = {"full": 429, "broken": 503, "badkey": 401}.get(who)
+        if bad:
+            self.send_response(bad); self.send_header("Retry-After", "120"); self.send_header("Content-Length", "0"); self.end_headers(); return
+        text = {"cut": "", "plan": "DO: brightness down"}.get(who, "Hello from the good one. ")
+        if who == "good":
+            t = b.decode(); text += "LEAK" if "4111" in t or "sam@" in t or self.headers.get("Authorization") != "Bearer test" else "clean"
+            n = seen.get("full", 0) + seen.get("broken", 0) + seen.get("badkey", 0)
+            if "again" in t: text += " " + str(seen["full"])
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream" if d.get("stream") else "application/json"); self.send_header("Connection", "close"); self.end_headers()
+        if not d.get("stream"):
+            self.wfile.write(json.dumps({"model": "a/tester:free", "choices": [{"message": {"content": text}}]}).encode()); return
+        self.wfile.write(b": waiting\n\n")
+        for w in text.split(" ") if text else []:
+            self.wfile.write(b"data: " + json.dumps({"model": "a/tester:free", "choices": [{"delta": {"content": w + " "}}]}).encode() + b"\n\n"); self.wfile.flush()
+        self.wfile.write(b"data: [DONE]\n\n")
+ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

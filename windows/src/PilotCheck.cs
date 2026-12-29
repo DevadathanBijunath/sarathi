@@ -94,12 +94,12 @@ static class PilotCheck {
     }
     /// A stand-in for OpenRouter, answering as its documentation describes.
     static bool FakeOnline() {
-        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); string got = "", real = PilotAi.Address;
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); string got = "";
         new Thread(() => { try { using (var c = l.AcceptTcpClient()) using (var n = c.GetStream()) { var b = new byte[65536]; int k; while (!got.Contains("\r\n\r\n") || got.Length < got.IndexOf("\r\n\r\n") + 4 + int.Parse(System.Text.RegularExpressions.Regex.Match(got, @"Content-Length: (\d+)").Groups[1].Value)) { if ((k = n.Read(b, 0, b.Length)) <= 0) break; got += Encoding.UTF8.GetString(b, 0, k); }
             string j = "{\"model\":\"x\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"step\\\":\\\"type in Search\\\",\\\"words\\\":\\\"lions\\\"}\"}}]}"; var r = Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + j.Length + "\r\nConnection: close\r\n\r\n" + j); n.Write(r, 0, r.Length); } } catch (Exception) { } }) { IsBackground = true }.Start();
-        try { PilotAi.Address = "http://127.0.0.1:" + ((System.Net.IPEndPoint)l.LocalEndpoint).Port + "/"; PilotAi.TestKey = "test"; var s = new Scr { App = "Zoo", Title = "Zoo" }; s.Things.Add(new Thing { Kind = "field", Name = "Search" }); s.Things.Add(new Thing { Kind = "text", Name = "Card 4111 1111 1111 1111, sam@example.org" });
+        try { Cloud.Test = new List<Cloud.Shop> { new Cloud.Shop("openrouter", "Fake", "http://127.0.0.1:" + ((System.Net.IPEndPoint)l.LocalEndpoint).Port, "", "x") }; PilotAi.TestKey = "test"; var s = new Scr { App = "Zoo", Title = "Zoo" }; s.Things.Add(new Thing { Kind = "field", Name = "Search" }); s.Things.Add(new Thing { Kind = "text", Name = "Card 4111 1111 1111 1111, sam@example.org" });
             var a = PilotAi.Online("find lions", s, new List<string>()); return a.Key == "type|lions|Search" && got.Contains("Authorization: Bearer test") && got.Contains("\"data_collection\":\"deny\"") && got.Contains("json_schema") && !got.Contains("4111") && !got.Contains("sam@"); }
-        catch (Exception e) { Console.WriteLine(e.Message); return false; } finally { PilotAi.Address = real; PilotAi.TestKey = null; l.Stop(); }
+        catch (Exception e) { Console.WriteLine(e.Message); return false; } finally { Cloud.Test.Clear(); PilotAi.TestKey = null; l.Stop(); }
     }
 }
 }

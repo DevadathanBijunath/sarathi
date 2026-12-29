@@ -47,7 +47,7 @@ public class Main : Form {
     public bool Pinned;   // stays open during tests
 
     public Main(Life l, Pet p) {
-        life = l; pet = p; Text = "Sarathi"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; KeyPreview = true; AutoScaleMode = AutoScaleMode.None; BackColor = Ui.Back; ForeColor = Ui.Text0; Width = W;
+        life = l; pet = p; Cloud.On = life.S.Cloud; Cloud.Keepers = life.S.CloudKeepers; Cloud.Own = life.S.CloudOwn ?? ""; PilotAi.Model = life.S.PilotModel ?? ""; Text = "Sarathi"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; KeyPreview = true; AutoScaleMode = AutoScaleMode.None; BackColor = Ui.Back; ForeColor = Ui.Text0; Width = W;
         face = new Art((g, a) => { g.SmoothingMode = SmoothingMode.None; Sprite.Draw(g, Ui.S(1), Ui.S(4), 2.2f * Ui.K, asking ? Mood.Work : Mood.Stand, Math.Floor(DateTime.Now.TimeOfDay.TotalSeconds * 8) / 8, 1, Ui.Accent, Sprite.Worn(life.S.Outfit), false); }) { Bounds = new Rectangle(P, P - Ui.S(4), Ui.S(38), Ui.S(42)) };
         ask.BorderStyle = BorderStyle.None; ask.Font = Ui.F(18); ask.BackColor = Ui.Back; ask.ForeColor = Ui.Text0; ask.Bounds = new Rectangle(P + Ui.S(46), P + Ui.S(5), W - 2 * P - Ui.S(82), Ui.S(28)); ask.AccessibleName = "Ask Sarathi, or say what to do"; ask.MaxLength = 2000;
         ask.HandleCreated += delegate { SendMessage(ask.Handle, 0x1501, (IntPtr)1, "Ask, or say what to do"); };
@@ -89,12 +89,15 @@ public class Main : Form {
     void Title(string s) { row += Ui.S(6); Put(new Label { Text = s, Font = Ui.F(13, true), ForeColor = Ui.Text0 }, 0, page.Width, Ui.S(22)); row += Ui.S(24); }
     int Pills(int x, params Pill[] p) { foreach (var b in p) { if (x + b.Width > page.Width) { x = 0; row += Ui.S(33); } b.Location = new Point(x, row); page.Controls.Add(b); x += b.Width + Ui.S(6); } return x; }
     void Build() {
-        stamp = Stamp(); page.SuspendLayout(); foreach (Control c in page.Controls.Cast<Control>().ToArray()) { page.Controls.Remove(c); c.Dispose(); } row = 0; ring = null;
+        stamp = Stamp(); page.SuspendLayout(); foreach (Control c in page.Controls.Cast<Control>().ToArray()) { page.Controls.Remove(c); c.Dispose(); } page.AutoScroll = false; page.Width = Inside; row = 0; ring = null;
         Pills(0, new[] { "Today", "Style", "AI", "Pilot", "Setup" }.Select(t => new Pill(t, () => { tab = t; Build(); }) { On = tab == t, Width = (page.Width - Ui.S(24)) / 5 }).ToArray()); row += Ui.S(36);
         if (tab == "Today") Today(); else if (tab == "Style") Look(); else if (tab == "Pilot") PilotPage(); else if (tab == "Setup") { DevicePart(); PostPart(); PhonePart(); } else AiPage();
-        page.Height = row + Ui.S(6); page.ResumeLayout(); Fit();
+        full = row + Ui.S(6); page.ResumeLayout(); Fit();
     }
-    void Fit() { chat.Height = chat.Controls.Count == 0 ? 0 : Math.Min(Ui.S(250), chat.Controls.Cast<Control>().Max(c => c.Bottom - chat.AutoScrollPosition.Y) + Ui.S(4)); page.Top = chat.Bottom + (chat.Height > 0 ? Ui.S(8) : 0); Height = page.Bottom + P; Invalidate(); }
+    int full; int Inside { get { return W - 2 * P - Ui.S(4); } }
+    void Fit() { chat.Height = chat.Controls.Count == 0 ? 0 : Math.Min(Ui.S(250), chat.Controls.Cast<Control>().Max(c => c.Bottom - chat.AutoScrollPosition.Y) + Ui.S(4)); page.Top = chat.Bottom + (chat.Height > 0 ? Ui.S(8) : 0);
+        int room = Math.Max(Ui.S(200), (int)(Screen.FromPoint(Cursor.Position).WorkingArea.Height * 0.85) - page.Top - P); bool tall = full > room;   // a page that's taller than the screen scrolls
+        page.Height = Math.Min(full, room); page.Width = Inside + (tall ? SystemInformation.VerticalScrollBarWidth : 0); if (page.AutoScroll != tall) page.AutoScroll = tall; Height = page.Bottom + P; Invalidate(); }
 
     void Today() {
         bool off = life.S.Phase == "off";
@@ -131,6 +134,7 @@ public class Main : Form {
 
     void Words(string s, int h) { Put(new Label { Text = s, Font = Ui.F(13), ForeColor = Ui.Soft }, 0, page.Width, Ui.S(h)); row += Ui.S(h + 6); }
     void AiPage() {
+        CloudPart();
         Title(Ai.Ready ? "Your offline AI is ready" : "Get the offline AI"); 
         if (Ai.Ready) {
             Words(Ai.Powerful ? "Ask me anything. The powerful AI runs on this PC, for free, and it only goes online to look up general questions. When memory is short, the small one answers. Check important facts." : "Ask me anything. It runs on this PC, for free, and it only goes online to look up general questions. It's small, so check important facts.", 58);
@@ -195,11 +199,12 @@ public class Main : Form {
         Func<string, bool, KeyValuePair<string, bool>> say = (s, ask) => new KeyValuePair<string, bool>(s, ask); t = t.Trim(); var me = Link.One.Mine; string name = me == null ? "This PC" : me.name; if (t == "") return say("What should I do?", false);
         if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\bpilot(?: mode)?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return say("Turn Pilot mode on or off at " + name + " itself.", false);
         if (t.ToLower() == "battery") return say(run(new Act("battery")), false); string told = Extras.Recall(t, life.S.Memories); if (told != null) return say("You told me: \"" + told + "\".", false); var o = new List<string>();
-        var todo = Brain.Plan(t).Take(6).ToList(); if (todo.Count == 1) todo[0] = Knack.Better(t, todo[0]); foreach (var a in todo) {
+        var todo = Cloud.Ready && Cloud.Unsure(t) ? Cloud.Plan(t, false) : null; if (todo == null) { todo = Brain.Plan(t).Take(6).ToList(); if (todo.Count == 1) todo[0] = Knack.Better(t, todo[0]); } foreach (var a in todo) {
             if ((a.Skill == "power" || a.Skill == "closeall") && !sure) return say(a.Skill == "closeall" ? "Close every app on " + name + "?" : a.Text == "sleep" ? "Put " + name + " to sleep? I can't wake it again from here." : (a.Text == "restart" ? "Restart " : "Shut down ") + name + "? Unsaved work could be lost.", true);
             if (Link.Locked && System.Text.RegularExpressions.Regex.IsMatch(a.Skill, "^(?:draw|keys|typing|compose|window|shot|record|screen|look)$")) { o.Add(name + " is locked. Unlock it first."); continue; }
             if (System.Text.RegularExpressions.Regex.IsMatch(a.Skill, "^(?:routine|forget|clip|clipsum|wake|again|clear)$")) { o.Add("Do that one at " + name + " itself."); continue; }
-            if (a.Skill == "ask") { o.Add(Ai.Ready ? Ai.Ask(a.Text, s => { }) : "I need the offline AI on " + name + " to answer that."); continue; }
+            if (a.Skill == "said") { o.Add(a.Text); continue; } if (a.Skill == "look") { List<Note> seen; o.Add(Think(a.Text, life.S.Web, s => { }, out seen)); continue; }
+            if (a.Skill == "ask") { o.Add(Ai.CanAnswer ? Ai.Ask(a.Text, s => { }) : "I need the offline AI on " + name + " to answer that."); continue; }
             string r = Extras.Slow(a, life) ? Extras.Work(a, life, "") : run(a); o.Add(r == "" ? "Done." : r);
         }
         return say(string.Join("\n", o), false);
@@ -229,7 +234,7 @@ public class Main : Form {
         t = t.Trim(); if (System.Text.RegularExpressions.Regex.IsMatch(t, "^/?(?:start|help)$")) return "Try: what's on my list, remind me at 6pm to call Sam, what's on my calendar tomorrow, or ask a question.";
         string told = Extras.Recall(t, life.S.Memories); if (told != null) return "You told me: \"" + told + "\"."; var a = Rules.Parse(t);
         try {
-            if (a == null || a.Skill == "ask") { if (!System.Text.RegularExpressions.Regex.IsMatch(t, "^(?:what|who|why|when|where|which|how|is|are|does|do|did|explain|tell me|define|translate)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return Remote.Refusal; return Ai.Ready ? Ai.Ask(t, s => { }) : "I need my offline AI to answer that."; }
+            if (a == null || a.Skill == "ask") { if (!System.Text.RegularExpressions.Regex.IsMatch(t, "^(?:what|who|why|when|where|which|how|is|are|does|do|did|explain|tell me|define|translate)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return Remote.Refusal; return Ai.CanAnswer ? Ai.Ask(t, s => { }) : "I need my offline AI to answer that."; }
             if (!Remote.Allowed(a)) return Remote.Refusal; return Extras.Slow(a, life) ? Extras.Work(a, life, "") : run(a);
         } catch (Exception) { return "I couldn't do that one."; }
     }
@@ -239,19 +244,21 @@ public class Main : Form {
         Words("It reads the names of the buttons in a window and does one step at a time. If a button has no name, it reads the words in a picture of that window, on this PC. It asks before sending, buying or deleting, and stays out of password and money apps.", 56);
         Words("To stop it, press Esc twice or move the mouse.", 20); if (!life.S.Pilot) return;
         Title("Try"); Pills(0, new[] { "open Calculator and add 12 and 30", "open Notepad and type hello" }.Select(s => new Pill(s, () => Submit(s), 11, 13)).ToArray()); row += Ui.S(32);
-        Title("A bigger AI for harder jobs (optional)");
-        if (PilotAi.HasKey) {
-            Words("For those jobs, the words in the window I'm using go to OpenRouter and the AI it picks. Card numbers, long codes and email addresses are taken out first.", 38); var m = KeyBox("Model (openrouter/free)"); m.Text = life.S.PilotModel; m.TextChanged += delegate { life.S.PilotModel = PilotAi.Model = m.Text.Trim(); }; m.Leave += delegate { life.Save(); };
-            Put(m, 0, page.Width - Ui.S(100), Ui.S(26)); Pills(page.Width - Ui.S(90), new Pill("Remove key", () => { PilotAi.SaveKey(""); Build(); }) { Width = Ui.S(90) }); row += Ui.S(32); return;
-        }
-        var k = KeyBox("OpenRouter key (optional)"); k.UseSystemPasswordChar = true; Put(k, 0, page.Width - Ui.S(70), Ui.S(26));
-        Pills(page.Width - Ui.S(60), new Pill("Save", () => { if (k.Text.Trim() == "") return; try { PilotAi.SaveKey(k.Text.Trim()); } catch (Exception e) { Bubble("I couldn't save the key. " + e.Message, false); } Build(); }) { Width = Ui.S(60) }); row += Ui.S(32);
-        Words("Without a key, everything stays on this PC. With one, the words in the window I'm using go online for harder jobs.", 38);
+        Title("Harder jobs"); Words(PilotAi.HasKey ? "Harder jobs use your online AI, so the words in the window I'm using go to it. Card numbers, long codes and email addresses are taken out first. Remove the key in the AI tab to stop that." : "For harder jobs, add a free key for the online brain in the AI tab. Without one, everything stays on this PC.", 56);
+    }
+    void CloudPart() {
+        Title("Online brain"); Check("Use a much bigger AI online, with my own free key", life.S.Cloud, v => { life.S.Cloud = Cloud.On = v; BeginInvoke((Action)Build); });
+        Words(life.S.Cloud ? "Questions and anything I'm not sure about go online, with the last few things we said. Simple commands stay on this PC." : "Much smarter answers. What you ask would then leave this PC.", life.S.Cloud ? 38 : 20); if (!life.S.Cloud) return;
+        foreach (var x in Cloud.Shops) { var c = x; if (Cloud.Has(c.Id)) { int top = row; Words(c.Name + " key saved", 20); row = top; Pills(page.Width - Ui.S(90), new Pill("Remove", () => { Cloud.Save("", c.Id); Build(); }) { Width = Ui.S(90) }); }
+            else { var k = KeyBox(c.Name + " key"); k.UseSystemPasswordChar = true; Put(k, 0, page.Width - Ui.S(150), Ui.S(26)); Pills(page.Width - Ui.S(142), new Pill("Get one", () => { try { System.Diagnostics.Process.Start(c.Page); } catch (Exception) { } }) { Width = Ui.S(76) }, new Pill("Save", () => { if (k.Text.Trim() == "") return; try { Cloud.Save(k.Text.Trim(), c.Id); } catch (Exception e) { Bubble("I couldn't save the key. " + e.Message, false); } Build(); }) { Width = Ui.S(60) }); } row += Ui.S(32); }
+        var own = KeyBox("Your own server, like OmniRoute: http://127.0.0.1:20128/v1"); own.Text = life.S.CloudOwn ?? ""; own.TextChanged += delegate { life.S.CloudOwn = Cloud.Own = own.Text.Trim(); }; own.Leave += delegate { life.Save(); }; Put(own, 0, page.Width, Ui.S(26)); row += Ui.S(32); if (!string.IsNullOrEmpty(life.S.CloudOwn) && !Cloud.Fine(life.S.CloudOwn)) Words("That needs to start with https, or be a computer on your own network.", 20);
+        Check("Also use free AIs that may keep what I send", life.S.CloudKeepers, v => { life.S.CloudKeepers = Cloud.Keepers = v; Cloud.Wake(); });
+        string n = Cloud.Trouble != "" ? Cloud.Trouble : Cloud.Used != "" ? "Last answer: " + Cloud.Used : ""; if (n != "") Words(n, 20);
     }
     readonly Pilot pilot = new Pilot(); bool wired;
     void Drive(string text) {
         if (pilot.Running) { Bubble("I'm already busy with something. Press Esc twice to stop me.", false); return; }
-        if (!wired) { wired = true; PilotAi.Model = life.S.PilotModel ?? ""; pilot.Status = s => On(() => { if (s != "") pet.Tell(s); }); pilot.Fly = r => On(() => pet.FlyOver(r)); pilot.OpenApp = n => (string)Invoke((Func<string>)(() => { try { return Pc.Do(n[0] == '?' ? new Act("search", n.Substring(1)) : new Act("open", n), life, q => false, pet.Trick); } catch (Exception e) { return "That didn't open: " + e.Message; } }));
+        if (!wired) { wired = true; pilot.Status = s => On(() => { if (s != "") pet.Tell(s); }); pilot.Fly = r => On(() => pet.FlyOver(r)); pilot.OpenApp = n => (string)Invoke((Func<string>)(() => { try { return Pc.Do(n[0] == '?' ? new Act("search", n.Substring(1)) : new Act("open", n), life, q => false, pet.Trick); } catch (Exception e) { return "That didn't open: " + e.Message; } }));
             pilot.Sure = q => (bool)Invoke((Func<bool>)(() => { using (var top = new Form { TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, -2000), Size = new Size(1, 1) }) { top.Show(); top.Activate(); return MessageBox.Show(top, q, "Sarathi is waiting for you", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes; } })); }
         var h = Handle; asking = true; var b = Bubble("Working in your apps\u2026 Esc twice stops me.", false); Hide();
         new Thread(() => { string r = pilot.Run(PilotRules.Steps(text)); On(() => { asking = false; if (!b.IsDisposed) Write(b, r); Past.Add(text, r); Aloud(r); pet.Say(r, Mood.Happy); if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); } }); }) { IsBackground = true }.Start();
@@ -296,7 +303,11 @@ public class Main : Form {
         Carry(text);
     }
     string said = "";
-    void Carry(string text) {
+    void Carry(string text, bool tried = false) {
+        if (!tried && !asking && Cloud.Ready && Cloud.Unsure(text)) {   // my own rules don't know this one, so ask a bigger brain first, away from the window
+            bool pilotOn = life.S.Pilot; asking = pet.Thinking = true; if (life.S.Talks && aloud) { var w = new System.Windows.Forms.Timer { Interval = 700 }; string s0 = said; w.Tick += delegate { w.Dispose(); if (asking && said == s0) Voice.Filler(); }; w.Start(); }
+            new Thread(() => { int mine = Ai.Turn; List<Act> p = null; try { p = Cloud.Plan(text, pilotOn); } catch (Exception) { } On(() => { asking = pet.Thinking = false; if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); return; } if (Ai.Dropped(mine)) return; if (p == null) Carry(text, true); else Finish(p); }); }) { IsBackground = true }.Start(); return;
+        }
         var plan = Brain.Plan(text); if (plan.Count == 1 && plan[0].Skill == "clear") { Past.Fresh(); foreach (Control c in chat.Controls.Cast<Control>().ToArray()) c.Dispose(); chat.Controls.Clear(); Fit(); return; }
         if (plan.Count == 1 && !asking && Ai.Ready && Knack.Wonders(text, plan[0])) {   // not sure: think about which page or tool would help, away from the window
             var a0 = plan[0]; asking = pet.Thinking = true; new Thread(() => { var a1 = Knack.Better(text, a0); On(() => { asking = pet.Thinking = false; if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); return; } Finish(new List<Act> { a1 }); }); }) { IsBackground = true }.Start(); return;
@@ -305,6 +316,7 @@ public class Main : Form {
     }
     void Finish(List<Act> plan) {
         foreach (var a in plan.Take(6)) {
+            if (a.Skill == "said") { Reply(a.Text); continue; } if (a.Skill == "drive") { Drive(a.Text); continue; } if (a.Skill == "look") { Answer(a.Text, true); continue; }
             if (a.Skill == "ask") { Answer(a.Text); continue; } if (Extras.Slow(a, life)) { Work(a); continue; }
             if (a.Skill == "again") { string s = last; if (s == "") Reply("There's nothing to read yet."); else Voice.Say(s); continue; }
             if (a.Skill == "wake") { life.S.Listens = a.Text == "on"; life.Save(); Listen(); Reply(!life.S.Listens ? "I've stopped listening." : "Say \"Sarathi\" or \"Hey Sarathi\", then what you want."); continue; }
@@ -344,11 +356,11 @@ public class Main : Form {
         catch (Exception e) { life.S.Listens = false; life.Save(); Bubble("I can't listen right now. " + (e is InvalidOperationException ? "Is a microphone connected, and allowed in Settings, Privacy?" : e.Message), false); return; }
         if (hush == null) { hush = new System.Windows.Forms.Timer { Interval = 300 }; hush.Tick += delegate { if (!heard) return; if (ask.Text != typed) { typed = ask.Text; since = DateTime.Now; } double q = (DateTime.Now - since).TotalSeconds; if (typed.Trim() != "" && q > 2) { string s = typed; ask.Text = ""; Submit(s); } else if (q > 15) heard = false; }; hush.Start(); }
     }
-    void Answer(string q) {
-        bool web = life.S.Web && Web.Wants(q) && (Past.Recent().Count == 0 || !Past.Leans(q));
-        if (!web && !Ai.Ready) { Bubble("I need my offline AI to answer that. Open the AI tab to get it, or type \"search " + (q.Length > 40 ? "\u2026" : q) + "\" to look it up.", false); return; }
+    void Answer(string q, bool must = false) {
+        bool web = life.S.Web && (must || Web.Wants(q) && (Past.Recent().Count == 0 || !Past.Leans(q)));
+        if (!web && !Ai.CanAnswer) { Bubble("I need my offline AI to answer that. Open the AI tab to get it, or type \"search " + (q.Length > 40 ? "\u2026" : q) + "\" to look it up.", false); return; }
         if (asking) { Bubble("One question at a time, please. I'm still thinking.", false); return; }
-        string q0 = said; asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue; bool stream = life.S.Talks && !Voice.Talking;
+        string q0 = said; asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : Cloud.Ready ? "Thinking\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue; bool stream = life.S.Talks && !Voice.Talking;
         if (stream && aloud) { var w = new System.Windows.Forms.Timer { Interval = 700 }; w.Tick += delegate { w.Dispose(); if (asking && thinking == b) Voice.Filler(); }; w.Start(); }
         Action<string> live = s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (b.IsDisposed) return; Write(b, s); if (stream && asking && thinking == b) Voice.Follow(s, false); }); };
         new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; Past.Add(q0, a); if (!b.IsDisposed) { Write(b, a); if (stream) { last = a; Voice.Follow(a, true); } else Aloud(a); if (links != null) Sources(links); } if (waiting != null) { string w = waiting; waiting = null; Submit(w, waitingAloud); } }); }) { IsBackground = true }.Start();
@@ -357,11 +369,11 @@ public class Main : Form {
     public static int Room = 900;   // how much the AI has to read first: less is quicker
     public static string Think(string q, bool web, Action<string> live, out List<Note> links) {
         links = null; Found f = null; bool news = Web.NewsTopic(q) != null;
-        if (web) try { f = Web.Look(q, Room); } catch (Exception) { if (news) return "I couldn't reach the news. Check your internet connection, or try again in a minute."; if (!Ai.Ready) return "I couldn't look that up just now. Check your internet connection, or try again in a minute."; }
+        if (web) try { f = Web.Look(q, Room); } catch (Exception) { if (news) return "I couldn't reach the news. Check your internet connection, or try again in a minute."; if (!Ai.CanAnswer) return "I couldn't look that up just now. Check your internet connection, or try again in a minute."; }
         if (f != null && f.Ready != null) { links = f.Notes; return f.Ready; }
-        if (f == null || f.Notes.Count == 0) { if (Ai.Ready) { string why = !web ? "" : f == null ? "I couldn't look that up just now, so this is from memory. " : "I didn't find that online, so this is from memory. "; return why + Ai.Ask(q, s => live(why + s)); } return "I couldn't find that. Try: search " + q; }
+        if (f == null || f.Notes.Count == 0) { if (Ai.CanAnswer) { string why = !web ? "" : f == null ? "I couldn't look that up just now, so this is from memory. " : "I didn't find that online, so this is from memory. "; return why + Ai.Ask(q, s => live(why + s)); } return "I couldn't find that. Try: search " + q; }
         links = f.Notes.Take(3).ToList(); string first = f.Notes[0].Text.Split('\n')[0], a = "The closest I found: " + first;
-        if (Ai.Ready) try { a = Ai.Ask(q, live, f.Notes); if (a == null) { const string own = "I didn't find that online, so this is from memory. "; a = own + Ai.Ask(q, s => live(own + s)); } } catch (Exception) { a = "The closest I found: " + first; }
+        if (Ai.CanAnswer) try { a = Ai.Ask(q, live, f.Notes); if (a == null) { const string own = "I didn't find that online, so this is from memory. "; a = own + Ai.Ask(q, s => live(own + s)); } } catch (Exception) { a = "The closest I found: " + first; }
         return a + (f.Warning == null ? "" : "\n" + f.Warning);
     }
     void Sources(List<Note> n) {

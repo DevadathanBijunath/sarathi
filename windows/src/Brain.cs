@@ -10,7 +10,7 @@ public static class Brain {
     public static TinyBrain Tiny { get { if (tiny == null) tiny = TinyBrain.Learn(TinyBrain.Resource("examples.txt")); return tiny; } }
     const RegexOptions O = RegexOptions.IgnoreCase;
 
-    static bool IsQuestion(string t) {
+    public static bool IsQuestion(string t) {
         if (!Regex.IsMatch(t, @"^(?:what|what's|whats|who's|how's|why|who|whose|when|where|which|how|is|are|does|do (?:i|you|we|they)|did|explain|tell me|define|write(?! down)|translate|summari[sz]e|give me (?:an?|some) (?:idea|tip|example)s?)\b", O)) return false;
         double sure; string g = Tiny.Guess(t, out sure);
         return g == "question" || g == "search_or_play" || sure < 0.4;

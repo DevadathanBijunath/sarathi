@@ -19,6 +19,8 @@ static class Program {
     [STAThread] static int Main(string[] a) {
         SetProcessDPIAware(); using (var g = Graphics.FromHwnd(IntPtr.Zero)) Ui.K = g.DpiX / 96f; Application.EnableVisualStyles();
         if (a.Length > 1 && a[0] == "--eval") { Rules.Clock = DateTime.Today.AddHours(10); Brain.Evaluate(a[1]); return 0; }
+        if (a.Length > 1 && a[0] == "--cloud") return Cloud.Check(a.Skip(1).ToArray());
+        if (a.Length > 1 && a[0] == "--cloud-ask") return Cloud.Try(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "--pilot") { if (a.Length > 3) Ai.Folder = a[3]; return PilotCheck.File(a[1], a.Length > 2 ? int.Parse(a[2]) : -1); }
         if (a.Length > 1 && a[0] == "--record") { Console.WriteLine(Desk.Record(int.Parse(a[2]), Path.GetFullPath(a[1]))); while (Desk.Recording) Thread.Sleep(100); Console.WriteLine(Desk.Failed ?? "saved " + new FileInfo(a[1]).Length + " bytes"); return 0; }
         if (a.Length > 1 && a[0] == "--where") {   // --where tests/devices.txt: which device each sentence means
@@ -136,6 +138,7 @@ static class Check {
         l = new Life(null); l.S.Walks = true; foreach (var t in new[] { "Finish science project", "Buy milk", "Call the dentist" }) l.S.Todos.Add(new Todo { Text = t, Done = t == "Buy milk" }); l.S.Reminders.Add(new Reminder { Text = "water the plants", At = DateTime.Today.AddHours(42) });
         Ui.Theme(0); var menu = new ContextMenuStrip(); var pet = new Pet(l, menu, Ui.K); pet.Say("x", Mood.Happy); var w = new Main(l, pet) { Pinned = true, Location = new Point(-3000, 0) }; pet.WindowOpen = () => false; w.Show(); w.Location = new Point(-3000, 0); Wait(0.3);
         w.Submit("what's 18% of 1250"); w.Submit("what time is it"); Wait(0.2); Save(w, Path.Combine(dir, "today.png")); foreach (var t in new[] { "Style", "AI", "Pilot", "Setup" }) { w.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<Pill>()).First(b => b.Text == t).PerformClick(); Wait(0.2); Save(w, Path.Combine(dir, t.ToLower() + ".png")); }
+        l.S.Cloud = Cloud.On = true; w.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<Pill>()).First(b => b.Text == "AI").PerformClick(); Wait(0.3); Save(w, Path.Combine(dir, "online.png")); l.S.Cloud = Cloud.On = false;
         pet.Show(); Wait(0.4); pet.Say("20 minutes done! Take 5.", Mood.Dance); using (var b = pet.Render()) b.Save(Path.Combine(dir, "pet.png")); Wait(6.5); pet.WalkNow(); Is("floats around", pet.Mood == Mood.Walk); pet.Stay(); Is("stops when pressed", pet.Mood == Mood.Stand); Wait(8); Is("stays put after a press", pet.Mood != Mood.Walk);
         var p2 = System.Diagnostics.Process.GetCurrentProcess(); Console.WriteLine("memory " + p2.PrivateMemorySize64 / 1048576 + " MB"); Console.WriteLine("failures: " + bad); return bad;
     }

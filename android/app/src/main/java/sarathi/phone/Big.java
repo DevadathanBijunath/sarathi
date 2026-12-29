@@ -56,7 +56,8 @@ final class Big {
     private static int[] cores() { int n = Runtime.getRuntime().availableProcessors(), mask = 0, many = 0; long low = Long.MAX_VALUE; long[] f = new long[n]; for (int i = 0; i < n; i++) { try (BufferedReader r = new BufferedReader(new FileReader("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"))) { f[i] = Long.parseLong(r.readLine().trim()); } catch (IOException | RuntimeException e) { return new int[]{Math.max(2, n / 2), 0}; } low = Math.min(low, f[i]); } for (int i = 0; i < n; i++) if (f[i] > low) { mask |= 1 << i; many++; } return many < 2 || many > 6 ? new int[]{Math.max(2, n / 2), 0} : new int[]{many, mask}; }
     private synchronized boolean alive() { return run != null && run.isAlive(); }
     /** Starts it when you call me, so it's ready by the time you've finished asking. */
-    synchronized void warm() {
+    void warm() { if (!Cloud.of(c).ready()) begin(); }
+    private synchronized void begin() {
         if (!on() || !ready()) return; later(); if (alive()) return; ActivityManager.MemoryInfo m = memory(); if (m.lowMemory || m.availMem < 1_800_000_000L) return;
         try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) { port = s.getLocalPort(); } catch (IOException e) { return; }
         up = false; saved().mkdirs(); key = UUID.randomUUID().toString(); String lib = c.getApplicationInfo().nativeLibraryDir; int[] k = cores(); List<String> a = new ArrayList<>(Arrays.asList(server().getPath(), "-m", file().getPath(), "--host", "127.0.0.1", "--port", "" + port, "-c", "2048", "-np", "1", "-t", "" + k[0], "--jinja", "--cache-ram", "0", "--no-webui", "--slot-save-path", saved().getPath() + "/")); if (k[1] != 0) a.addAll(Arrays.asList("-C", "0x" + Integer.toHexString(k[1]), "--cpu-strict", "1"));
@@ -67,8 +68,10 @@ final class Big {
     private void later() { used = SystemClock.elapsedRealtime(); main.removeCallbacks(rest); main.postDelayed(rest, 240_000); }
     private final Runnable rest = () -> { synchronized (Big.this) { if (asking == 0) close(); else later(); } };
     synchronized void close() { up = false; if (run != null) run.destroy(); run = null; }
+    /** True when something can answer: a bigger AI online, if you've set that up, or the one on this phone. */
+    boolean can(int seconds) { return Cloud.of(c).ready() || soon(seconds); }
     /** True when it can answer now, or within this many seconds. */
-    boolean soon(int seconds) { if (!on() || !ready()) return false; warm(); long end = SystemClock.elapsedRealtime() + seconds * 1000L; while (!(up && alive()) && SystemClock.elapsedRealtime() < end) { if (!alive()) return false; SystemClock.sleep(100); } return up && alive(); }
+    boolean soon(int seconds) { if (!on() || !ready()) return false; begin(); long end = SystemClock.elapsedRealtime() + seconds * 1000L; while (!(up && alive()) && SystemClock.elapsedRealtime() < end) { if (!alive()) return false; SystemClock.sleep(100); } return up && alive(); }
 
     private String devices() { StringBuilder s = new StringBuilder(); for (Member d : Link.one.others()) if (!d.kind.equals("android")) s.append(s.length() > 0 ? ", " : "").append(d.name.replaceAll("[^\\p{L}\\p{N} '-]", "")); return s.toString(); }
     private JSONArray start() throws JSONException { JSONArray m = new JSONArray().put(say("system", Rules.job(devices()))); for (String[] s : Rules.SHOWN) m.put(say("user", s[0])).put(say("assistant", s[1])); return m; }
@@ -87,7 +90,9 @@ final class Big {
     private volatile HttpURLConnection now;
     /** Leaves the answer it's writing. */
     void drop() { HttpURLConnection h = now; now = null; if (h != null) new Thread(h::disconnect).start(); }
-    String ask(List<String[]> before, String q, Consumer<String> part) {
+    String ask(List<String[]> before, String q, java.util.function.BooleanSupplier over, Consumer<String> part) {
+        if (Cloud.of(c).ready()) { try { boolean t = Rules.telling(q); JSONArray m = t ? new JSONArray().put(say("system", Rules.TELLER)) : start(); if (!t) for (String[] s : before) m.put(say(s[0].equals("me") ? "user" : "assistant", s.length > 2 ? "DO: " + Link.cut(s[2], 120) : Link.cut(s[1], 500)));
+                String s = Cloud.of(c).ask(m.put(say("user", q)), t ? 1200 : 700, h -> now = h, over, x -> { if (!Rules.maybe(x)) part.accept(Rules.plain(x)); }); if (s != null) return Rules.plain(s); } catch (JSONException e) { } finally { now = null; } if (!soon(40)) return null; }   // nobody online could answer, so this phone does
         synchronized (this) { asking++; later(); } HttpURLConnection h = null; boolean tell = Rules.telling(q);
         try { JSONArray m = tell ? new JSONArray().put(say("system", Rules.TELLER)) : start(); if (!tell) for (String[] s : before) m.put(say(s[0].equals("me") ? "user" : "assistant", s.length > 2 ? "DO: " + Link.cut(s[2], 120) : Link.cut(s[1], 350))); m.put(say("user", q));
             byte[] b = body(m, tell ? 400 : 260).put("stream", true).toString().getBytes(StandardCharsets.UTF_8);

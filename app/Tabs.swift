@@ -158,9 +158,6 @@ struct WebCard: View {
 struct PilotCard: View {
     @AppStorage("pilot") var on = false
     @AppStorage("pilotKeySaved") var saved = false
-    @AppStorage("pilotModel") var model = ""
-    @State private var key = ""
-    @State private var failed = false
     @State private var allowed = Pilot.allowed
     var body: some View {
         Card {
@@ -168,13 +165,7 @@ struct PilotCard: View {
             if on {
                 if !allowed { HStack { Text("Switch on SARATHI under Accessibility to let it work.").fixedSize(horizontal: false, vertical: true); Spacer(); Button("Open") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) } } }
                 Text("Say: open Calculator and add 12 and 30. I ask before sending, buying or deleting. Esc twice, or moving the mouse, stops me.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if saved {
-                    HStack { Text("Harder jobs use OpenRouter."); Spacer(); Button("Remove key") { PilotAI.save("") } }
-                    TextField("Model (openrouter/free)", text: $model).textFieldStyle(.roundedBorder)
-                } else {
-                    HStack { SecureField("OpenRouter key (optional)", text: $key).textFieldStyle(.roundedBorder); Button("Save") { failed = !PilotAI.save(key.trimmingCharacters(in: .whitespacesAndNewlines)); key = "" }.disabled(key.isEmpty) }
-                }
-                Text(failed ? "The Keychain didn't save it. Please try again." : saved ? "For those jobs, the words in the window I'm using go to OpenRouter and the AI it picks." : "Adds a bigger online AI for harder jobs. The words in the window I'm using would then go online.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(saved || Cloud.ready ? "Harder jobs use your online AI, so the words in the window I'm using go to it. Remove the key in Setup to stop that." : "For harder jobs, add a free key for the online brain in Setup.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.font(.system(size: 11)).controlSize(.small).onAppear { allowed = Pilot.allowed }
             .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in if on { allowed = Pilot.allowed } }

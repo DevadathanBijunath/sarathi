@@ -10,7 +10,7 @@ sdk=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.*.sdk 2>/dev/null 
 [ -n "$sdk" ] || sdk=$(xcrun --show-sdk-path)
 b="$work/SARATHI.app/Contents"; mkdir -p "$b/MacOS" "$b/Resources" "$out"; cp "$here/app/examples.txt" "$here"/wake/*.onnx "$b/Resources/"
 clang -O2 -c -isysroot "$sdk" -target "$(uname -m)-apple-macos26.0" "$here/app/voice.c" -o "$work/voice.o"
-swiftc -O -swift-version 5 -import-objc-header "$here/app/voice.h" -sdk "$sdk" -target "$(uname -m)-apple-macos26.0" "$here"/app/*.swift "$work/voice.o" -o "$b/MacOS/SARATHI"
+swiftc -O -wmo -swift-version 5 -import-objc-header "$here/app/voice.h" -sdk "$sdk" -target "$(uname -m)-apple-macos26.0" "$here"/app/*.swift "$work/voice.o" -o "$b/MacOS/SARATHI"
 cat > "$b/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

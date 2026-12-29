@@ -45,7 +45,7 @@ public static class Past {
     static string Talk(IEnumerable<Turn> t, int room) { return string.Join("\n", t.Select(x => "User: " + x.Q + (x.A == "" ? "" : "\nSarathi: " + Cut(x.A, room)))); }
     /// Says the follow-up in full. It may only use words from this chat, so nothing made up gets in. Null means it stays as it was.
     public static string Whole(string q) {
-        var r = Recent(); full = null; if (r.Count == 0 || !Leans(q)) return null; full = Swap(q, r.Last()); if (full != null || !Ai.Ready) return full;
+        var r = Recent(); full = null; if (r.Count == 0 || !Leans(q)) return null; full = Swap(q, r.Last()); if (full != null || !Ai.Ready || Cloud.Ready) return full;   // the online brain reads the chat itself
         try {
             var f = Ai.Fill("Rewrite the user's new message so that it makes sense without the chat. Replace words like he, it, that and there with the name they stand for. Keep the same meaning and keep it short. Don't answer it. If it already makes sense alone, copy it.",
                 "Chat:\n" + Talk(Last(r, 2), 260) + "\n\nNew message: " + q, new { type = "object", properties = new { message = new { type = "string" } }, required = new[] { "message" }, additionalProperties = false });

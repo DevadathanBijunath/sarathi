@@ -40,6 +40,7 @@ enum Knack {
     /// What to do about a request, better understood when that's possible.
     static func plan(_ text: String) async throws -> [Brain.Plan] {
         if let q = quick(text) { return [.act(.mac("knack", q, 0))] }
+        if Cloud.ready, Cloud.unsure(text), let p = try await Cloud.plan(text) { return p }
         if wonders(text), let p = await find(text) { return [.act(.mac("knack", p, 0))] }
         try Task.checkCancellation(); return try await Brain.plan(text)
     }

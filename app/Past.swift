@@ -43,7 +43,7 @@ enum Past {
     static func whole(_ q: String) async -> String? {
         let r = recent(); full = nil; guard !r.isEmpty, leans(q) else { return nil }
         if let s = swap(q, r.last!) { full = s; return s }
-        guard AppleAI.problem == nil else { return nil }
+        guard AppleAI.problem == nil, !Cloud.ready else { return nil }   // the online brain reads the chat itself
         let rules = "Rewrite the user's new message so that it makes sense without the chat. Replace words like he, it, that and there with the name they stand for. Keep the same meaning and keep it short. Don't answer it. If it already makes sense alone, copy it."
         guard let x = try? await AppleAI.limited(12, { try await AppleAI.line(rules, "Chat:\n\(talk(Array(r.suffix(2))))\n\nNew message: \(q)") }) else { return nil }
         full = checked(x, q, r); return full

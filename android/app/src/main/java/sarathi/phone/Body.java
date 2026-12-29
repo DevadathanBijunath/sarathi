@@ -52,7 +52,7 @@ public class Body extends Service implements Link.Host {
     /** Asks the AI. A newer question takes over from the one before it. Things that don't need the AI happen straight away, beside it. */
     private String think(Big big, String q) {
         Turn t = mine.get(); synchronized (this) { Turn o = thinker; if (o != null && o != t && o.thinking) { o.over = true; if (o.live != null) o.live[1] += "\u2026"; running.updateAndGet(k -> Math.max(0, k - 1)); big.drop(); } thinker = t; t.thinking = true; }
-        try { String a = big.ask(before(), q, this::soFar); return t.over ? "" : a; } finally { t.thinking = false; }
+        try { String a = big.ask(before(), q, () -> t.over, this::soFar); return t.over ? "" : a; } finally { t.thinking = false; }
     }
     /** Shows an answer as it's being written, and says each sentence as soon as it's finished. */
     private void soFar(String t) {
@@ -69,9 +69,9 @@ public class Body extends Service implements Link.Host {
         Supplier<String> p = pending; pending = null; if (p != null) { if (t.matches("(?i)(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b.*")) return p.get(); if (t.matches("(?i)(?:no|nope|don't|cancel|stop|never ?mind)\\b.*")) return "OK, I left it."; }
         Link l = Link.one; if (l.exists()) { Where.Job j = Where.said(t, l.here(), l.me); if (j != null && j.kind.equals("here")) t = j.text; else if (j != null) return away(j, t); }
         String q = t; Link.Reply r = doer.handle(q, false, true); if (r != null) { mine.get().did = q; if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
-        Big big = Big.of(this); boolean fresh = Rules.fresh(q); if (!fresh && big.soon(40)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
+        Big big = Big.of(this); boolean fresh = Rules.fresh(q); if (!fresh && big.can(40)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
         for (String k : new String[]{"mac", "windows"}) for (Member d : l.others()) if (d.kind.equals(k) && l.online(d.id)) { Link.Reply x = l.tell(d, q, false); if (x.ask) { pending = () -> l.tell(d, q, true).text; return x.text + " Say yes to go ahead."; } return x.text; }   // your computer has the bigger brain
-        if (fresh && big.soon(40) && !Rules.today(q)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
+        if (fresh && big.can(40) && !Rules.today(q)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
         return doer.handle("google " + q, false, true).text + (big.ready() || fresh ? "" : big.fits() ? " For real answers, get the AI in Set up." : " For real answers, join me to your computer.");
     }
 

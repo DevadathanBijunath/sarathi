@@ -6,7 +6,7 @@ import AppKit
 func pilotTest(_ a: [String]) async {
     setvbuf(stdout, nil, _IONBF, 0)
     if a[0] == "--fake", a.count > 1, a[1].hasPrefix("http://127.0.0.1:") {   // a stand-in for OpenRouter
-        PilotAI.address = a[1]; PilotAI.testKey = "test"; var z = Screen(); z.app = "Zoo"; z.things = [Thing(kind: .field, name: "Search"), Thing(kind: .text, name: "Card 4111 1111 1111 1111, sam@example.org")]
+        PilotAI.testKey = "test"; Cloud.test = [.init(id: "openrouter", name: "Fake", url: a[1], page: "", model: "x")]; var z = Screen(); z.app = "Zoo"; z.things = [Thing(kind: .field, name: "Search"), Thing(kind: .text, name: "Card 4111 1111 1111 1111, sam@example.org")]
         do { print("online:", try await PilotAI.online("find lions", z, [])?.key ?? "nothing") } catch { print("online error", error) }; return
     }
     guard let s = try? String(contentsOfFile: a[0], encoding: .utf8) else { print("no file"); return }

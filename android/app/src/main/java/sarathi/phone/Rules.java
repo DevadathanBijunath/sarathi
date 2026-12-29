@@ -102,6 +102,8 @@ class Rules {
             int all = 0, found = 0; for (String x : (a.x + " " + (a.skill.equals("search") ? "" : a.y)).toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) { if (x.length() < 3 || x.matches("the|and|for|you|your|that|this|will|have|get|are|she|him|her|his|app")) continue; all++; if (w.contains(" " + x) || x.length() > 4 && w.contains(" " + x.substring(0, x.length() - 2))) found++; }
             if (all > 0 && found * 2 < all || a.skill.matches("call|text|whatsapp|reply") && !a.x.isEmpty() && !w.contains(" " + a.x.toLowerCase(Locale.ROOT).replaceAll("^(?:my|the) ", "").split("[^\\p{L}\\p{N}]+")[0])) return false; } return true;
     }
+    /** Card numbers, long codes and email addresses don't go online. */
+    static String hide(String s) { return s.replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.]+", "(email)").replaceAll("\\d(?:[ -]?\\d){5,}", "(number)"); }
     /** True while it could still turn out to be a command, so it isn't shown or spoken yet. */
     static boolean maybe(String s) { String t = s.trim(); return t.length() < 3 ? "DO:".startsWith(t) : t.startsWith("DO:"); }
 }

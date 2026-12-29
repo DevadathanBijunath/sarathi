@@ -390,6 +390,8 @@ if let i = CommandLine.arguments.firstIndex(of: "--say"), CommandLine.arguments.
 if CommandLine.arguments.contains("--get-voice") { Pack.shared.get { ok in print(ok ? "The voice is ready." : Pack.shared.note); exit(ok ? 0 : 1) }; RunLoop.main.run() }
 // --get-ai: downloads the bigger AI. --ask "question" ...: which AI answers, what it says, and how long it takes
 if CommandLine.arguments.contains("--get-ai") { Big.shared.get { ok in print(ok ? "The better AI is ready." : Big.shared.note); exit(ok ? 0 : 1) }; RunLoop.main.run() }
+if let i = CommandLine.arguments.firstIndex(of: "--cloud"), CommandLine.arguments.count > i + 1 { testing = true; Task { await cloudTest(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; dispatchMain() }
+if let i = CommandLine.arguments.firstIndex(of: "--cloud-ask") { Task { await cloudAsk(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; dispatchMain() }
 if let i = CommandLine.arguments.firstIndex(of: "--ask") {
     setvbuf(stdout, nil, _IONBF, 0); Task { print("room", Big.roomGb, "GB, needs", Big.need); AppleAI.warmUp(); let t0 = Date(); let up = await Big.shared.soon(60); print("bigger AI up:", up, "after", -t0.timeIntervalSinceNow)
         for q in CommandLine.arguments[(i + 1)...] { let t = Date(); var first = 0.0, a = ""; do { try await AppleAI.answer(q, before: "") { if first == 0 { first = -t.timeIntervalSinceNow }; a = $0 } } catch { a = "\(error)" }; print(Big.shared.isUp ? "big  " : "apple", String(format: "%.1fs first, %.1fs all |", first, -t.timeIntervalSinceNow), q, "|", a) }

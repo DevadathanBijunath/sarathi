@@ -173,7 +173,7 @@ public static class Rules {
         if (m.Success && (m.Groups[1].Success || m.Groups[3].Success || m.Groups[4].Success)) return new Act("volume", m.Groups[2].Value == "up" || m.Groups[3].Value == "louder" ? "up" : "down");
         m = Full(l, @"(increase|raise|decrease|lower|reduce) (?:the |my )?(?:screen )?(volume|sound|brightness)(?: a (?:bit|little))?");
         if (m.Success) return new Act(m.Groups[2].Value == "brightness" ? "brightness" : "volume", Has(m.Groups[1].Value, "increase|raise") ? "up" : "down");
-        m = Full(l, @"(?:turn |make |set )?(?:the |my |it )?(?:screen |brightness )?(?:(brighter|dimmer|darker)|(up|down) (?:the )?brightness)|turn (?:the |my )?(?:screen )?brightness (up|down)(?: a (?:bit|little))?");
+        m = Full(l, @"(?:turn |make |set )?(?:the |my |it )?(?:screen |brightness )?(?:(brighter|dimmer|darker)|(up|down) (?:the )?brightness)|(?:turn )?(?:the |my )?(?:screen )?brightness (up|down)(?: a (?:bit|little))?");
         if (m.Success) return new Act("brightness", Has(m.Value, "brighter|up") ? "up" : "down");
         if (Is(l, "(?:pause|resume|play|stop)(?: (?:the |my |this )?(?:music|song|video|media))?") && l != "stop") return new Act("media", "play");
         m = Full(l, "(?:play |skip to |go to )?(?:the )?(next|previous|last)(?: (?:song|track|video|one))|skip(?: (?:this|the|it)?(?: ?(?:song|track))?)?"); if (m.Success) return new Act("media", Has(l, "prev|last") ? "previous" : "next");
