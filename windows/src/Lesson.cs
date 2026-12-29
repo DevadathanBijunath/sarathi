@@ -61,15 +61,15 @@ public partial class Pilot {
     static string App(int pid) { try { using (var p = System.Diagnostics.Process.GetProcessById(pid)) { if (p.ProcessName.ToLower() == "applicationframehost") return Name(p.MainWindowHandle); string d = null; try { d = p.MainModule.FileVersionInfo.FileDescription; } catch (Exception) { } return string.IsNullOrWhiteSpace(d) ? p.ProcessName : d.Trim(); } } catch (ArgumentException) { return ""; } }
     /// What's under the mouse: the nearest thing that can be pressed, and the app it's in.
     internal void Clicked(Point p) {
-        Filled(); var l = lesson; if (l == null) return; Seen = "";
+        Filled(); var l = lesson; if (l == null) return; Saw = "";
         // For a moment Windows may only know the bare window there, so it looks again. A click it can't name is counted, never lost in silence.
-        for (int i = 0; i < 4; i++) { if (i > 0) Thread.Sleep(80); try { if (Under(p, l)) return; } catch (ElementNotAvailableException) { Seen += "gone; "; } catch (COMException) { Seen += "no answer; "; } catch (InvalidOperationException) { Seen += "no answer; "; } }
+        for (int i = 0; i < 4; i++) { if (i > 0) Thread.Sleep(80); try { if (Under(p, l)) return; } catch (ElementNotAvailableException) { Saw += "gone; "; } catch (COMException) { Saw += "no answer; "; } catch (InvalidOperationException) { Saw += "no answer; "; } }
         l.Odd++;
     }
-    internal string Seen = "";   // for the tests
+    internal string Saw = "";   // for the tests
     /// True when it's dealt with: noted, or not something to note.
     bool Under(Point p, Lesson l) {
-        var e = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)); int pid = e.Current.ProcessId; Seen += e.Current.ControlType.ProgrammaticName + " \"" + e.Current.Name + "\"; "; if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return true;
+        var e = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)); int pid = e.Current.ProcessId; Saw += e.Current.ControlType.ProgrammaticName + " \"" + e.Current.Name + "\"; "; if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return true;
         string app = App(pid), words = ""; if (PilotRules.Blocked(new Scr { App = app }) != null) { Forget(); return true; }
         for (int i = 0; i < 7 && e != null; i++, e = TreeWalker.ControlViewWalker.GetParent(e)) {
             var c = e.Current; var k = c.ControlType; string n = Regex.Replace(c.Name ?? "", "[\u200b-\u200f\u202a-\u202e]", "").Trim(); if (n == "") n = (c.HelpText ?? "").Trim();
