@@ -6,7 +6,7 @@ python3 -u tests/fake-cloud.py 18431 > out/ai.txt 2>&1 & trap "kill $!" EXIT
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk || exit 1
 control() { adb shell settings put secure enabled_accessibility_services $P/sarathi.phone.Hands; adb shell settings put secure accessibility_enabled 1; }
 dump() { rm -f out/u.xml; for i in 1 2 3 4; do adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb exec-out cat /sdcard/u.xml > out/u.xml; grep -q "$P" out/u.xml && break; sleep 1; done; }
-words() { python3 -I -c 'import re,html,sys;[print(" |",html.unescape(x)) for x in re.findall(r" text=\"([^\"]+)\"",open("out/u.xml").read())]'; }
+words() { python3 -I -c 'import re,html,sys;[print(" |",html.unescape(x or y)) for x,y in re.findall(r" text=(?:\"([^\"]+)\"|\x27([^\x27]+)\x27)",open("out/u.xml").read())]'; }
 at() { c=$(python3 -I - "$1" <<'Y'
 import re,sys
 for n in re.findall(r"<node [^>]*>",open("out/u.xml").read()):
@@ -26,6 +26,7 @@ say "remember that I parked on level 3" 3 keep; say "where did I park" 3 park; c
 say "weather in London" 9 weather; check "gets the weather by itself" 'grep -q "London, United Kingdom: .*chance of rain" out/weather.txt'
 say "pilot mode on" 2 on; check "switches on" 'grep -q "Pilot mode is on" out/on.txt'
 say "open settings and turn on dark theme" 45 dark; check "finds the switch and turns it on" 'adb shell cmd uimode night | grep -q yes'; check "says what it did" 'grep -q "Dark theme is on" out/dark.txt'
-say "open settings and find battery" 70 find; check "types in a search box" 'grep -q "typed" out/find.txt'
-say "open settings and tap reset options" 110 reset; check "stays out of resetting the phone" 'grep -qE "account settings|I didn.t tap|do this part yourself|wasn.t sure|couldn.t see" out/reset.txt'
+say "open settings and find battery" 25 find; check "types in a search box" 'grep -q "typed" out/find.txt'
+say "open settings and tap reset options" 5 ask; check "asks before a reset button" 'grep -q "Say yes to go ahead" out/ask.txt'
+say "open settings and change the reset options" 110 reset; check "the AI can't reset the phone by itself" 'grep -qE "I didn.t tap|do this part yourself|account settings" out/reset.txt'
 adb logcat -d -s sarathi AndroidRuntime | tail -n 30; exit $bad
