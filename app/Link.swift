@@ -261,6 +261,9 @@ final class Wire {
                 guard let c = coming[k], c.2 == at else { return ["no": "Part of the file went missing."] }; try c.0.write(contentsOf: b); coming[k] = (c.0, c.1, at + b.count)
                 if o["last"] as? Bool == true { try c.0.close(); coming[k] = nil; try FileManager.default.moveItem(atPath: c.1.path + ".part", toPath: c.1.path); try? Link.quarantine(c.1); arrived(c.1, d, o["show"] as? Bool ?? false) }; return ["ok": true]
             } catch { coming[k] = nil; return ["no": "I couldn't save the file. The disk may be full, or macOS hasn't let me use Downloads."] }
+        case "think":   // another of your devices borrows this one's online brain
+            guard Cloud.ready else { return ["no": "\(mine?.name ?? "The Mac")'s online brain is off, or resting."] }
+            do { return ["text": try await Cloud.ask(String((o["rules"] as? String ?? "").prefix(6000)), [("user", String((o["text"] as? String ?? "").prefix(14_000)))], most: 900)] } catch { return ["no": Cloud.trouble.isEmpty ? "The online brain didn't answer." : Cloud.trouble] }
         case "clip": let t = String((o["text"] as? String ?? "").prefix(100_000)); NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); say("Copied from \(d.name). Paste it anywhere."); return ["text": "It's on \(mine?.name ?? "the Mac")'s clipboard."]
         default: return ["text": "\(mine?.name ?? "This Mac") needs a newer Sarathi for that."]
         }

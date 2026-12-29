@@ -11,7 +11,7 @@ import android.speech.*;
 import android.speech.tts.*;
 import java.io.File;
 import java.util.*;
-import java.util.function.Supplier;
+import java.util.function.*;
 
 /** Keeps Sarathi on: joined to your computers, and listening for its name if you want. There's always a notification while it runs. */
 public class Body extends Service implements Link.Host {
@@ -69,12 +69,22 @@ public class Body extends Service implements Link.Host {
         Supplier<String> p = pending; pending = null; if (p != null) { if (t.matches("(?i)(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b.*")) return p.get(); if (t.matches("(?i)(?:no|nope|don't|cancel|stop|never ?mind)\\b.*")) return "OK, I left it."; }
         Link l = Link.one; if (l.exists()) { Where.Job j = Where.said(t, l.here(), l.me); if (j != null && j.kind.equals("here")) t = j.text; else if (j != null) return away(j, t); }
         String q = t; Link.Reply r = doer.handle(q, false, true); if (r != null) { mine.get().did = q; if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
+        if (q.matches("(?i)(?:turn |switch )?(?:on |off )?pilot(?: mode)?(?: on| off)?[.!]?")) { boolean on = !q.toLowerCase(Locale.ROOT).contains("off"); prefs().edit().putBoolean("pilot", on).apply(); return on ? "Pilot mode is on. Try: open YouTube and find lofi music. I ask before anything risky, and Stop ends it." : "Pilot mode is off."; }
+        String[] job = Jobs.wants(q); if (job != null && (job[0].isEmpty() || doer.installed(job[0]))) return pilot(job, q);
         Big big = Big.of(this); boolean fresh = Rules.fresh(q); if (!fresh && big.can(40)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
         for (String k : new String[]{"mac", "windows"}) for (Member d : l.others()) if (d.kind.equals(k) && l.online(d.id)) { Link.Reply x = l.tell(d, q, false); if (x.ask) { pending = () -> l.tell(d, q, true).text; return x.text + " Say yes to go ahead."; } return x.text; }   // your computer has the bigger brain
         if (fresh && big.can(40) && !Rules.today(q)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
         return doer.handle("google " + q, false, true).text + (big.ready() || fresh ? "" : big.fits() ? " For real answers, get the AI in Set up." : " For real answers, join me to your computer.");
     }
 
+    /** Uses an app for you, one tap at a time. The thinking is done by the online brain, here or on your own computer. */
+    private String pilot(String[] job, String q) {
+        if (!prefs().getBoolean("pilot", false)) return "I can do that by using the app for you. To let me, say: pilot mode on"; Hands h = Hands.it; if (h == null) return Hands.OFF; if (h.busy) return "I'm already busy with something. Press Stop first.";
+        Cloud c = Cloud.of(this); Link l = Link.one; Member pc = null; if (!c.ready()) for (String k : new String[]{"mac", "windows"}) for (Member d : l.others()) if (pc == null && d.kind.equals(k) && l.online(d.id)) pc = d; if (!c.ready() && pc == null) return "To use apps for you, I need the online brain. Add a free key in Set up, or join me to a computer that has one.";
+        Turn t = mine.get(); t.did = q; Member brain = pc; String[] no = {null}; BooleanSupplier over = () -> t.over;
+        Pilot p = new Pilot(doer, h, (brief, part) -> { if (brain != null) return l.think(brain, Jobs.RULES, brief, no); try { return c.ask(new org.json.JSONArray().put(new org.json.JSONObject().put("role", "system").put("content", Jobs.RULES)).put(new org.json.JSONObject().put("role", "user").put("content", brief)), 900, x -> { }, over, part); } catch (org.json.JSONException e) { return null; } }, over);
+        String r = p.run(job[0], job[1]); String why = no[0] != null ? no[0] : c.trouble; return r.contains("online AI") && !why.isEmpty() ? r + " " + why : r;
+    }
     /** Does it on another device. The genie flies there, and comes back with the answer. */
     @SuppressWarnings("unchecked") private String away(Where.Job j, String said) { mine.get().did = said; Link l = Link.one; boolean fly = !j.kind.equals("list") && (j.kind.equals("all") ? !l.others().isEmpty() : j.a != null && l.online(j.a) || j.b != null && l.online(j.b)); if (fly) Fx.leave(); Supplier<String>[] s = new Supplier[1]; long t = SystemClock.elapsedRealtime(); String r = l.far(j, this, s); if (fly && SystemClock.elapsedRealtime() - t > 1000) Fx.arrive(); pending = s[0]; return r; }
     /** What the AI made of it: an answer, or a command in your own words, which goes through the same rules and the same questions as if you'd said it that way. */

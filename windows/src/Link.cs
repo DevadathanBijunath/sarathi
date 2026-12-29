@@ -220,6 +220,9 @@ public class Link {
             case "shot": { if (Locked) return T(MyName + " is locked, so I can't see its screen."); string f = Picture(); if (f == null) return T("I couldn't take that picture."); try { string r = Give(f, d, true); return T(r.StartsWith("Sent") ? "Here's " + MyName + "'s screen." : r); } finally { File.Delete(f); } }
             case "send": { string to = Str(o, "to"); var t = Known(to); return T(t == null || Str(o, "what") == null ? "I don't know that device." : Send(Str(o, "what"), t)); }
             case "ring": new Thread(() => { for (int n = 0; n < 6; n++) { System.Media.SystemSounds.Exclamation.Play(); Thread.Sleep(1200); } }) { IsBackground = true }.Start(); return T(MyName + " is making a sound.");
+            case "think": {   // another of your devices borrows this one's online brain
+                if (!Cloud.Ready) return new Dictionary<string, object> { {"no", MyName + "'s online brain is off, or resting."} }; string t = null; try { t = Cloud.Ask(Short(Str(o, "rules") ?? "", 6000), new List<string[]> { new[] { "user", Short(Str(o, "text") ?? "", 14000) } }, 900, null, false, null); } catch (Exception) { }
+                return t != null ? T(t) : new Dictionary<string, object> { {"no", string.IsNullOrEmpty(Cloud.Trouble) ? "The online brain didn't answer." : Cloud.Trouble} }; }
             case "clip": SetClip(Short(Str(o, "text") ?? "", 100000)); Say("Copied from " + d.name + ". Paste it anywhere."); return T("It's on " + MyName + "'s clipboard.");
             case "file": {
                 string n = Str(o, "name"), k = from + Str(o, "tag"); var b = Raw(o, "data"); long at = (long)Num(o, "at"); if (n == null || b.Length == 0) return No("That file didn't arrive properly."); Coming c;

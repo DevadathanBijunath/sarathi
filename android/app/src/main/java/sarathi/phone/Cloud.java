@@ -22,7 +22,8 @@ final class Cloud {
         new Shop("groq", "Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys", "openai/gpt-oss-120b"),
         new Shop("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey", "gemini-flash-latest")};
     private static Cloud one; private final SharedPreferences p; private final Map<String, Long> rest = new HashMap<>(); private List<String> list; private long listed; volatile String used = "", trouble = "";
-    private Cloud(Context c) { p = c.getApplicationContext().getSharedPreferences("cloud", 0); }
+    private final Shop pretend;   // a stand-in on the testing computer. Only in test builds, which are never released.
+    private Cloud(Context c) { pretend = (c.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 ? new Shop("test", "Test", "http://10.0.2.2:18431/phone", "", "x") : null; p = c.getApplicationContext().getSharedPreferences("cloud", 0); }
     static synchronized Cloud of(Context c) { if (one == null) one = new Cloud(c); return one; }
 
     boolean on() { return p.getBoolean("on", false); } void on(boolean b) { p.edit().putBoolean("on", b).apply(); }
@@ -37,7 +38,7 @@ final class Cloud {
     }
     private String key(String id) { try { String[] s = p.getString("key-" + id, "").split(":"); Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, lock(), new GCMParameterSpec(128, Base64.decode(s[0], 2))); return new String(c.doFinal(Base64.decode(s[1], 2)), StandardCharsets.UTF_8); } catch (GeneralSecurityException | IOException | RuntimeException e) { return null; } }
 
-    private List<Shop> open() { List<Shop> o = new ArrayList<>(); if (on()) for (Shop s : new Shop[]{SHOPS[1], SHOPS[0], SHOPS[2]}) synchronized (rest) { Long t = rest.get(s.id); if (has(s.id) && (t == null || t < System.currentTimeMillis())) o.add(s); } return o; }
+    private List<Shop> open() { List<Shop> o = new ArrayList<>(); if (pretend != null) { o.add(pretend); return o; } if (on()) for (Shop s : new Shop[]{SHOPS[1], SHOPS[0], SHOPS[2]}) synchronized (rest) { Long t = rest.get(s.id); if (has(s.id) && (t == null || t < System.currentTimeMillis())) o.add(s); } return o; }
     boolean ready() { return !open().isEmpty(); }
     private static double number(String s) { try { return Double.parseDouble(s); } catch (RuntimeException e) { return -1; } }
     /** Leaves a service alone for a while after it says no, for as long as it asks when it says how long. */
@@ -59,7 +60,7 @@ final class Cloud {
     /** Asks each service in turn until one answers, or gives back null. Card numbers, long codes and email addresses are taken out first. */
     String ask(JSONArray talk, int most, Consumer<HttpURLConnection> now, java.util.function.BooleanSupplier over, Consumer<String> part) {
         for (Shop s : open()) {
-            String k = key(s.id); if (k == null) { trouble = "This phone couldn't unlock the " + s.name + " key. Remove it and paste it again."; continue; } HttpURLConnection h = null; long start = System.currentTimeMillis();
+            String k = s == pretend ? "test" : key(s.id); if (k == null) { trouble = "This phone couldn't unlock the " + s.name + " key. Remove it and paste it again."; continue; } HttpURLConnection h = null; long start = System.currentTimeMillis();
             try {
                 JSONArray said = new JSONArray(); for (int i = 0; i < talk.length(); i++) { JSONObject m = talk.getJSONObject(i); said.put(new JSONObject().put("role", m.getString("role")).put("content", m.getString("role").equals("system") ? m.getString("content") : Rules.hide(m.getString("content")))); }
                 List<String> m = models(s); JSONObject b = new JSONObject().put("model", m.get(0)).put("messages", said).put("temperature", 0.3).put("max_tokens", most + 1500).put("stream", true);   // room for it to think first

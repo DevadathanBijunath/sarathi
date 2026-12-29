@@ -26,6 +26,11 @@ jobs:
         run: |
           built/SARATHI.app/Contents/MacOS/SARATHI --selftest out --form > out/form.txt 2>&1 & p=$!; for i in $(seq 1 150); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null || true
           cat out/form.txt; grep -q 'failures: 0' out/form.txt
+      - run: ditto -c -k --keepParent built/SARATHI.app SARATHI-Mac.zip
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: SARATHI-Mac, path: SARATHI-Mac.zip }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: mac-pictures, path: out }

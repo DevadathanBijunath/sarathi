@@ -10,6 +10,14 @@ public class LinkCli {
             int ok = 0, all = 0; for (String l : java.nio.file.Files.readAllLines(new File(a[1]).toPath())) { String[] p = l.split(" => "); if (p.length < 2) continue; StringBuilder s = new StringBuilder(); for (String x : Rules.parts(p[0])) { Rules.Act r = Rules.parse(x); s.append(s.length() > 0 ? " ; " : "").append(r == null ? "none" : r.key()); } all++; if (s.toString().equals(p[1])) ok++; else System.out.println("MISS " + p[0] + "\n  want " + p[1] + "\n  got  " + s); }
             System.out.println(ok + "/" + all + " right"); System.exit(ok == all ? 0 : 1);
         }
+        if (a[0].equals("jobs")) {
+            int ok = 0, all = 0; java.util.List<Jobs.Thing> list = java.util.Arrays.asList(new Jobs.Thing("button", "Search"), new Jobs.Thing("field", "Message"), new Jobs.Thing("button", "Send"), new Jobs.Thing("switch", "Dark mode"));
+            for (String l : java.nio.file.Files.readAllLines(new File(a[1]).toPath())) {
+                String[] p = l.split(" => "); if (p.length < 2 || l.startsWith("#")) continue; String g, x = p[0].length() > 3 ? p[0].substring(3) : "";
+                if (p[0].startsWith("m: ")) { Jobs.Move m = Jobs.move(x, list, "tell 98765 43210 I'm late"); g = m == null ? "none" : m.toString(); } else if (p[0].startsWith("r: ")) g = Jobs.risky(x, "") ? "asks" : "goes ahead"; else if (p[0].startsWith("b: ")) g = Jobs.blocked(x.split(" ", 2)[0], x.split(" ", 2)[1], false) == null ? "fine" : "stays out"; else { String[] w = Jobs.wants(p[0]); g = w == null ? "none" : w[0] + "|" + w[1]; }
+                all++; if (g.equals(p[1])) ok++; else System.out.println("MISS " + p[0] + "\n     want " + p[1] + "\n     got  " + g);
+            } System.out.println(ok + "/" + all + " right"); System.exit(ok == all ? 0 : 1);
+        }
         if (a[0].equals("where")) {
             java.util.List<Member> ds = new java.util.ArrayList<>(); for (String x : new String[]{"m MacBook mac", "d Dell windows", "p M31 android"}) { String[] p = x.split(" "); Member d = new Member(); d.id = p[0]; d.name = p[1]; d.kind = p[2]; d.added = 1; ds.add(d); } int ok = 0, all = 0;
             for (String l : java.nio.file.Files.readAllLines(new File(a[1]).toPath())) { String[] p = l.split(" => "); if (p.length < 2) continue; Where.last = ""; Where.Job j = null; for (String x : p[0].split(" >> ")) j = Where.said(x, ds, "m"); String g = j == null ? "none" : j.kind.equals("send") ? "send " + (j.a == null ? "-" : j.a) + " " + j.b + " " + j.text : j.kind.equals("here") ? "here " + j.text : (j.kind + " " + (j.a == null ? "" : j.a) + " " + j.text).replace("  ", " ").trim(); all++; if (g.equalsIgnoreCase(p[1])) ok++; else System.out.println("MISS " + p[0] + "\n  want " + p[1] + "\n  got  " + g); }

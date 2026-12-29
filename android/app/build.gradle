@@ -7,9 +7,9 @@ if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
 android {
     namespace "sarathi.phone"
     compileSdk 36
-    defaultConfig { applicationId "io.github.devadathanbijunath.sarathi"; minSdk 29; targetSdk 36; versionCode 22; versionName "2.2"; ndk { abiFilters "arm64-v8a" } }
+    defaultConfig { applicationId "io.github.devadathanbijunath.sarathi"; minSdk 29; targetSdk 36; versionCode 23; versionName "2.3"; ndk { abiFilters "arm64-v8a" } }
     signingConfigs { if (keyFile.exists()) release { storeFile file(keys.storeFile); storePassword keys.storePassword; keyAlias keys.keyAlias; keyPassword keys.keyPassword } }
-    buildTypes { release { minifyEnabled false; if (keyFile.exists()) signingConfig signingConfigs.release } }
+    buildTypes { debug { ndk { abiFilters "x86_64" } }; release { minifyEnabled false; if (keyFile.exists()) signingConfig signingConfigs.release } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets { main { assets.srcDirs = [file("../../wake")]; jniLibs.srcDirs = [layout.buildDirectory.dir("engine").get().asFile] } }   // the same "Hey Sarathi" models the Mac uses
     packaging { jniLibs { useLegacyPackaging true } }   // the AI engine is a program, so it has to be a real file on the phone

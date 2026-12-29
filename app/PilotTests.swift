@@ -96,7 +96,7 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
         part("click \(a)\n"); for _ in 0..<40 { if await MainActor.run(body: { taps.got == ["Save"] }) { await MainActor.run { early = true }; break }; try await Task.sleep(for: .milliseconds(100)) }
         return "click \(a)\nHere is what I will do:\ntype \(b): Asha (number)\nlook"
     }
-    let many = await go("pilot: fill it in for 98765 43210"); check("does each step while the next is being written", early && taps.got == ["Save"]); check("types the number you gave, which the AI never saw", name.stringValue == "Asha 98765 43210")
+    let many = await go("pilot: fill it in for 98765 43210"); check("does each step while the next is being written", early && taps.got == ["Save"]); check("types the number you gave, which the AI never saw", name.stringValue == "Asha 98765 43210"); if name.stringValue != "Asha 98765 43210" { print("    it was shown:", briefs.joined(separator: "\n----\n"), "\n    the box has:", name.stringValue) }
     check("looks again and says when it's done", briefs.count == 2 && many.contains("Saved it and wrote the number"))
     pilot.scribe = { q, _ in q.contains("greyed out") ? "done: Printing is off" : "click \(await MainActor.run { line(q, "Save") })\nclick 99\nrm -rf /\nlook" }; taps.got = []; _ = await go("pilot: loop"); check("lines that aren't steps are ignored, and it can't loop for ever", !taps.got.isEmpty && taps.got.count <= 4)
     pilot.scribe = { q, _ in "click \(await MainActor.run { line(q, "Send") })" }; answer = false; taps.got = []; let before = asked.count; _ = await go("pilot: post it"); check("still asks before sending", taps.got.isEmpty && asked.count == before + 1)

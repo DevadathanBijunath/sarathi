@@ -3,6 +3,21 @@
 import json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 seen = {}
+def phone(q):
+    """Plays the AI for tests/phone-pilot.sh: it turns on a switch, looks for something, and tries to erase the phone."""
+    print(q, "\n=====", flush=True); job = q.split("\n")[0].lower(); done = q.split("\n")[1]; import re
+    def n(*w):
+        for x in w:
+            m = re.search(r'^(\d+) \w+ "' + x, q, re.M | re.I)
+            if m: return m.group(1)
+    if "dark" in job:
+        if n("Dark theme", "Dark mode") and "Dark" in done: return "done: Dark theme is on"
+        i = n("Dark theme", "Dark mode"); return "tap %s\nlook" % i if i else "tap %s\nlook" % n("Display") if n("Display") else "scroll down\nlook"
+    if "find" in job:
+        if "typed" in done: return "done: I looked for it"
+        i = q.find(' field "'); m = re.search(r'^(\d+) field', q, re.M); return "type %s: battery\nlook" % m.group(1) if m else "tap %s\nlook" % (n("Search") or "1")
+    if "reset" in job: i = n("Erase", "Reset", "System"); return "tap %s\nlook" % i if i else "scroll down\nlook"
+    return "Sure! Here you go"
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
@@ -15,6 +30,7 @@ class H(BaseHTTPRequestHandler):
             t = b.decode(); text += "LEAK" if "4111" in t or "sam@" in t or self.headers.get("Authorization") != "Bearer test" else "clean"
             n = seen.get("full", 0) + seen.get("broken", 0) + seen.get("badkey", 0)
             if "again" in t: text += " " + str(seen["full"])
+        if who == "phone": text = phone(d["messages"][-1]["content"])
         self.send_response(200); self.send_header("Content-Type", "text/event-stream" if d.get("stream") else "application/json"); self.send_header("Connection", "close"); self.end_headers()
         if not d.get("stream"):
             self.wfile.write(json.dumps({"model": "a/tester:free", "choices": [{"message": {"content": text}}]}).encode()); return

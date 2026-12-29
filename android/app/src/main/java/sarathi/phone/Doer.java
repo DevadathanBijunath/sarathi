@@ -77,9 +77,17 @@ class Doer {
     private String search(String q, String where) throws No {
         String e = Uri.encode(q), u; switch (where) { case "youtube": u = "https://www.youtube.com/results?search_query=" + e; break; case "spotify": u = "https://open.spotify.com/search/" + e; break; case "maps": u = "geo:0,0?q=" + e; break; case "play store": u = "market://search?q=" + e; break; case "amazon": u = "https://www.amazon.in/s?k=" + e; break; case "flipkart": u = "https://www.flipkart.com/search?q=" + e; break; default: u = "https://www.google.com/search?q=" + e; } go(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); return "Here's " + q + (where.equals("google") ? "." : " on " + where + ".");
     }
-    private String open(String what) throws No {
+    /** The app with that name, and what it's really called. Null when it isn't on this phone. */
+    private Object[] app(String what) {
         String w = what.toLowerCase(Locale.ROOT).trim(); PackageManager pm = c.getPackageManager(); ResolveInfo best = null; int score = 0; String name = ""; for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) { String l = r.loadLabel(pm).toString(), x = l.toLowerCase(Locale.ROOT); int s = x.equals(w) ? 9 : x.replace(" ", "").equals(w.replace(" ", "")) ? 8 : x.startsWith(w) ? 6 : x.matches(".*\\b" + java.util.regex.Pattern.quote(w) + "\\b.*") ? 5 : w.length() > 3 && x.contains(w) ? 4 : w.length() > 4 && x.length() > 3 && w.contains(x) ? 3 : 0; if (s > score) { score = s; best = r; name = l; } }
-        if (best != null) { go(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(best.activityInfo.packageName, best.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)); return "Opened " + name + "."; }
+        return best == null ? null : new Object[]{best, name};
+    }
+    boolean installed(String what) { return app(what) != null; }
+    /** Opens an app that's on this phone, and nothing else. */
+    String launch(String what) { if (!installed(what)) return "I can't find an app called " + what + " on this phone."; try { light(); if (locked()) return "The phone is locked. Unlock it first."; return open(what); } catch (No e) { return e.getMessage(); } }
+    private String open(String what) throws No {
+        String w = what.toLowerCase(Locale.ROOT).trim(); Object[] found = app(what);
+        if (found != null) { ResolveInfo best = (ResolveInfo) found[0]; String name = (String) found[1]; go(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(best.activityInfo.packageName, best.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)); return "Opened " + name + "."; }
         if (w.matches("(?:https?://)?[\\w-]+(?:\\.[\\w-]+)+(?:/\\S*)?")) { go(new Intent(Intent.ACTION_VIEW, Uri.parse(w.startsWith("http") ? w : "https://" + w))); return "Opened " + w + "."; } throw new No("I can't find an app called " + what + " on this phone.");
     }
     private String settings(String w) throws No {

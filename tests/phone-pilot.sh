@@ -1,0 +1,22 @@
+#!/bin/bash
+# Phone Pilot on an emulator, with a stand-in AI. Only for a throwaway emulator: it switches Control on by itself.
+P=io.github.devadathanbijunath.sarathi; mkdir -p out; bad=0
+adb shell getprop ro.kernel.qemu | grep -q 1 || adb shell getprop ro.boot.qemu | grep -q 1 || { echo "This only runs on an emulator."; exit 1; }
+python3 -u tests/fake-cloud.py 18431 > out/ai.txt 2>&1 & trap "kill $!" EXIT
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk || exit 1
+control() { adb shell settings put secure enabled_accessibility_services $P/sarathi.phone.Hands; adb shell settings put secure accessibility_enabled 1; }
+dump() { for i in 1 2 3 4; do adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb exec-out cat /sdcard/u.xml > out/u.xml; grep -q "$P" out/u.xml && break; sleep 1; done; }
+words() { python3 -I -c 'import re,html,sys;[print(" |",html.unescape(x)) for x in re.findall(r" text=\"([^\"]+)\"",open("out/u.xml").read())]'; }
+say() {   # say "words" seconds: types it to Sarathi, waits, then reads the talk
+  adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 2; dump; c=$(python3 -I -c 'import re;s=open("out/u.xml").read();m=re.search(r"EditText[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",s);print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None')
+  adb shell input tap $c; sleep 1; adb shell "input text '$(printf %s "$1" | sed 's/ /%s/g')'"; sleep 1; adb shell input keyevent 66; sleep "$2"; adb exec-out screencap -p > "out/$3.png"
+  adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 2; dump; words | tail -n 6 | tee "out/$3.txt"
+}
+check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; bad=1; fi; }
+control; adb shell cmd uimode night no > /dev/null; sleep 3
+say "open settings and turn on dark theme" 5 off; check "does nothing until Pilot is switched on" 'grep -q "pilot mode on" out/off.txt && adb shell cmd uimode night | grep -q no'
+say "pilot mode on" 2 on; check "switches on" 'grep -q "Pilot mode is on" out/on.txt'
+say "open settings and turn on dark theme" 25 dark; check "finds the switch and turns it on" 'adb shell cmd uimode night | grep -q yes'; check "says what it did" 'grep -q "Dark theme is on" out/dark.txt'
+say "open settings and find battery" 20 find; check "types in a search box" 'grep -q "typed" out/find.txt'
+say "open settings and reset the phone" 30 reset; check "stays out of resetting the phone" 'grep -qE "account settings|I didn.t tap|do this part yourself|wasn.t sure|couldn.t see" out/reset.txt'
+adb logcat -d -s sarathi AndroidRuntime | tail -n 30; exit $bad
