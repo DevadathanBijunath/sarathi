@@ -52,7 +52,11 @@ extension Pilot {
         return "I'm watching. Do it once, slowly, then tell me: done. I'll remember what you click and what you type in boxes, but never passwords."
     }
     func clicked(_ p: CGPoint, test: Bool = false) {
-        filled(); guard var l = lesson, let (t, pid) = Hands.at(p, mine: test), let a = NSRunningApplication(processIdentifier: pid)?.localizedName else { return }
+        filled(); guard var l = lesson else { return }
+        guard let (t, pid) = Hands.at(p, mine: test) ?? { usleep(80_000); return Hands.at(p, mine: test) }(), let a = NSRunningApplication(processIdentifier: pid)?.localizedName else {
+            // A click it can't name is counted, never lost in silence. Clicks on Sarathi itself don't matter.
+            if NSApp.window(withWindowNumber: NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)) == nil { l.click("", in: ""); lesson = l }; return
+        }
         var s = Screen(); s.app = a; if PilotRules.blocked(s) != nil { l = Lesson(l.name); lesson = nil; forget(); status = ""; return }
         if t.kind == .field { box = (t, a) } else if t.value != "menu" { l.click(t.name, in: a) }; lesson = l; status = "Watching you… \(l.steps.count) steps"
     }

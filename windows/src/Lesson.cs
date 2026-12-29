@@ -61,16 +61,24 @@ public partial class Pilot {
     static string App(int pid) { try { using (var p = System.Diagnostics.Process.GetProcessById(pid)) { if (p.ProcessName.ToLower() == "applicationframehost") return Name(p.MainWindowHandle); string d = null; try { d = p.MainModule.FileVersionInfo.FileDescription; } catch (Exception) { } return string.IsNullOrWhiteSpace(d) ? p.ProcessName : d.Trim(); } } catch (ArgumentException) { return ""; } }
     /// What's under the mouse: the nearest thing that can be pressed, and the app it's in.
     internal void Clicked(Point p) {
-        Filled(); var l = lesson; if (l == null) return; var e = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)); int pid = e.Current.ProcessId; if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return;
-        string app = App(pid), words = ""; if (PilotRules.Blocked(new Scr { App = app }) != null) { Forget(); return; }
+        Filled(); var l = lesson; if (l == null) return; Seen = "";
+        // For a moment Windows may only know the bare window there, so it looks again. A click it can't name is counted, never lost in silence.
+        for (int i = 0; i < 4; i++) { if (i > 0) Thread.Sleep(80); try { if (Under(p, l)) return; } catch (ElementNotAvailableException) { Seen += "gone; "; } catch (COMException) { Seen += "no answer; "; } catch (InvalidOperationException) { Seen += "no answer; "; } }
+        l.Odd++;
+    }
+    internal string Seen = "";   // for the tests
+    /// True when it's dealt with: noted, or not something to note.
+    bool Under(Point p, Lesson l) {
+        var e = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)); int pid = e.Current.ProcessId; Seen += e.Current.ControlType.ProgrammaticName + " \"" + e.Current.Name + "\"; "; if (pid == System.Diagnostics.Process.GetCurrentProcess().Id) return true;
+        string app = App(pid), words = ""; if (PilotRules.Blocked(new Scr { App = app }) != null) { Forget(); return true; }
         for (int i = 0; i < 7 && e != null; i++, e = TreeWalker.ControlViewWalker.GetParent(e)) {
             var c = e.Current; var k = c.ControlType; string n = Regex.Replace(c.Name ?? "", "[\u200b-\u200f\u202a-\u202e]", "").Trim(); if (n == "") n = (c.HelpText ?? "").Trim();
-            if (c.IsPassword) return; if (k == ControlType.Window || k == ControlType.Pane && c.NativeWindowHandle != 0 && i > 0) break;
-            if (k == ControlType.Edit || k == ControlType.Document && Regex.IsMatch(c.ClassName ?? "", "edit|_WwG", RegexOptions.IgnoreCase)) { box = e; boxName = n; boxApp = app; boxSearch = Regex.IsMatch(n + " " + c.AutomationId, "search|find", RegexOptions.IgnoreCase); boxWas = Words(e); return; }
-            if (k == ControlType.Button || k == ControlType.SplitButton || k == ControlType.MenuItem || k == ControlType.TabItem || k == ControlType.ComboBox || k == ControlType.CheckBox || k == ControlType.RadioButton || k == ControlType.Hyperlink || k == ControlType.ListItem || k == ControlType.TreeItem || k == ControlType.DataItem) { l.Click(n == "" ? words : n, app); Status("Watching you\u2026 " + l.Steps.Count + " steps"); return; }
+            if (c.IsPassword) return true; if (k == ControlType.Window || k == ControlType.Pane && c.NativeWindowHandle != 0 && i > 0) break;
+            if (k == ControlType.Edit || k == ControlType.Document && Regex.IsMatch(c.ClassName ?? "", "edit|_WwG", RegexOptions.IgnoreCase)) { box = e; boxName = n; boxApp = app; boxSearch = Regex.IsMatch(n + " " + c.AutomationId, "search|find", RegexOptions.IgnoreCase); boxWas = Words(e); return true; }
+            if (k == ControlType.Button || k == ControlType.SplitButton || k == ControlType.MenuItem || k == ControlType.TabItem || k == ControlType.ComboBox || k == ControlType.CheckBox || k == ControlType.RadioButton || k == ControlType.Hyperlink || k == ControlType.ListItem || k == ControlType.TreeItem || k == ControlType.DataItem) { l.Click(n == "" ? words : n, app); Status("Watching you\u2026 " + l.Steps.Count + " steps"); return true; }
             if (words == "") words = n.Length > 80 ? n.Substring(0, 80) : n;
         }
-        if (words != "") l.Click(words, app);
+        if (words == "") return false; l.Click(words, app); return true;
     }
     static string Words(AutomationElement e) { object p; if (e.Current.IsPassword) return null; if (e.TryGetCurrentPattern(ValuePattern.Pattern, out p)) return ((ValuePattern)p).Current.Value ?? ""; if (e.TryGetCurrentPattern(TextPattern.Pattern, out p)) return ((TextPattern)p).DocumentRange.GetText(2000).TrimEnd('\r', '\n'); return null; }
     /// Reads the box you were in, now that you've moved on.
