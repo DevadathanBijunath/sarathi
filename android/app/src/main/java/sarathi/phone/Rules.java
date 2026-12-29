@@ -24,6 +24,7 @@ class Rules {
     static Act parse(String raw) {
         String t = tidy(raw), l = t.toLowerCase(Locale.ROOT); String[] g; if (l.isEmpty()) return null;
         if (l.matches("help|what (?:can|do) (?:you|u) do|commands")) return a("help");
+        String sum = Sums.result(l); if (sum != null) return a("calc", sum);
         if (l.matches("(?:what(?:'s| is) (?:the |my )?)?(?:phone )?battery(?: level| percentage| status)?|how much (?:battery|charge)(?: do i have| is)?(?: left)?|(?:show|check) (?:me )?(?:my |the )?battery")) return a("battery");
         if (l.matches("what(?:'s| is) the time|what time is it|time|tell me the time")) return a("now", "time"); if (l.matches("what(?:'s| is) (?:the date|today's date|today)|what day is it(?: today)?|date")) return a("now", "date");
         if ((g = Where.m(l, "(?:turn |switch |put )?(?:the |my )?(on|off)? ?(?:the |my )?(?:torch|flash ?light|flash)(?: light)?(?: (on|off))?")) != null) return a("torch", (g[1] + g[2]).equals("off") ? "off" : "on");

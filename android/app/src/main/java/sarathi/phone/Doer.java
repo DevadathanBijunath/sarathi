@@ -48,6 +48,7 @@ class Doer {
         AudioManager au = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         switch (a.skill) {
             case "help": return "Try: open YouTube, turn on the torch, set an alarm for 7 am, read my notifications, call someone, text someone saying hi, take a screenshot, or open Notes on the MacBook.";
+            case "calc": return a.x;
             case "battery": { BatteryManager b = (BatteryManager) c.getSystemService(Context.BATTERY_SERVICE); return "Battery is at " + b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%" + (b.isCharging() ? ", charging." : "."); }
             case "now": return a.x.equals("date") ? "It's " + new SimpleDateFormat("EEEE, d MMMM", Locale.ENGLISH).format(new Date()) + "." : "It's " + android.text.format.DateFormat.getTimeFormat(c).format(new Date()) + ".";
             case "torch": { CameraManager m = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE); for (String id : m.getCameraIdList()) if (Boolean.TRUE.equals(m.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) { m.setTorchMode(id, a.x.equals("on")); return "Torch " + a.x + "."; } return "This phone has no torch."; }
