@@ -72,7 +72,7 @@ public class Pet : Form {
             else if (Mood == Mood.Walk) { moving = true; x += dir * 46 * K * dt; if ((target - x) * dir <= 0 || now > until) Next(); }
             else if (now > until) Next();
         }
-        timer.Interval = moving ? 33 : 110; Paint0(false);
+        if ((now - burst).TotalSeconds < 1.2) moving = true; timer.Interval = moving ? 33 : 110; Paint0(false);
     }
     bool Opacity0;
     void Clamp() { var v = SystemInformation.VirtualScreen; x = Math.Max(v.Left, Math.Min(v.Right - Width, x)); }
@@ -93,6 +93,11 @@ public class Pet : Form {
     /// Off to your other device: up and out past the top corner. It drops back in with the answer.
     bool gone; public void Leave() { if (!Visible || held || flight != null || gone || Fx.Calm) return; gone = true; var s = Screen.FromPoint(new Point((int)x + Width / 2, (int)y + Height / 2)).Bounds; flight = new Point(s.Right + 40, s.Top - Height - 40); moodEnds = null; Mood = Mood.Happy; timer.Interval = 33; }
     public void Arrive() { if (!Visible || held || Fx.Calm || !gone && flight != null) return; gone = false; flight = null; var a = Area; if (x > a.Right) x = a.Right - 1; x = a.Right - Width - 60 * K; y = a.Top - Height / 2.0; vx = -300 * K; vy = 1; moodEnds = null; Mood = Mood.Happy; timer.Interval = 33; }
+    /// A little jump in a burst of sparkles, when you call it or when something is finished.
+    DateTime burst = DateTime.MinValue; public void Burst() { if (!Visible || held || Fx.Calm) return; burst = DateTime.Now; if (flight == null && y >= Floor - 1) { vy = -430 * K; vx = 0; } moodEnds = null; Act(Mood.Happy, 1.6); timer.Interval = 33; }
+    void Sparkle(Graphics g, float s) {
+        double t = (DateTime.Now - burst).TotalSeconds; if (t > 1.1) return; float cx = Width / 2f, cy = Height - 8 * s; for (int i = 0; i < 28; i++) { double a = i * 2.39996, v = (0.55 + 0.45 * ((i * 37) % 10) / 10.0) * 92 * K, far = v * (1 - Math.Pow(1 - Math.Min(1, t / 1.1), 2)); float d = s * (float)(1.1 * (1 - t / 1.1)) * (i % 3 == 0 ? 1.4f : 0.9f); using (var c = new SolidBrush(Color.FromArgb((int)(255 * Math.Max(0, 1 - t / 1.1)), Fx.At(i / 28.0)))) g.FillRectangle(c, cx + (float)(Math.Cos(a) * far) - d / 2, cy + (float)(Math.Sin(a) * far * 0.8 + 30 * K * t * t) - d / 2, d, d); }
+    }
     public Point At { get { return new Point((int)x, (int)y); } }
 
     public Bitmap Render() {
@@ -102,7 +107,7 @@ public class Pet : Form {
             // nearly invisible, so the whole genie can be clicked, not just its pixels
             using (var hit = new SolidBrush(Color.FromArgb(1, 0, 0, 0))) g.FillRectangle(hit, Width / 2f - 7 * s, Height - 16 * s, 14 * s, 16 * s);
             Sprite.Draw(g, Width / 2f - 8 * s, Height - 16 * s, s, Mood, t, dir, Sprite.Palette[Math.Abs(life.S.Tint) % 6], Sprite.Worn(life.S.Outfit), life.Focusing);
-            string b = bubble; if (b != null) {
+            Sparkle(g, s); string b = bubble; if (b != null) {
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 using (var f = new Font("Segoe UI", 12 * K, GraphicsUnit.Pixel)) using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter }) {
                     var m = g.MeasureString(b, f, (int)(Width - 24 * K), sf); float h = Math.Min(m.Height + 12 * K, Height - 17.5f * s - 2), w = m.Width + 20 * K; var r = new RectangleF((Width - w) / 2, Height - 17.5f * s - h, w, h);

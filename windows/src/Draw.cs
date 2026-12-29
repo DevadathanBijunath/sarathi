@@ -25,13 +25,15 @@ public static class Draw {
         return x == "" || x.Length > 40 || !Regex.IsMatch(x, @"^[\p{L}][\p{L} '-]*$") || Regex.IsMatch(x, @"^(?:up|out|on|from|attention|it|that|this|conclusions?|blood|money|cash)\b|\b(?:chart|graph|table|diagram|conclusion)$", O) ? null : x;
     }
 
+    /// The usual name for it: "home" is a house.
+    public static string Name(string x) { string k; return Same.TryGetValue(x, out k) ? k : x; }
     // --- pictures, as lines on a page 24 wide and 24 high
     static readonly Dictionary<string, string> Known = new Dictionary<string, string> {
-        {"house", "M4 11V21H20V11M2.5 12L12 3.5L21.5 12M16 7V4H18V9M10 21V15H14V21M6 13H9V16H6ZM6 14.5H9M7.5 13V16M15.5 13H18.5V16H15.5ZM15.5 14.5H18.5M17 13V16M13.1 18.2V18.5"},
+        {"house", "M4 10.6V21H20V10.6M2.5 12L12 3.5L21.5 12M4 10.66H20M16 7.2V4H18V9M10 21V15H14V21M6 13H9V16H6ZM6 14.5H9M7.5 13V16M15.5 13H18.5V16H15.5ZM15.5 14.5H18.5M17 13V16M13.1 18.2V18.5"},
         {"smiley face", "M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12M8 8V10M16 8V10M7 14C8.5 18 15.5 18 17 14"},
         {"star", "M12 2L15 9L22.5 9.3L16.6 14L18.7 21.3L12 17L5.3 21.3L7.4 14L1.5 9.3L9 9Z"},
         {"sun", "M7.5 12A4.5 4.5 0 1 1 16.5 12A4.5 4.5 0 1 1 7.5 12M12 2V5M12 19V22M2 12H5M19 12H22M5 5L7 7M17 17L19 19M19 5L17 7M7 17L5 19"},
-        {"tree", "M10.5 22V15M13.5 22V15M8 22H16M10.5 15C4 16.5 2.5 10.5 6.5 9C5 4 12 1 14.5 4.5C19 3.5 21 8 18.5 10.5C20.5 14 16.5 16 13.5 15"},
+        {"tree", "M10.5 22V15M13.5 22V15M8 22H16M10.5 15H13.5M10.5 15C4 16.5 2.5 10.5 6.5 9C5 4 12 1 14.5 4.5C19 3.5 21 8 18.5 10.5C20.5 14 16.5 16 13.5 15"},
         {"heart", "M12 21C4 15 2 11.5 2 8C2 2.5 9.5 1.5 12 6.5C14.5 1.5 22 2.5 22 8C22 11.5 20 15 12 21"},
         {"flower", "M10 9A2 2 0 1 1 14 9A2 2 0 1 1 10 9M10.5 7.5C8 4 11 1.5 12 2C13 1.5 16 4 13.5 7.5M13.9 8.2C17.5 5.5 20 9 18.5 10.5C17.5 12 15 11.5 13.8 10M13.3 10.6C15 14.5 11 15 10.7 10.6M10.2 10C9 11.5 6.5 12 5.5 10.5C4 9 6.5 5.5 10.1 8.2M12 14V22M12 19C9 19 8 17 7.5 16C10 15.5 12 17 12 19M12 20.5C15 20.5 16 18.5 16.5 17.5C14 17 12 18.5 12 20.5"},
     };
@@ -63,10 +65,12 @@ public static class Draw {
     // --- the hand
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e); [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Edge r); [StructLayout(LayoutKind.Sequential)] struct Edge { public int L, T, R, B; }
     /// Keeps the genie off the page while it draws, and shows how far it is. Set by the window.
-    public static Action<bool> Hide = h => { }; public static Action<string> Say = s => { };
+    public static Action<bool> Hide = h => { }; public static Action<string> Say = s => { }; /// Where the pen is, so the genie can fly along with it. Null when it is done.
+    public static Action<Point?> Pen = p => { };
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms); [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
     /// The way a real mouse reports itself, so Paint gets every point.
     static void Move(int x, int y) { var b = Screen.PrimaryScreen.Bounds; mouse_event(0x8001, (int)((x * 65536L + 32768) / b.Width), (int)((y * 65536L + 32768) / b.Height), 0, UIntPtr.Zero); }
+    static int told; static void Tap(Point p) { Move(p.X, p.Y); Thread.Sleep(22); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(20); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(22); }
     static bool Turn(Point a, Point b, Point c) { double t = Math.Abs(Math.Atan2(b.Y - a.Y, b.X - a.X) - Math.Atan2(c.Y - b.Y, c.X - b.X)); if (t > Math.PI) t = 2 * Math.PI - t; return t > .5; }
     public static volatile bool Stop; public static volatile bool Busy;
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint f);
@@ -87,14 +91,20 @@ public static class Draw {
             Pc.ShowWindow(w, 3); Thread.Sleep(900); Raise(w); if (Pc.GetForegroundWindow() != w) return "Paint opened, but Windows kept it behind another window. Click Paint, then ask me again."; Thread.Sleep(250); Edge e; if (!GetWindowRect(w, out e)) return "Paint closed.";
             Rectangle page = Page(new Rectangle(e.L, e.T, e.R - e.L, e.B - e.T)); if (page.Width < 120 || page.Height < 120) return "I couldn't find the page to draw on in Paint.";
             float x0 = lines.Min(l => l.Min(p => p.X)), x1 = lines.Max(l => l.Max(p => p.X)), y0 = lines.Min(l => l.Min(p => p.Y)), y1 = lines.Max(l => l.Max(p => p.Y)), s = Math.Min(page.Width * .8f / Math.Max(1, x1 - x0), page.Height * .8f / Math.Max(1, y1 - y0)), dx = page.X + page.Width / 2f - (x0 + x1) / 2 * s, dy = page.Y + page.Height / 2f - (y0 + y1) / 2 * s; GetAsyncKeyState(0x1B);
-            foreach (var l in lines) {
-                var q = l.Select(p => new Point((int)(dx + p.X * s), (int)(dy + p.Y * s))).ToList(); if (Stop || Pc.GetForegroundWindow() != w || (GetAsyncKeyState(0x1B) & 0x8001) != 0) return Stopped; Move(q[0].X, q[0].Y); Thread.Sleep(20); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(20);
+            Func<float, float, Point> spot = (a, b) => new Point((int)(dx + a * s), (int)(dy + b * s)); string name = Name(x); var strokes = lines.Select(l => l.Select(p => spot(p.X, p.Y)).ToList()).ToList(); int floor = Colour.Stands(name) ? spot(0, y1).Y : -1;
+            var plan = Colour.Of(name, strokes.Select(l => l.Select(p => new Point(p.X - page.X, p.Y - page.Y)).ToArray()).ToList(), page.Size, (a, b) => { var p = spot(a, b); return new Point(p.X - page.X, p.Y - page.Y); }, floor < 0 ? -1 : floor - page.Y);
+            Colour.Tools tools = null; var look = new Thread(() => tools = Colour.Find(w)) { IsBackground = true }; look.Start(); if (plan.Ink != 0) { look.Join(8000); if (tools != null) Tap(tools.Inks[plan.Ink]); }
+            if (floor > 0) { int mid = page.X + page.Width / 2; strokes.Add(new List<Point> { new Point(mid, floor), new Point(page.Right + 24, floor) }); strokes.Add(new List<Point> { new Point(mid, floor), new Point(page.X - 24, floor) }); }
+            Hide(false);
+            foreach (var q in strokes) {
+                Pen(q[0]); if (Stop || Pc.GetForegroundWindow() != w || (GetAsyncKeyState(0x1B) & 0x8001) != 0) return Stopped; Move(q[0].X, q[0].Y); Thread.Sleep(20); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(20);
                 try { Point at = q[0]; for (int i = 1; i < Math.Max(2, q.Count); i++) { Point to = i < q.Count ? q[i] : new Point(q[0].X + 1, q[0].Y); double far = Math.Sqrt((to.X - at.X) * (to.X - at.X) + (to.Y - at.Y) * (to.Y - at.Y)); int n = Math.Max(1, (int)(far / 16)); bool corner = i + 1 >= q.Count || Turn(at, to, q[i + 1]); for (int k = 1; k <= n; k++) {
-                    int u = at.X + (to.X - at.X) * k / n, v = at.Y + (to.Y - at.Y) * k / n; Move(u, v); Thread.Sleep(k == n && corner ? 20 : 5); var c = Cursor.Position; if (Stop || Math.Abs(c.X - u) + Math.Abs(c.Y - v) > 25 || Pc.GetForegroundWindow() != w || (GetAsyncKeyState(0x1B) & 0x8001) != 0) return Stopped; } at = to; } }
+                    int u = at.X + (to.X - at.X) * k / n, v = at.Y + (to.Y - at.Y) * k / n; Move(u, v); if (Environment.TickCount - told > 60) { told = Environment.TickCount; Pen(new Point(u, v)); } Thread.Sleep(k == n && corner ? 20 : 5); var c = Cursor.Position; if (Stop || Math.Abs(c.X - u) + Math.Abs(c.Y - v) > 25 || Pc.GetForegroundWindow() != w || (GetAsyncKeyState(0x1B) & 0x8001) != 0) return Stopped; } at = to; } }
                 finally { mouse_event(4, 0, 0, 0, UIntPtr.Zero); } Thread.Sleep(18);
             }
+            if (plan.Spots.Count > 0) { look.Join(8000); if (tools != null) { say("Now the colours\u2026"); Tap(tools.Fill); Thread.Sleep(120); int ink = -1; foreach (var c in plan.Spots) { if (Stop || Pc.GetForegroundWindow() != w || (GetAsyncKeyState(0x1B) & 0x8001) != 0) return Stopped; if (c.Ink != ink) { ink = c.Ink; Tap(tools.Inks[ink]); Thread.Sleep(50); } var p = new Point(page.X + c.At.X, page.Y + c.At.Y); Pen(p); Tap(p); Thread.Sleep(45); var now = Cursor.Position; if (Math.Abs(now.X - p.X) + Math.Abs(now.Y - p.Y) > 25) return Stopped; } } }
             return "There's your " + x + ". It isn't saved yet.";
-        } finally { timeEndPeriod(1); Busy = false; }
+        } finally { Pen(null); timeEndPeriod(1); Busy = false; }
     }
     const string Stopped = "I stopped drawing.";
     /// The biggest white part of Paint's window: that's the page.

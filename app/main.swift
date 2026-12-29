@@ -32,7 +32,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         pilot.fly = { [weak self] r in self?.pet.fly(over: r) }
         pilot.$status.removeDuplicates().sink { [weak self] t in if !t.isEmpty { self?.pet.tell(t) } }.store(in: &subs)
         store.life = life
-        Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); self.box.pop() }
+        Ear.shared.woke = { [weak self] in guard let self else { return }; NSSound(named: "Pop")?.play(); self.box.pop(); MainActor.assumeIsolated { self.pet.burst() } }; MainActor.assumeIsolated { Light.fly = { [weak self] r in self?.pet.fly(over: r) }; Light.cheer = { [weak self] in self?.pet.burst() } }
         Control.aside = { [weak self] in self?.box.aside() }; Control.say = { [weak self] t in self?.brain.tell(t) }
         Ear.shared.refused = { [weak self] in self?.box.dismiss() }
         Ear.shared.words = { [weak self] t in self?.brain.hearing = t; MainActor.assumeIsolated { Fx.glow(t != nil) } }; brain.flies = { [weak self] out in MainActor.assumeIsolated { if out { self?.pet.leave() } else { self?.pet.arrive() } } }; Voice.finished = { Ear.shared.carryOn() }
@@ -323,6 +323,10 @@ if let i = CommandLine.arguments.firstIndex(of: "--do") {   // really does these
     for (n, q) in CommandLine.arguments[(i + 1)...].enumerated() { DispatchQueue.main.asyncAfter(deadline: .now() + Double(n) * 4) { if case .mac(let s, let x, let k)? = Rules.parse(q) { print(q, "->", Control.perform(s, x, k) { NSWorkspace.shared.open($0) } ?? "not mine") } else { print(q, "-> not a control") } } }
     DispatchQueue.main.asyncAfter(deadline: .now() + Double(CommandLine.arguments.count - i) * 4 + 3) { exit(0) }
     NSApplication.shared.run()
+}
+if let i = CommandLine.arguments.firstIndex(of: "--light") {   // draws these on the screen, one after the other
+    setvbuf(stdout, nil, _IONBF, 0); Task { @MainActor in for x in CommandLine.arguments[(i + 1)...] { print(x, "->", await Light.draw(x) { print($0) }); try? await Task.sleep(for: .seconds(6)) }; exit(0) }
+    NSApplication.shared.setActivationPolicy(.accessory); NSApplication.shared.run()
 }
 if CommandLine.arguments.contains("--fx") {   // shows the light for a few seconds
     let t0 = Date(); MainActor.assumeIsolated { Fx.glow(true) }; Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in let t = Date().timeIntervalSince(t0); Fx.loud = abs(sin(t * 2.5)); MainActor.assumeIsolated { if t > 5 { Fx.glow(false) } }; if t > 6 { exit(0) } }

@@ -247,20 +247,24 @@ final class Brain: ObservableObject {
     private func drop() { turn += 1; MainActor.assumeIsolated { pilot?.stop("I stopped.") }; job?.cancel(); job = nil; thinking = false }
     /// Things to do, not to think about: these happen straight away, even while an answer is still being written.
     private func quick(_ t: String) -> Bool {
+        if pictured(t) != nil { return true }
         if case let j? = MainActor.assumeIsolated({ Link.shared.exists ? Where.parse(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here = j { return false }; return true }
         let p = Rules.parts(t); return !p.isEmpty && p.allSatisfy { switch Rules.parse($0) { case nil, .clear?, .chat?: false; case .mac(let k, _, _)?: !Brain.slow.contains(k) && !["routine", "power", "closeall"].contains(k); default: true } }
     }
+    /// What to draw on this screen, if that's what this asks for.
+    private func pictured(_ t: String) -> String? { Light.here(t, MainActor.assumeIsolated { Link.shared.exists ? Where.parse(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) }
     private func side(_ t: String) {
         lines.append(Line(me: true, text: t))
         Task { @MainActor in
             var r = ""
-            if Link.shared.exists, let j = Where.said(t, Link.shared.devices.filter(\.here), me: Link.shared.me) { r = await self.far(j) } else { r = Rules.parts(t).compactMap { Rules.parse($0) }.map { self.perform($0) }.filter { !$0.isEmpty }.joined(separator: "\n") }
+            if let x = self.pictured(t) { r = await Light.draw(x) { self.say?($0) } } else if Link.shared.exists, let j = Where.said(t, Link.shared.devices.filter(\.here), me: Link.shared.me) { r = await self.far(j) } else { r = Rules.parts(t).compactMap { Rules.parse($0) }.map { self.perform($0) }.filter { !$0.isEmpty }.joined(separator: "\n") }
             if !r.isEmpty { self.lines.append(Line(me: false, text: r)); self.say?(r); Past.add(t, r) }
         }
     }
     func submit(_ raw: String, asked: String? = nil, spoken: Bool = false) {
         var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return }
+        if MainActor.assumeIsolated({ Light.busy }), t.range(of: "(?i)^(?:please )?(?:stop|cancel|enough|clear it|stop drawing|thanks|thank you)[.!]?$", options: .regularExpression) != nil { MainActor.assumeIsolated { Light.stop() }; if !thinking, !Voice.talking { lines.append(Line(me: true, text: t)); lines.append(Line(me: false, text: "OK.")); return } }
         if thinking || Voice.talking, t.range(of: "(?i)^(?:please )?(?:stop|cancel|wait|enough|quiet|be quiet|shut up|never ?mind|forget it|stop (?:it|that|talking))[.!]?$", options: .regularExpression) != nil {
             waiting = nil; Voice.next(); lines.append(Line(me: true, text: t)); lines.append(Line(me: false, text: "Stopped.")); if thinking { drop() }; return
         }
@@ -280,6 +284,7 @@ final class Brain: ObservableObject {
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }
         if let p = pending { pending = nil; if t.range(of: "(?i)^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b", options: .regularExpression) != nil { slowly(said, start, p); return }; if t.range(of: "(?i)^(?:no|nope|don't|cancel|stop|never mind)\\b", options: .regularExpression) != nil { lines.append(Line(me: false, text: "OK, I left it.")); aloud(start); return } }
+        if let x = pictured(t) { MainActor.assumeIsolated { Control.aside() }; slowly(said, start) { await Light.draw(x) { self.say?($0) } }; return }
         if let j = MainActor.assumeIsolated({ Link.shared.exists ? Where.said(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here(let s) = j { t = s } else { slowly(said, start) { await self.far(j) }; return } }
         if let x = Extras.recall(t, life.s.memories ?? []) { lines.append(Line(me: false, text: "You told me: “\(x)”.")); aloud(start); return }
         if let x = Past.reply(t) { lines.append(Line(me: false, text: x)); aloud(start); return }
@@ -359,6 +364,7 @@ final class Brain: ObservableObject {
         if t.range(of: "(?i)\\bpilot(?: mode)?\\b", options: .regularExpression) != nil { return ("Turn Pilot mode on or off at \(name) itself.", false) }
         if t.lowercased() == "battery" { return (perform(.mac("battery", "", 0)), false) }
         if let x = Extras.recall(t, life.s.memories ?? []) { return ("You told me: “\(x)”.", false) }
+        if let x = Light.wants(t) { return Link.locked ? ("\(name) is locked. Unlock it first.", false) : (await Light.draw(x), false) }
         do {
             var out: [String] = []
             for p in try await Knack.plan(t) {

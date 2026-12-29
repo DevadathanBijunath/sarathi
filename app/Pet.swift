@@ -116,6 +116,11 @@ final class Pet: ObservableObject {
         Fx.sparks(CGPoint(x: a.maxX - 20, y: a.maxY - 20), CGPoint(x: pos.x, y: a.midY)); resume()
     }
 
+    /// A little jump in a burst of sparkles, when you call it or when something is finished.
+    @MainActor func burst() {
+        guard visible, !held, !Fx.calm else { return }; let c = CGPoint(x: pos.x + Pet.size.width / 2, y: pos.y + 8 * Pet.scale); Fx.sparks(c, CGPoint(x: c.x, y: c.y + 24)); if flight == nil, pos.y <= floor + 1 { vel = CGVector(dx: 0, dy: 430) }; act(.happy, for: 1.6); resume()
+    }
+
     private func tick(_ g: Int) {
         guard g == generation else { return }
         let now = Date(), dt = min(now.timeIntervalSince(last), 0.1)

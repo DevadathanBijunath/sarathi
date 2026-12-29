@@ -8,7 +8,7 @@ import AppKit
     nonisolated(unsafe) static var loud = 0.0   // how loud you are, 0 to 1
     static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || testing }
 
-    private static func cover(_ s: NSScreen) -> NSPanel {
+    static func cover(_ s: NSScreen) -> NSPanel {
         let p = NSPanel(contentRect: s.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false); p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.ignoresMouseEvents = true; p.level = .statusBar; p.hidesOnDeactivate = false; p.isReleasedWhenClosed = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]; let v = NSView(frame: CGRect(origin: .zero, size: s.frame.size)); v.wantsLayer = true; p.contentView = v; p.setFrame(s.frame, display: false); return p
     }
