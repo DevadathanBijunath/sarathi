@@ -118,9 +118,11 @@ public class Link {
     /** The phone moved to another network, or Tailscale came on. */
     void check() { if (!running) return; String ip = ip(); Member m = mine(); if (ip == null || m == null) return; if (!m.addr.equals(ip)) { synchronized (this) { m.addr = ip; m.added = now(); } save(); tell(""); } if (!earAt.equals(ip) || ear == null || ear.isClosed()) listen(); }
     void stop() { running = false; code = ""; try { if (ear != null) ear.close(); } catch (IOException e) { } ear = null; List<Wire> w; synchronized (this) { w = new ArrayList<>(wires.values()); wires.clear(); } for (Wire x : w) x.close(); }
-    private boolean again;
+    private boolean again; private volatile long lostAt;
+    /** Is it there? Just after the phone changed network, gives it a few seconds to come back. */
+    boolean soon(String id) { for (int n = 0; n < 24 && !online(id) && lostAt != 0 && System.nanoTime() - lostAt < 40_000_000_000L; n++) sleep(500); return online(id); }
     /** Android closes this when the phone changes network. Without opening it again, nobody could reach the phone. */
-    private void lost(ServerSocket e) { synchronized (this) { if (!running || ear != e) return; ear = null; again = true; } try { e.close(); } catch (IOException x) { } go(() -> { for (int n = 0; n < 10 && running && ear == null; n++) { sleep(1500); check(); } }); }
+    private void lost(ServerSocket e) { synchronized (this) { if (!running || ear != e) return; ear = null; again = true; lostAt = System.nanoTime(); } try { e.close(); } catch (IOException x) { } go(() -> { for (int n = 0; n < 10 && running && ear == null; n++) { sleep(1500); check(); } }); }
     private synchronized void listen() {
         String ip = ip(); if (ip == null || ear != null && !ear.isClosed() && earAt.equals(ip)) return; try { if (ear != null) ear.close(); ServerSocket e = new ServerSocket(); e.setReuseAddress(true); e.bind(new InetSocketAddress(ip, at), 16); ear = e; earAt = ip; if (again) { again = false; Member m = mine(); if (m != null) { m.added = now(); save(); tell(""); } }   // so the others call back now
             go(() -> { while (true) { Socket s; try { s = e.accept(); } catch (IOException x) { lost(e); return; } synchronized (this) { if (inside > 23) { try { s.close(); } catch (IOException x) { } continue; } inside++; } go(() -> { try { answer(new Wire(s)); } catch (Exception x) { try { s.close(); } catch (IOException y) { } } finally { synchronized (this) { inside--; } } }); } });
@@ -170,7 +172,7 @@ public class Link {
 
     // --- asking another device
     private String away(Member d) { return "I can't reach " + d.name + ". Is it on and awake, with Sarathi open" + (d.addr.startsWith("100.") ? " and Tailscale connected" : "") + "?"; }
-    private synchronized Wire to(Member d) { return wires.get(d.id); }
+    private Wire to(Member d) { soon(d.id); synchronized (this) { return wires.get(d.id); } }
     Reply tell(Member d, String text, boolean sure) { Wire w = to(d); if (w == null) return new Reply(away(d), false); try { JSONObject r = w.ask(new JSONObject().put("do", "say").put("text", text).put("sure", sure), 75); return r == null ? new Reply(d.name + " didn't answer.", false) : r.has("ask") ? new Reply(r.optString("ask"), true) : new Reply(r.optString("text", "Done."), false); } catch (JSONException e) { return new Reply("", false); } }
     String ask(Member d, int seconds, String... kv) { Wire w = to(d); if (w == null) return away(d); try { JSONObject o = new JSONObject(); for (int n = 0; n < kv.length; n += 2) o.put(kv[n], kv[n + 1]); JSONObject r = w.ask(o, seconds); return r == null ? d.name + " didn't answer." : r.optString("text", "Done."); } catch (JSONException e) { return ""; } }
     String give(File f, String n, Member d, boolean show) {
