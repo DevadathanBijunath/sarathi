@@ -298,11 +298,15 @@ public static class Where {
         if (m("(lock|mute|unmute|restart|shut ?down|sleep) " + any)) return to(id(g(2)), g(1).ToLower() == "lock" ? "lock my screen" : g(1));
         if (m("(?:what's|whats|what is|how's|how is|check|show me)(?: the| my)?(?: battery)(?: level| percentage| charge)? (?:on|of|in|for|left on) " + any) || m("(?:what's|whats|what is|how's|check) " + any + " battery(?: level| percentage)?") || m("how much battery (?:does|is left on|is on) " + any + "(?: have(?: left)?)?")) return to(id(g(1)), "battery");
         if (m("(?:on|in) (?:" + every + "),? (.+)") || m("(.+) on (?:" + every + ")")) return new Job { Kind = "all", Text = g(1) };
-        string doing = @"(?:do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))";   // "open Chrome in my MacBook and search for cats"
+        if (m("((?:open |launch |start )?(?:ms |microsoft )?paint)(?: app)?,? (?:in|on) " + any + ",?((?: and| then)+ .+)")) return to(id(g(2)), g(1) + g(3));   // "open Paint in Windows and draw a house"
+        string doing = @"(?:draw|sketch|doodle|do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))";   // "open Chrome in my MacBook and search for cats"
         if (m("(" + doing + " .+?),? " + inside + " ?" + any + ",? ((?:and|then) .+)") && !Regex.IsMatch(g(3), "^.+ " + inside + " ?" + any + "$", RegexOptions.IgnoreCase)) return to(id(g(2)), g(1) + " " + g(3));
         if (m("(" + doing + " .+?),? " + inside + " ?" + any)) return to(id(g(2)), g(1));
         if (m("(?:on|in) " + any + "[,:]? (.+)")) return to(id(g(1)), g(2)); if (m("(?:tell|ask|get|make|have) " + any + " to (.+)")) return to(id(g(1)), g(2));
-        if (m("(.+?),? (?:on|from) " + any) && g(1).Split(' ').Length < 40) return to(id(g(2)), g(1)); return null;
+        if (m("(.+?),? (?:on|from) " + any) && g(1).Split(' ').Length < 40) return to(id(g(2)), g(1));
+        // Only the Windows app can draw, in Paint.
+        var win = devices.FirstOrDefault(d => d.kind == "windows"); if (win != null && m(@"(?:open |launch |start )(?:ms |microsoft )?paint\b.*|(?:draw|sketch|doodle) (?!(?:up|out|on|from|attention|it|that|this|conclusions?|a conclusion|the (?:curtains|line))\b).+")) return to(win.id, t);
+        return null;
     }
     static string Clean(string s) { s = s.Trim(); return Regex.IsMatch(s, "^(?:the |my )?clipboard$", RegexOptions.IgnoreCase) ? s : Regex.Replace(s, "^(?:the |my |a )?(?:files? (?:called |named )?)?", "", RegexOptions.IgnoreCase); }
 }

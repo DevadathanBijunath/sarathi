@@ -68,6 +68,8 @@ public static class Brain {
 
     public static List<Act> Plan(string text) {
         var parts = Rules.Parts(text); var whole = Rules.Parse(text); var o = new List<Act>(); string context = "";
+        string draw = Draw.Wants(text); if (draw != null) { o.Add(new Act("draw", draw)); return o; }
+        string page = Knack.Quick(text); if (page != null) { o.Add(new Act("knack", page)); return o; }
         if (Web.NewsTopic(text) != null) { o.Add(new Act("ask", text)); return o; }
         if (whole != null && parts.Count < 2) { o.Add(whole); return o; }
         if (parts.Count == 0) { o.Add(new Act("ask", text)); return o; }

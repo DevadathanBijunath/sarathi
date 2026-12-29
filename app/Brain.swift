@@ -60,12 +60,19 @@ enum AppleAI {
     static var patience = 12.0   // seconds; the tests allow more, so a busy Mac doesn't change the score
     /// Returns after `seconds` even if the work ignores being cancelled.
     static func limited<T>(_ seconds: Double, _ work: @escaping () async throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { c in
-            let lock = NSLock(); var over = false
-            func end(_ r: Result<T, Error>) { lock.lock(); defer { lock.unlock() }; if !over { over = true; c.resume(with: r) } }
-            let t = Task.detached { do { end(.success(try await work())) } catch { end(.failure(error)) } }
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { end(.failure(TooSlow())); t.cancel() }
-        }
+        let once = Once<T>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { c in
+                once.begin(c) { Task.detached { do { once.end(.success(try await work())) } catch { once.end(.failure(error)) } } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { once.end(.failure(TooSlow())) }
+            }
+        } onCancel: { once.end(.failure(CancellationError())) }
+    }
+    /// Picks one of the options and nothing else.
+    static func choose(_ rules: String, _ shown: [(String, String)], _ text: String, _ options: [String]) async -> String? {
+        if await Big.shared.soon(max(wait, 8)), let a = try? await limited(20, { try await Big.shared.pick(rules, shown, text, options) }) { return a }
+        guard SystemLanguageModel.default.availability == .available else { return nil }
+        return try? await ask(rules + "\nExamples:\n" + shown.map { "\($0.0) -> \($0.1)" }.joined(separator: "\n"), text, [.init(name: "page", schema: DynamicGenerationSchema(name: "Page", anyOf: options))]).value(String.self, forProperty: "page")
     }
     /// Nil means it's a question to answer in words.
     static func pick(_ text: String, context: String) async throws -> Act? {
@@ -159,8 +166,9 @@ final class Brain: ObservableObject {
     @Published var looking = false
     private var memory = ""   // said first when an answer didn't come from the web
     @Published var hearing: String?   // what you're saying right now, or nil when I'm not listening
-    @Published var thinking = false { didSet { if oldValue, !thinking, let w = waiting { waiting = nil; DispatchQueue.main.async { self.submit(w, spoken: true) } } } }
-    private var waiting: String?, spoken = false, start = 0   // what you said while I was still writing the last answer
+    @Published var thinking = false { didSet { if oldValue, !thinking, let w = waiting { waiting = nil; DispatchQueue.main.async { self.submit(w.0, spoken: w.1) } } } }
+    private var job: Task<Void, Never>?, turn = 0
+    private var waiting: (String, Bool)?, spoken = false, start = 0   // what you said while I was still writing the last answer
     /// Speaks the answer as it's being written, one sentence at a time.
     private func live() { if thinking, Voice.on || Voice.trace != nil, tongue == nil, start <= lines.count { Voice.follow(lines[start...].filter { !$0.me }.map(\.text).joined(separator: "\n"), done: false) } }
     let store: Store, life: Life
@@ -235,14 +243,34 @@ final class Brain: ObservableObject {
     private var tongue: String?   // the language you asked in, when it wasn't English
     /// Something to say that isn't an answer, like a recording that has finished saving.
     func tell(_ t: String) { lines.append(Line(me: false, text: t)); say?(t) }
+    /// Leaves the answer it was working on, because you asked for something else.
+    private func drop() { turn += 1; MainActor.assumeIsolated { pilot?.stop("I stopped.") }; job?.cancel(); job = nil; thinking = false }
+    /// Things to do, not to think about: these happen straight away, even while an answer is still being written.
+    private func quick(_ t: String) -> Bool {
+        if case let j? = MainActor.assumeIsolated({ Link.shared.exists ? Where.parse(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here = j { return false }; return true }
+        let p = Rules.parts(t); return !p.isEmpty && p.allSatisfy { switch Rules.parse($0) { case nil, .clear?, .chat?: false; case .mac(let k, _, _)?: !Brain.slow.contains(k) && !["routine", "power", "closeall"].contains(k); default: true } }
+    }
+    private func side(_ t: String) {
+        lines.append(Line(me: true, text: t))
+        Task { @MainActor in
+            var r = ""
+            if Link.shared.exists, let j = Where.said(t, Link.shared.devices.filter(\.here), me: Link.shared.me) { r = await self.far(j) } else { r = Rules.parts(t).compactMap { Rules.parse($0) }.map { self.perform($0) }.filter { !$0.isEmpty }.joined(separator: "\n") }
+            if !r.isEmpty { self.lines.append(Line(me: false, text: r)); self.say?(r); Past.add(t, r) }
+        }
+    }
     func submit(_ raw: String, asked: String? = nil, spoken: Bool = false) {
         var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty { return }; if thinking { if spoken { waiting = t }; return }; self.spoken = spoken
+        if t.isEmpty { return }
+        if thinking || Voice.talking, t.range(of: "(?i)^(?:please )?(?:stop|cancel|wait|enough|quiet|be quiet|shut up|never ?mind|forget it|stop (?:it|that|talking))[.!]?$", options: .regularExpression) != nil {
+            waiting = nil; Voice.next(); lines.append(Line(me: true, text: t)); lines.append(Line(me: false, text: "Stopped.")); if thinking { drop() }; return
+        }
+        if thinking { if quick(t) { side(t) } else { waiting = (t, spoken); if MainActor.assumeIsolated({ pilot?.running != true }) { drop() } }; return }; self.spoken = spoken
         if asked == nil { tongue = Tongue.of(t) }
         if asked == nil, let l = tongue {
             thinking = true
-            Task { @MainActor in
-                let e = await Tongue.english(t, l); thinking = false
+            let mine = turn
+            job = Task { @MainActor in
+                let e = await Tongue.english(t, l); if mine != turn { return }; thinking = false
                 if let e { submit(e, asked: t, spoken: spoken) } else { tongue = nil; lines.append(Line(me: true, text: t)); lines.append(Line(me: false, text: Tongue.missing(l))) }
             }
             return
@@ -263,20 +291,22 @@ final class Brain: ObservableObject {
         if case .mac("routine", _, _)? = Rules.parse(t) {} else if Control.parse(t) == nil, let pilot, PilotRules.wants(t, known: { Rules.parse($0) != nil }) {
             if !Pilot.on { if Rules.parse(t) == nil, PilotRules.steps(t).first.map({ if case .open = $0 { false } else { true } }) == true { lines.append(Line(me: false, text: "I can do that in Pilot mode, where I press buttons in other apps for you. To turn it on, type: pilot mode on")); return } }
             else {
-                thinking = true
+                thinking = true; let mine = turn
                 Task { @MainActor in
                     let r = Pilot.allowed ? await pilot.run(PilotRules.steps(t)) : Pilot.needs; if !Pilot.allowed { Pilot.askPermission() }
-                    lines.append(Line(me: false, text: r)); thinking = false; Past.add(said, r); say?(r); aloud(start)
+                    lines.append(Line(me: false, text: r)); if mine != turn { return }; thinking = false; Past.add(said, r); say?(r); aloud(start)
                 }
                 return
             }
         }
         thinking = true
         if spoken, Voice.on, tongue == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if self.thinking, self.start == start { Voice.filler() } } }
-        Task { @MainActor in
+        let mine = turn
+        job = Task { @MainActor in
             do {
                 if Rules.parse(t) == nil, let w = await Past.whole(t) { t = w }
-                for p in try await Brain.plan(t) {
+                for p in try await Knack.plan(t) {
+                    try Task.checkCancellation()
                     switch p {
                     case .act(.mac(let k, let x, _)) where Brain.slow.contains(k): if !["weather", "brief", "status"].contains(k) { quietly = true }; lines.append(Line(me: false, text: await more(k, x)))
                     case .act(let a): let r = perform(a); if !r.isEmpty { lines.append(Line(me: false, text: r)) }
@@ -290,9 +320,10 @@ final class Brain: ObservableObject {
                     }
                 }
             } catch {
+                if mine != turn { return }   // you moved on, so there is nothing to apologise for
                 lines.append(Line(me: false, text: (error as? Problem)?.why ?? (error is AppleAI.Unsure ? "I'm not sure what you mean. Try saying it another way, or type help." : error is AppleAI.TooSlow ? "Apple's AI is taking too long, probably because the Mac is busy. Try again in a moment." : "Apple's AI couldn't answer that one. Try saying it another way, or type help.")))
             }
-            await Task.yield(); thinking = false
+            await Task.yield(); if mine != turn { return }; thinking = false
             if start <= lines.count, !lines.isEmpty { Past.add(said, quietly ? "" : lines[start...].filter { !$0.me }.map(\.text).joined(separator: "\n")) }
             aloud(start)
         }
@@ -300,7 +331,7 @@ final class Brain: ObservableObject {
     // MARK: your other devices
 
     private var pending: (() async -> String)?
-    private func slowly(_ said: String, _ start: Int, _ f: @escaping () async -> String) { thinking = true; Task { @MainActor in let r = await f(); lines.append(Line(me: false, text: r)); thinking = false; Past.add(said, r); say?(r); aloud(start) } }
+    private func slowly(_ said: String, _ start: Int, _ f: @escaping () async -> String) { thinking = true; let mine = turn; job = Task { @MainActor in let r = await f(); lines.append(Line(me: false, text: r)); Past.add(said, r); say?(r); if mine != turn { return }; thinking = false; aloud(start) } }
     @MainActor func far(_ j: Where.Job) async -> String {
         let l = Link.shared; @MainActor func d(_ i: String) -> Member? { l.devices.first { $0.id == i } }
         switch j {
@@ -324,7 +355,7 @@ final class Brain: ObservableObject {
         if let x = Extras.recall(t, life.s.memories ?? []) { return ("You told me: “\(x)”.", false) }
         do {
             var out: [String] = []
-            for p in try await Brain.plan(t) {
+            for p in try await Knack.plan(t) {
                 switch p {
                 case .question(let q): var s = ""; if let why = AppleAI.problem { s = why } else { try await AppleAI.limited(60) { try await AppleAI.answer(q, before: "") { s = $0 } } }; out.append(s)
                 case .act(let a):
@@ -432,6 +463,7 @@ final class Brain: ObservableObject {
 
     func perform(_ a: Act) -> String {
         switch a {
+        case .mac("knack", let x, _): return Knack.go(x)
         case .help: return Brain.help
         case .clear: lines = []; Past.fresh(); return ""
         case .focus(let m, let t): life.focus(m, t); return "Focus on for \(life.s.length) minutes\(t.isEmpty ? "" : ": \(t)")."

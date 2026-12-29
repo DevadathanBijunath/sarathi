@@ -38,29 +38,50 @@ public class Body extends Service implements Link.Host {
 
     // --- your words
     void submit(String text, boolean spoken) {
-        aloud = spoken; add("me", text); work(true); live = null; spokenTo = 0;
-        new Thread(() -> { String r; try { r = answer(text.trim()); } catch (RuntimeException e) { r = "That didn't work."; } String x = r; if (live != null) { live[1] = x; live = null; } else add("it", x); work(false); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(x, Genie.HAPPY); if (spoken) main.post(() -> say2(x)); }).start();
+        if (running.get() > 0 && text.trim().matches("(?i)(?:please )?(?:stop|cancel|wait|enough|quiet|be quiet|shut up|never ?mind|forget it|stop (?:it|that|talking))[.!]?")) { Turn t = newest; if (t != null) { t.over = true; running.set(0); } Big.of(this).drop(); voice.stop(); add("me", text); add("it", "Stopped."); work(false); return; }
+        Turn n = new Turn(), was = newest; n.aloud = spoken; newest = n; if (was != null) was.aloud = false; add("me", text); running.incrementAndGet(); work(true);
+        new Thread(() -> {
+            mine.set(n); String r; try { r = answer(text.trim()); } catch (RuntimeException e) { r = "That didn't work."; } String x = r;
+            if (n.over) { if (n.live != null) changed(); return; }   // you stopped it, or asked something else
+            if (n.live != null) n.live[1] = x; else if (n.did != null) add("it", x, n.did); else add("it", x); if (running.updateAndGet(k -> Math.max(0, k - 1)) == 0) work(false); else changed(); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(x, Genie.HAPPY); if (n.aloud) main.post(() -> say2(n, x));
+        }).start();
     }
-    private volatile String[] live; private volatile int spokenTo; private long drawn;
+    /** One thing you asked. Several can be going at once, so each keeps its own answer. */
+    private static class Turn { volatile String[] live; volatile String did; volatile int spokenTo; volatile boolean aloud, over, thinking; long drawn; }
+    private volatile Turn newest, thinker; private final ThreadLocal<Turn> mine = ThreadLocal.withInitial(Turn::new); private final java.util.concurrent.atomic.AtomicInteger running = new java.util.concurrent.atomic.AtomicInteger();
+    /** Asks the AI. A newer question takes over from the one before it. Things that don't need the AI happen straight away, beside it. */
+    private String think(Big big, String q) {
+        Turn t = mine.get(); synchronized (this) { Turn o = thinker; if (o != null && o != t && o.thinking) { o.over = true; if (o.live != null) o.live[1] += "\u2026"; running.updateAndGet(k -> Math.max(0, k - 1)); big.drop(); } thinker = t; t.thinking = true; }
+        try { String a = big.ask(before(), q, this::soFar); return t.over ? "" : a; } finally { t.thinking = false; }
+    }
     /** Shows an answer as it's being written, and says each sentence as soon as it's finished. */
     private void soFar(String t) {
-        if (live == null) { live = new String[]{"it", t}; chat.add(live); } else live[1] = t; long now = SystemClock.elapsedRealtime(); if (now - drawn > 250) { drawn = now; main.post(changed); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(t, Genie.WORK); }
-        if (aloud) { int e = Rules.sentence(t, spokenTo); if (e > spokenTo) { String s = t.substring(spokenTo, e).trim(); boolean first = spokenTo == 0; spokenTo = e; main.post(() -> voice.speak(s, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, "part")); } }
+        Turn n = mine.get(); if (n.over) return; if (n.live == null) { n.live = new String[]{"it", t}; chat.add(n.live); } else n.live[1] = t; long now = SystemClock.elapsedRealtime(); if (now - n.drawn > 250) { n.drawn = now; main.post(changed); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(t, Genie.WORK); }
+        if (n.aloud) { int e = Rules.sentence(t, n.spokenTo); if (e > n.spokenTo) { String s = t.substring(n.spokenTo, e).trim(); boolean first = n.spokenTo == 0; n.spokenTo = e; main.post(() -> voice.speak(s, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, "part")); } }
     }
     private static final long TALK = 10 * 60_000; private long asked;
     /** The last few things you said to each other, if it's the same talk. */
     private List<String[]> before() { List<String[]> o = new ArrayList<>(); long now = SystemClock.elapsedRealtime(); if (asked > 0 && now - asked < TALK) synchronized (chat) { int n = chat.size() - 1; for (int i = Math.max(0, n - 6); i < n; i++) o.add(chat.get(i)); } while (!o.isEmpty() && !o.get(0)[0].equals("me")) o.remove(0); asked = now; return o; }
     boolean working; private void work(boolean b) { working = b; changed(); Hands h = Hands.it; if (b && h != null && Main.showing == null) h.show("\u2026", Genie.WORK); }
-    private void add(String who, String t) { chat.add(new String[]{who, t}); while (chat.size() > 60) chat.remove(0); changed(); }
-    private void say2(String t) { int k = Math.min(spokenTo, t.length()); boolean more = k > 0; String rest = Link.cut(t.substring(k).trim(), 600); if (voice.speak(rest.isEmpty() ? " " : rest, more ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH, null, "x") != TextToSpeech.SUCCESS) wake(); }
+    private void add(String... l) { chat.add(l); while (chat.size() > 60) chat.remove(0); changed(); }
+    private void say2(Turn n, String t) { int k = Math.min(n.spokenTo, t.length()); boolean more = k > 0; String rest = Link.cut(t.substring(k).trim(), 600); if (voice.speak(rest.isEmpty() ? " " : rest, more ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH, null, "x") != TextToSpeech.SUCCESS) wake(); }
     @SuppressWarnings("unchecked") private String answer(String t) {
         Supplier<String> p = pending; pending = null; if (p != null) { if (t.matches("(?i)(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b.*")) return p.get(); if (t.matches("(?i)(?:no|nope|don't|cancel|stop|never ?mind)\\b.*")) return "OK, I left it."; }
-        Link l = Link.one; if (l.exists()) { Where.Job j = Where.said(t, l.here(), l.me); if (j != null && j.kind.equals("here")) t = j.text; else if (j != null) { Supplier<String>[] s = new Supplier[1]; String r = l.far(j, this, s); pending = s[0]; return r; } }
-        String q = t; Link.Reply r = doer.handle(q, false, true); if (r != null) { if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
-        Big big = Big.of(this); boolean fresh = Rules.fresh(q); if (!fresh && big.soon(25)) { String a = big.ask(before(), q, this::soFar); if (a != null) return a; }
+        Link l = Link.one; if (l.exists()) { Where.Job j = Where.said(t, l.here(), l.me); if (j != null && j.kind.equals("here")) t = j.text; else if (j != null) return away(j, t); }
+        String q = t; Link.Reply r = doer.handle(q, false, true); if (r != null) { mine.get().did = q; if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
+        Big big = Big.of(this); boolean fresh = Rules.fresh(q); if (!fresh && big.soon(40)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
         for (String k : new String[]{"mac", "windows"}) for (Member d : l.others()) if (d.kind.equals(k) && l.online(d.id)) { Link.Reply x = l.tell(d, q, false); if (x.ask) { pending = () -> l.tell(d, q, true).text; return x.text + " Say yes to go ahead."; } return x.text; }   // your computer has the bigger brain
-        if (fresh && big.soon(25) && !Rules.today(q)) { String a = big.ask(before(), q, this::soFar); if (a != null) return a; }
+        if (fresh && big.soon(40) && !Rules.today(q)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
         return doer.handle("google " + q, false, true).text + (big.ready() || fresh ? "" : big.fits() ? " For real answers, get the AI in Set up." : " For real answers, join me to your computer.");
+    }
+
+    /** Does it on another device. The genie flies there, and comes back with the answer. */
+    @SuppressWarnings("unchecked") private String away(Where.Job j, String said) { mine.get().did = said; Link l = Link.one; boolean fly = !j.kind.equals("list") && (j.kind.equals("all") ? !l.others().isEmpty() : j.a != null && l.online(j.a) || j.b != null && l.online(j.b)); if (fly) Fx.leave(); Supplier<String>[] s = new Supplier[1]; long t = SystemClock.elapsedRealtime(); String r = l.far(j, this, s); if (fly && SystemClock.elapsedRealtime() - t > 1000) Fx.arrive(); pending = s[0]; return r; }
+    /** What the AI made of it: an answer, or a command in your own words, which goes through the same rules and the same questions as if you'd said it that way. */
+    private String act(String a, String q) {
+        if (!Rules.maybe(a)) return a; String k = Rules.command(a, q); if (k == null) return "I didn't catch that. Try saying it a shorter way."; Link l = Link.one; Where.Job j = l.exists() ? Where.parse(k, l.here(), l.me) : null; String what = j == null ? k : j.text;
+        if (j == null || j.kind.matches("say|here|all")) { if (!Rules.yours(what, q)) return j != null && j.kind.equals("say") && Rules.has(what, "^(?:open|play|search|pause|mute|close)\\b") && Rules.yours("open " + what.replaceFirst("^\\w+ ?", ""), q) ? away(j, k) : "I'm not sure what you want me to do. Try saying it a shorter way."; }
+        if (j != null && !j.kind.equals("here")) return away(j, k); Link.Reply r = doer.handle(what, false, true); if (r == null) return "I can't do that one yet."; mine.get().did = what; if (r.ask) { pending = () -> doer.handle(what, true, true).text; return r.text + " Say yes to go ahead."; } return r.text;
     }
 
     // --- listening
@@ -70,16 +91,16 @@ public class Body extends Service implements Link.Host {
         wakeThread = new Thread(() -> { AudioRecord a = null; boolean called = false; try { if (old != null) old.join(2000); if (prefs().getBoolean("always", false)) lock.acquire(); Wake w = new Wake(getAssets()::open); a = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000); a.startRecording(); short[] b = new short[1280]; while (wakeOn && !called) { int n = a.read(b, 0, b.length); if (n <= 0) break; called = w.add(b, n); } } catch (Exception e) { android.util.Log.w("sarathi", "wake", e); } finally { if (a != null) a.release(); if (lock.isHeld()) lock.release(); wakeOn = false; } if (called) main.post(this::listen); }); wakeThread.start();
     }
     void listen() {
-        if (listening) return; if (!mic() || !SpeechRecognizer.isRecognitionAvailable(this)) { add("it", mic() ? "This phone has no speech recognition. Type to me instead." : "Allow the microphone in Set up first."); return; } listening = true; wakeOn = false; Big.of(this).warm(); heard = ""; if (voice != null) voice.stop(); changed(); Hands h = Hands.it; if (h != null && Main.showing == null) h.show("I'm listening\u2026", Genie.LISTEN);
+        if (listening) return; if (!mic() || !SpeechRecognizer.isRecognitionAvailable(this)) { add("it", mic() ? "This phone has no speech recognition. Type to me instead." : "Allow the microphone in Set up first."); return; } listening = true; wakeOn = false; Big.of(this).warm(); heard = ""; if (voice != null) voice.stop(); changed(); Hands h = Hands.it; Fx.glow(); if (h != null && Main.showing == null) h.show("I'm listening\u2026", Genie.LISTEN);
         if (ear == null) { ear = SpeechRecognizer.createSpeechRecognizer(this); ear.setRecognitionListener(new RecognitionListener() {
-            private String first(Bundle b) { ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); return l == null || l.isEmpty() ? "" : l.get(0); } private void done(String t) { listening = false; heard = ""; Hands h = Hands.it; if (t.trim().isEmpty()) { if (h != null) h.hide(); changed(); wake(); } else submit(t, true); }
-            @Override public void onResults(Bundle b) { done(first(b)); } @Override public void onPartialResults(Bundle b) { heard = first(b); changed(); Hands h = Hands.it; if (h != null && Main.showing == null && !heard.isEmpty()) h.show(heard, Genie.LISTEN); } @Override public void onError(int e) { done(""); } @Override public void onReadyForSpeech(Bundle b) { } @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float f) { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { } }); }
+            private String first(Bundle b) { ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); return l == null || l.isEmpty() ? "" : l.get(0); } private void done(String t) { Fx.dark(); listening = false; heard = ""; Hands h = Hands.it; if (t.trim().isEmpty()) { if (h != null) h.hide(); changed(); wake(); } else submit(t, true); }
+            @Override public void onResults(Bundle b) { done(first(b)); } @Override public void onPartialResults(Bundle b) { heard = first(b); changed(); Hands h = Hands.it; if (h != null && Main.showing == null && !heard.isEmpty()) h.show(heard, Genie.LISTEN); } @Override public void onError(int e) { done(""); } @Override public void onReadyForSpeech(Bundle b) { } @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float f) { Fx.loud(f); } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { } }); }
         main.postDelayed(() -> { if (listening) ear.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN").putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)); }, 150);
     }
     void stopListening() { if (listening && ear != null) ear.stopListening(); }
 
     // --- what your other devices can ask for
-    @Override public Link.Reply handle(String t, boolean sure) { Link.Reply r = doer.handle(t, sure, false); if (r == null) return new Link.Reply("I can't do that on the phone yet.", false); if (!r.ask) { add("it", "Your computer asked: " + Link.cut(t, 80)); if (Main.showing == null) note("Your computer asked: " + Link.cut(t, 80), new Intent(this, Main.class), "on"); } return r; }
+    @Override public Link.Reply handle(String t, boolean sure) { if (!Rules.has(t, "screen|picture|photo|\\block\\b")) Fx.arrive(); Link.Reply r = doer.handle(t, sure, false); if (r == null) return new Link.Reply("I can't do that on the phone yet.", false); if (!r.ask) { add("it", "Your computer asked: " + Link.cut(t, 80)); if (Main.showing == null) note("Your computer asked: " + Link.cut(t, 80), new Intent(this, Main.class), "on"); } return r; }
     @Override public void arrived(File f, String name, Member d, boolean show) { try { boolean pic = name.toLowerCase(Locale.ROOT).matches(".*\\.(?:png|jpe?g|webp|gif|heic)"); Uri u = doer.save(f, name, pic); String s = show ? "Here's " + d.name + "'s screen." : name + " arrived from " + d.name + ". It's in " + (pic ? "Pictures" : "Downloads") + ", Sarathi."; chat.add(pic ? new String[]{"it", s, u.toString()} : new String[]{"it", s}); changed(); note(s, new Intent(Intent.ACTION_VIEW).setDataAndType(u, getContentResolver().getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (java.io.IOException | RuntimeException e) { say("I couldn't save " + name + "."); } finally { f.delete(); } }
     @Override public void say(String s) { add("it", s); if (Main.showing == null) note(s, new Intent(this, Main.class)); }
     private void note(String s, Intent i) { note(s, i, "say"); }

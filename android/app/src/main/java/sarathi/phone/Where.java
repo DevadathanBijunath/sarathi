@@ -34,11 +34,14 @@ class Where {
         if ((g = m(t, "(lock|mute|unmute|restart|shut ?down|sleep) " + any)) != null) return to(id.apply(g[2]), g[1].equalsIgnoreCase("lock") ? "lock my screen" : g[1], me);
         if ((g = m(t, "(?:what's|whats|what is|how's|how is|check|show me)(?: the| my)?(?: battery)(?: level| percentage| charge)? (?:on|of|in|for|left on) " + any)) != null || (g = m(t, "(?:what's|whats|what is|how's|check) " + any + " battery(?: level| percentage)?")) != null || (g = m(t, "how much battery (?:does|is left on|is on) " + any + "(?: have(?: left)?)?")) != null) return to(id.apply(g[1]), "battery", me);
         if ((g = m(t, "(?:on|in) (?:" + every + "),? (.+)")) != null || (g = m(t, "(.+) on (?:" + every + ")")) != null) return new Job("all", null, null, g[1]);
-        String doing = "(?:do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))";   // "open Chrome in my MacBook and search for cats"
+        if ((g = m(t, "((?:open |launch |start )?(?:ms |microsoft )?paint)(?: app)?,? (?:in|on) " + any + ",?((?: and| then)+ .+)")) != null) return to(id.apply(g[2]), g[1] + g[3], me);   // "open Paint in Windows and draw a house"
+        String doing = "(?:draw|sketch|doodle|do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))";   // "open Chrome in my MacBook and search for cats"
         if ((g = m(t, "(" + doing + " .+?),? " + inside + " ?" + any + ",? ((?:and|then) .+)")) != null && m(g[3], ".+ " + inside + " ?" + any) == null) return to(id.apply(g[2]), g[1] + " " + g[3], me);
         if ((g = m(t, "(" + doing + " .+?),? " + inside + " ?" + any)) != null) return to(id.apply(g[2]), g[1], me);
         if ((g = m(t, "(?:on|in) " + any + "[,:]? (.+)")) != null || (g = m(t, "(?:tell|ask|get|make|have) " + any + " to (.+)")) != null) return to(id.apply(g[1]), g[2], me);
-        if ((g = m(t, "(.+?),? (?:on|from) " + any)) != null && g[1].split(" ").length < 40) return to(id.apply(g[2]), g[1], me); return null;
+        if ((g = m(t, "(.+?),? (?:on|from) " + any)) != null && g[1].split(" ").length < 40) return to(id.apply(g[2]), g[1], me);
+        // Only the Windows app can draw, in Paint.
+        for (Member d : devices) if (d.kind.equals("windows") && m(t, "(?:open |launch |start )(?:ms |microsoft )?paint\\b.*|(?:draw|sketch|doodle) (?!(?:up|out|on|from|attention|it|that|this|conclusions?|a conclusion|the (?:curtains|line))\\b).+") != null) return to(d.id, t, me); return null;
     }
     private static Job to(String i, String s, String me) { return i.equals(me) ? new Job("here", i, null, s) : new Job("say", i, null, s); }
     static String[] m(String t, String p) { Matcher m = Pattern.compile(p, Pattern.CASE_INSENSITIVE).matcher(t); if (!m.matches()) return null; String[] g = new String[m.groupCount() + 1]; for (int n = 0; n < g.length; n++) g[n] = m.group(n) == null ? "" : m.group(n); return g; }

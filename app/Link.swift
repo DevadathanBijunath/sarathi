@@ -343,12 +343,15 @@ enum Where {
         if let x = m("(lock|mute|unmute|restart|shut ?down|sleep) \(any)"), let a = id(x[2]) { return to(a, x[1].lowercased() == "lock" ? "lock my screen" : x[1]) }
         if let x = m("(?:what's|whats|what is|how's|how is|check|show me)(?: the| my)?(?: battery)(?: level| percentage| charge)? (?:on|of|in|for|left on) \(any)") ?? m("(?:what's|whats|what is|how's|check) \(any) battery(?: level| percentage)?") ?? m("how much battery (?:does|is left on|is on) \(any)(?: have(?: left)?)?"), let a = id(x[1]) { return to(a, "battery") }
         if let x = m("(?:on|in) (?:\(every)),? (.+)") ?? m("(.+) on (?:\(every))") { return .all(x[1]) }
-        let doing = "(?:do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))"   // "open Chrome in my MacBook and search for cats"
+        if let x = m("((?:open |launch |start )?(?:ms |microsoft )?paint)(?: app)?,? (?:in|on) \(any),?((?: and| then)+ .+)"), let a = id(x[2]) { return to(a, x[1] + x[3]) }   // "open Paint in Windows and draw a house"
+        let doing = "(?:draw|sketch|doodle|do|open|launch|start|close|quit|play|pause|resume|search|google|look up|type|write|turn|set|go to|make|create|run|read|skip|switch|increase|decrease|scroll|show|find)\\b", inside = "(?:on|from|using|in (?=(?:the|my|your|this) ))"   // "open Chrome in my MacBook and search for cats"
         if let x = m("(\(doing) .+?),? \(inside) ?\(any),? ((?:and|then) .+)"), let a = id(x[2]), x[3].range(of: "^.+ \(inside) ?\(any)$", options: [.regularExpression, .caseInsensitive]) == nil { return to(a, x[1] + " " + x[3]) }
         if let x = m("(\(doing) .+?),? \(inside) ?\(any)"), let a = id(x[2]) { return to(a, x[1]) }
         if let x = m("(?:on|in) \(any)[,:]? (.+)"), let a = id(x[1]) { return to(a, x[2]) }
         if let x = m("(?:tell|ask|get|make|have) \(any) to (.+)"), let a = id(x[1]) { return to(a, x[2]) }
         if let x = m("(.+?),? (?:on|from) \(any)"), let a = id(x[2]), x[1].split(separator: " ").count < 40 { return to(a, x[1]) }
+        // Only the Windows app can draw, in Paint.
+        if let w = devices.first(where: { $0.kind == "windows" }), m("(?:open |launch |start )(?:ms |microsoft )?paint\\b.*|(?:draw|sketch|doodle) (?!(?:up|out|on|from|attention|it|that|this|conclusions?|a conclusion|the (?:curtains|line))\\b).+") != nil { return to(w.id, t) }
         return nil
     }
     private static func clean(_ s: String) -> String { let x = s.trimmingCharacters(in: .whitespaces); return x.range(of: "(?i)^(?:the |my )?clipboard$", options: .regularExpression) != nil ? x : x.replacingOccurrences(of: "(?i)^(?:the |my |a )?(?:files? (?:called |named )?)?", with: "", options: .regularExpression) }

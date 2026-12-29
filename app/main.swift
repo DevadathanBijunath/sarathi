@@ -324,6 +324,19 @@ if let i = CommandLine.arguments.firstIndex(of: "--do") {   // really does these
     DispatchQueue.main.asyncAfter(deadline: .now() + Double(CommandLine.arguments.count - i) * 4 + 3) { exit(0) }
     NSApplication.shared.run()
 }
+if let i = CommandLine.arguments.firstIndex(of: "--knack"), CommandLine.arguments.count > i + 1 {   // --knack tests/settings.txt: which page each request leads to. Nothing is opened.
+    let f = CommandLine.arguments[i + 1]
+    Task {
+        var ok = 0, all = 0; let t0 = Date(); for l in (try? String(contentsOfFile: f, encoding: .utf8))?.components(separatedBy: "\n") ?? [] where l.hasPrefix("m ") {
+            let p = String(l.dropFirst(2)).components(separatedBy: " => "); guard p.count == 2 else { continue }; all += 1
+            var g = Knack.quick(p[0]) ?? "sure"; if g == "sure", Knack.wonders(p[0]) { g = await Knack.find(p[0]) ?? "none" }
+            if g == "sure" { g = "sure: " + ((try? await Brain.plan(p[0])) ?? []).map { if case .act(let a) = $0 { a.key } else { "ask" } }.joined(separator: " ; ") }
+            if p[1].components(separatedBy: "/").contains(g) { ok += 1 } else { print("MISS", p[0], "->", g, "  want", p[1]) }
+        }
+        print("\(ok)/\(all) right, \(String(format: "%.1f", Date().timeIntervalSince(t0) / Double(max(1, all))))s each"); Big.shared.stop(); exit(0)
+    }
+    dispatchMain()
+}
 if let i = CommandLine.arguments.firstIndex(of: "--eval"), CommandLine.arguments.count > i + 1 {
     let f = CommandLine.arguments[i + 1]; Rules.clock = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: Date())
     Task { await evaluate(f); exit(0) }

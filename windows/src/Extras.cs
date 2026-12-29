@@ -93,7 +93,7 @@ public static class Extras {
     }
 
     // --- the ones that take a moment. Run away from the window's own thread.
-    public static bool Slow(Act a, Life life) { return a.Skill == "diary" || a.Skill == "mail" || a.Skill == "brief" || a.Skill == "clip" || a.Skill == "clipsum" || a.Skill == "screen" || a.Skill == "look" || a.Skill == "status" || a.Skill == "weather" && life.S.Web; }
+    public static bool Slow(Act a, Life life) { return a.Skill == "draw" || a.Skill == "knack" || a.Skill == "diary" || a.Skill == "mail" || a.Skill == "brief" || a.Skill == "clip" || a.Skill == "clipsum" || a.Skill == "screen" || a.Skill == "look" || a.Skill == "status" || a.Skill == "weather" && life.S.Web; }
     /// What's needed from the window's own thread, before the work starts.
     public static string Clip() {
         try { var d = Clipboard.GetDataObject(); if (d != null && (d.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing") || d.GetDataPresent("Clipboard Viewer Ignore"))) return null; return Clipboard.ContainsText() ? Clipboard.GetText().Trim() : ""; } catch (ExternalException) { return ""; }
@@ -101,6 +101,8 @@ public static class Extras {
     static string Cut(string s, int n) { return s.Length > n ? s.Substring(0, n) + "\u2026" : s; }
     static string Help(string job, string title, string words) { if (!Ai.Ready) return null; try { return Ai.Ask(job, s => { }, new List<Note> { new Note { Title = title, Text = Cut(words, 3500) } }); } catch (Exception) { return null; } }
     public static string Work(Act a, Life life, string clip) {
+        if (a.Skill == "knack") return Knack.Do(a.Text);
+        if (a.Skill == "draw") { Desk.Aside(true); Draw.Hide(true); try { return Draw.Do(a.Text, Draw.Say); } finally { Draw.Hide(false); } }
         string x = a.Text; var S = life.S;
         switch (a.Skill) {
             case "weather": { string p = x == "" ? S.City : x; return p == "" ? "Which city? Tell me once, like: I live in Kochi" : Sky(p); }

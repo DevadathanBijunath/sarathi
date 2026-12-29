@@ -11,12 +11,12 @@ public class Genie extends View {
     static final int COLOR = 0xFF8C6BE0, SKIN = 0xFFC3B2EF, INK = 0xFF241C1F, GOLD = 0xFFF7C43D, RED = 0xFFDB3852, TEAL = 0xFF1A9E99, BLUSH = 0xFFFF859E;
     Genie(Context c) { super(c); }
     void mood(int m) { mood = m; since = SystemClock.uptimeMillis(); invalidate(); }
-    private interface Add { void r(double x, double y, double w, double h, int c); }
+    interface Add { void r(double x, double y, double w, double h, int c); }
     @Override protected void onDraw(Canvas c) {
         double t = SystemClock.uptimeMillis() / 1000.0; if (mood == HAPPY && SystemClock.uptimeMillis() - since > 1800) mood = STAND; float s = Math.min(getWidth() / 16f, getHeight() / 18f), ox = (getWidth() - 16 * s) / 2, oy = (getHeight() - 18 * s) / 2 + 1.8f * s;
         paint((x, y, w, h, col) -> { p.setColor(col); c.drawRect((float) (ox + x * s), (float) (oy + y * s), (float) (ox + (x + w) * s + .3), (float) (oy + (y + h) * s + .3), p); }, t, mood); if (isShown()) postInvalidateDelayed(33);
     }
-    private static void paint(Add a, double t, int mood) {
+    static void paint(Add a, double t, int mood) {
         double b = Math.sin(t * 2.6) * .5 - .5, ly = 9.4, ry = 9.4; boolean lu = false, ru = false; int step = (int) (t * 8);
         if (mood == HAPPY) { b = -Math.abs(Math.sin(t * 6)) * 1.5; lu = ru = true; ly = ry = 8.6; } if (mood == LISTEN) { ru = true; ry = 8.4; } if (mood == WORK) { ly = step % 2 == 0 ? 9 : 9.5; ry = step % 2 == 0 ? 9.5 : 9; }
         double w = Math.sin(t * 3) * .5; a.r(5.2, 12 + b, 5.6, 1, SKIN); a.r(6 + w * .3, 13 + b, 4, .9, SKIN); a.r(7 + w * .6, 13.9 + b, 2.4, .8, SKIN); a.r(8 + w, 14.7 + b, 2, .7, SKIN); a.r(9.8 + w, 14 + b, .8, .9, SKIN);

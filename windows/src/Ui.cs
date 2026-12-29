@@ -182,11 +182,12 @@ public class Main : Form {
     // --- your other devices
     volatile Func<string> pending; string joinState = ""; Member dropping; bool joining, leaving;
     void Slowly(Func<string> f) {
-        asking = pet.Thinking = true; string q = said; new Thread(() => { string r; try { r = f(); } catch (Exception e) { r = "That didn't work: " + e.Message; } On(() => { asking = pet.Thinking = false; said = q; Reply(r); if (waiting != null) { string n = waiting; waiting = null; Submit(n, true); } }); }) { IsBackground = true }.Start();
+        asking = pet.Thinking = true; string q = said; new Thread(() => { string r; try { r = f(); } catch (Exception e) { r = "That didn't work: " + e.Message; } On(() => { asking = pet.Thinking = false; said = q; Reply(r); if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); } }); }) { IsBackground = true }.Start();
     }
     public void StartLink() {
         var l = Link.One; Func<Func<string>, string> ui = f => (string)Invoke(f); l.Say = s => On(() => { Bubble(s, false); pet.Tell(s); }); l.Changed = () => On(() => { if (tab == "Setup" && !joining) Build(); }); l.SetClip = s => ui(() => { if (s != "") Clipboard.SetText(s); return ""; }); l.GetClip = () => ui(() => Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList()[0] : Extras.Clip()); l.Picture = () => Desk.Grab();
         l.Arrived = (f, d, show) => On(() => { string s = show ? "Here's " + d.name + "'s screen." : System.IO.Path.GetFileName(f) + " arrived from " + d.name + ". It's in Downloads, Sarathi."; Bubble(s, false); pet.Tell(s); System.Diagnostics.Process.Start(show && f.ToLower().EndsWith(".png") ? f : "explorer.exe", show && f.ToLower().EndsWith(".png") ? "" : "/select,\"" + f + "\""); });
+        Draw.Hide = h => ui(() => { pet.Visible = !h && life.S.Visible; return ""; }); Draw.Say = s => On(() => Bubble(s, false));
         l.Handle = (t, sure) => FromDevice(t, sure, life, a => ui(() => Pc.Do(a, life, q => true, k => { }))); l.Load(); l.Start();
     }
     /// Something you asked for from another of your own devices. It does what it would do here, except that it checks first before anything that could lose your work.
@@ -194,9 +195,9 @@ public class Main : Form {
         Func<string, bool, KeyValuePair<string, bool>> say = (s, ask) => new KeyValuePair<string, bool>(s, ask); t = t.Trim(); var me = Link.One.Mine; string name = me == null ? "This PC" : me.name; if (t == "") return say("What should I do?", false);
         if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\bpilot(?: mode)?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return say("Turn Pilot mode on or off at " + name + " itself.", false);
         if (t.ToLower() == "battery") return say(run(new Act("battery")), false); string told = Extras.Recall(t, life.S.Memories); if (told != null) return say("You told me: \"" + told + "\".", false); var o = new List<string>();
-        foreach (var a in Brain.Plan(t).Take(6)) {
+        var todo = Brain.Plan(t).Take(6).ToList(); if (todo.Count == 1) todo[0] = Knack.Better(t, todo[0]); foreach (var a in todo) {
             if ((a.Skill == "power" || a.Skill == "closeall") && !sure) return say(a.Skill == "closeall" ? "Close every app on " + name + "?" : a.Text == "sleep" ? "Put " + name + " to sleep? I can't wake it again from here." : (a.Text == "restart" ? "Restart " : "Shut down ") + name + "? Unsaved work could be lost.", true);
-            if (Link.Locked && System.Text.RegularExpressions.Regex.IsMatch(a.Skill, "^(?:keys|typing|compose|window|shot|record|screen|look)$")) { o.Add(name + " is locked. Unlock it first."); continue; }
+            if (Link.Locked && System.Text.RegularExpressions.Regex.IsMatch(a.Skill, "^(?:draw|keys|typing|compose|window|shot|record|screen|look)$")) { o.Add(name + " is locked. Unlock it first."); continue; }
             if (System.Text.RegularExpressions.Regex.IsMatch(a.Skill, "^(?:routine|forget|clip|clipsum|wake|again|clear)$")) { o.Add("Do that one at " + name + " itself."); continue; }
             if (a.Skill == "ask") { o.Add(Ai.Ready ? Ai.Ask(a.Text, s => { }) : "I need the offline AI on " + name + " to answer that."); continue; }
             string r = Extras.Slow(a, life) ? Extras.Work(a, life, "") : run(a); o.Add(r == "" ? "Done." : r);
@@ -253,7 +254,7 @@ public class Main : Form {
         if (!wired) { wired = true; PilotAi.Model = life.S.PilotModel ?? ""; pilot.Status = s => On(() => { if (s != "") pet.Tell(s); }); pilot.Fly = r => On(() => pet.FlyOver(r)); pilot.OpenApp = n => (string)Invoke((Func<string>)(() => { try { return Pc.Do(n[0] == '?' ? new Act("search", n.Substring(1)) : new Act("open", n), life, q => false, pet.Trick); } catch (Exception e) { return "That didn't open: " + e.Message; } }));
             pilot.Sure = q => (bool)Invoke((Func<bool>)(() => { using (var top = new Form { TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, -2000), Size = new Size(1, 1) }) { top.Show(); top.Activate(); return MessageBox.Show(top, q, "Sarathi is waiting for you", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes; } })); }
         var h = Handle; asking = true; var b = Bubble("Working in your apps\u2026 Esc twice stops me.", false); Hide();
-        new Thread(() => { string r = pilot.Run(PilotRules.Steps(text)); On(() => { asking = false; if (!b.IsDisposed) Write(b, r); Past.Add(text, r); Aloud(r); pet.Say(r, Mood.Happy); }); }) { IsBackground = true }.Start();
+        new Thread(() => { string r = pilot.Run(PilotRules.Steps(text)); On(() => { asking = false; if (!b.IsDisposed) Write(b, r); Past.Add(text, r); Aloud(r); pet.Say(r, Mood.Happy); if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); } }); }) { IsBackground = true }.Start();
     }
     void On(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch (InvalidOperationException) { } }
     void GetAi(bool large) { aiState = "Starting\u2026"; Build(); new Thread(() => { string end = "Your offline AI is ready. Ask me something!"; try { Ai.Install(s => On(() => { aiState = s; }), large); } catch (Exception e) { end = "I couldn't get the AI. " + e.Message; } On(() => { aiState = ""; Bubble(end, false); Build(); pet.Say(end, Mood.Happy); }); }) { IsBackground = true }.Start(); }
@@ -267,13 +268,21 @@ public class Main : Form {
     }
     void Write(Art b, string text) { int before = b.AccessibleName == null ? 0 : b.Height; b.Text = text; b.AccessibleName = text; int max = chat.Width - Ui.S(70); var m = TextRenderer.MeasureText(text, b.Font, new Size(max - Ui.S(18), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); b.Size = new Size(Math.Min(max, m.Width + Ui.S(20)), m.Height + Ui.S(12)); if (before > 0) foreach (Control c in chat.Controls) if (c.Top > b.Top) c.Top += b.Height - before; b.Left = (bool)b.Tag ? chat.Width - b.Width - Ui.S(20) : 0; b.Invalidate(); Fit(); chat.ScrollControlIntoView(b); }
 
-    string waiting; bool aloud;   // what you said while I was still writing the last answer
+    /// Things to do, not to think about: these happen straight away, even while an answer is still being written.
+    bool Quick(string t) { if (pilot.Running) return false; if (Draw.Wants(t) != null) return true; if (Link.One.Exists) { var j = Where.Parse(t, Link.One.Here, Link.One.Me); if (j != null && j.Kind != "here") return true; } var p = Rules.Parts(t); return p.Count > 0 && p.All(x => { var a = Rules.Parse(x); return a != null && !Regex0.IsMatch(a.Skill); }); }
+    static readonly System.Text.RegularExpressions.Regex Regex0 = new System.Text.RegularExpressions.Regex("^(?:ask|clear|routine|power|closeall|pilot)$");
+    string waiting; bool waitingAloud, aloud;   // what you said while I was still writing the last answer
     public void Submit(string text) { Submit(text, false); }
     public void Submit(string text, bool spoken) {
-        text = text.Trim(); if (text == "") return; if (asking && spoken) { waiting = text; return; } aloud = spoken; heard = false; Voice.Next(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
+        text = text.Trim(); if (text == "") return;
+        bool busy = asking || Draw.Busy || Voice.Talking; string bare = Rules.Tidy(text);
+        if (busy && System.Text.RegularExpressions.Regex.IsMatch(bare, @"^(?:stop|cancel|wait|enough|quiet|be quiet|shut up|never ?mind|forget it|stop (?:it|that|talking|drawing))$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Draw.Stop = true; pilot.Stop("I stopped."); waiting = null; if (asking) Ai.Interrupt(); Voice.Next(); Bubble(text, true); Bubble("Stopped.", false); return; }
+        if (asking && !Quick(text)) { waiting = text; waitingAloud = spoken; Ai.Interrupt(); return; }   // a new question takes over from the old one
+        aloud = spoken; heard = false; Voice.Next(); if (life.S.Talks) Voice.Warm(); Bubble(text, true); said = text;
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps;
         if (pending != null) { var p = pending; pending = null; if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Slowly(() => p()); return; } if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:no|nope|don't|cancel|stop|never mind)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Reply("OK, I left it."); return; } }
         if (Link.One.Exists) { var j = Where.Said(text, Link.One.Here, Link.One.Me); if (j != null && j.Kind == "here") text = j.Text; else if (j != null) { Slowly(() => { Func<string> sure; string r = Link.One.Far(j, out sure); pending = sure; return r; }); return; } }
+        string pic = Draw.Wants(text); if (pic != null) { Work(new Act("draw", pic)); return; }
         string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (sw.Success) { life.S.Pilot = !sw.Value.ToLower().Contains("off"); life.Save(); Bubble(life.S.Pilot ? "Pilot mode is on. Try: open Calculator and add 12 and 30. Press Esc twice to stop me." : "Pilot mode is off.", false); Build(); return; }
@@ -282,13 +291,19 @@ public class Main : Form {
             var st = PilotRules.Steps(text); if (Rules.Parse(text) == null && st.Count > 0 && st[0].Kind != "open") { Bubble("I can do that in Pilot mode, where I press buttons in other apps for you. To turn it on, type: pilot mode on", false); return; }
         }
         if (first == null && !asking && Ai.Ready && Past.Leans(text) && Past.Recent().Count > 0) {   // a follow-up: work out what it means first, away from the window
-            string t0 = text; asking = pet.Thinking = true; new Thread(() => { string w = Past.Whole(t0); On(() => { asking = pet.Thinking = false; if (waiting != null) { string n = waiting; waiting = null; Submit(n, true); return; } Carry(w ?? t0); }); }) { IsBackground = true }.Start(); return;
+            string t0 = text; asking = pet.Thinking = true; new Thread(() => { string w = Past.Whole(t0); On(() => { asking = pet.Thinking = false; if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); return; } Carry(w ?? t0); }); }) { IsBackground = true }.Start(); return;
         }
         Carry(text);
     }
     string said = "";
     void Carry(string text) {
         var plan = Brain.Plan(text); if (plan.Count == 1 && plan[0].Skill == "clear") { Past.Fresh(); foreach (Control c in chat.Controls.Cast<Control>().ToArray()) c.Dispose(); chat.Controls.Clear(); Fit(); return; }
+        if (plan.Count == 1 && !asking && Ai.Ready && Knack.Wonders(text, plan[0])) {   // not sure: think about which page or tool would help, away from the window
+            var a0 = plan[0]; asking = pet.Thinking = true; new Thread(() => { var a1 = Knack.Better(text, a0); On(() => { asking = pet.Thinking = false; if (waiting != null) { string n = waiting; waiting = null; Submit(n, waitingAloud); return; } Finish(new List<Act> { a1 }); }); }) { IsBackground = true }.Start(); return;
+        }
+        Finish(plan);
+    }
+    void Finish(List<Act> plan) {
         foreach (var a in plan.Take(6)) {
             if (a.Skill == "ask") { Answer(a.Text); continue; } if (Extras.Slow(a, life)) { Work(a); continue; }
             if (a.Skill == "again") { string s = last; if (s == "") Reply("There's nothing to read yet."); else Voice.Say(s); continue; }
@@ -336,7 +351,7 @@ public class Main : Form {
         string q0 = said; asking = pet.Thinking = true; thinking = Bubble(web ? "Looking it up online\u2026" : "Thinking\u2026 (free, on this PC)", false); var b = thinking; DateTime shown = DateTime.MinValue; bool stream = life.S.Talks && !Voice.Talking;
         if (stream && aloud) { var w = new System.Windows.Forms.Timer { Interval = 700 }; w.Tick += delegate { w.Dispose(); if (asking && thinking == b) Voice.Filler(); }; w.Start(); }
         Action<string> live = s => { if ((DateTime.Now - shown).TotalMilliseconds < 90) return; shown = DateTime.Now; On(() => { if (b.IsDisposed) return; Write(b, s); if (stream && asking && thinking == b) Voice.Follow(s, false); }); };
-        new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; Past.Add(q0, a); if (!b.IsDisposed) { Write(b, a); if (stream) { last = a; Voice.Follow(a, true); } else Aloud(a); if (links != null) Sources(links); } if (waiting != null) { string w = waiting; waiting = null; Submit(w, true); } }); }) { IsBackground = true }.Start();
+        new Thread(() => { List<Note> links = null; string a; try { a = Think(q, web, live, out links); } catch (Exception e) { a = e is System.Net.WebException ? "The AI stopped. Please try again." : e.Message; } On(() => { asking = pet.Thinking = false; Past.Add(q0, a); if (!b.IsDisposed) { Write(b, a); if (stream) { last = a; Voice.Follow(a, true); } else Aloud(a); if (links != null) Sources(links); } if (waiting != null) { string w = waiting; waiting = null; Submit(w, waitingAloud); } }); }) { IsBackground = true }.Start();
     }
     /// The web first, then the AI's own memory. Without the AI, the best passage found is still an answer.
     public static int Room = 900;   // how much the AI has to read first: less is quicker

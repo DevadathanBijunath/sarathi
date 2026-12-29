@@ -116,6 +116,16 @@ final class Big: ObservableObject {
     private var going: Bool { lock.lock(); defer { lock.unlock() }; return run?.isRunning == true }
     private var door: (Int, String) { lock.lock(); defer { lock.unlock() }; return (port, key) }
     private func count(_ n: Int) { lock.lock(); asking += n; later(); lock.unlock() }
+    /// Picks one of the options and nothing else.
+    func pick(_ rules: String, _ shown: [(String, String)], _ text: String, _ options: [String]) async throws -> String {
+        count(1); defer { count(-1) }; let (port, key) = door
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/chat/completions")!); r.httpMethod = "POST"; r.timeoutInterval = 30; r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        let m = [["role": "system", "content": rules]] + shown.flatMap { [["role": "user", "content": $0.0], ["role": "assistant", "content": $0.1]] } + [["role": "user", "content": text]]
+        r.httpBody = try JSONSerialization.data(withJSONObject: ["messages": m, "temperature": 0, "max_tokens": 24, "chat_template_kwargs": ["enable_thinking": false], "grammar": "root ::= " + options.map { "\"\($0)\"" }.joined(separator: " | ")] as [String: Any])
+        let (d, a) = try await URLSession.shared.data(for: r)
+        guard (a as? HTTPURLResponse)?.statusCode == 200, let o = try JSONSerialization.jsonObject(with: d) as? [String: Any], let c = ((o["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String, options.contains(c.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw URLError(.badServerResponse) }
+        return c.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     /// Answers, a few words at a time.
     @discardableResult func ask(_ rules: String, _ text: String, most: Int = 350, _ part: (String) -> Void = { _ in }) async throws -> String {
         count(1); defer { count(-1) }
