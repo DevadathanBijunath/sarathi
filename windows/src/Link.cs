@@ -112,16 +112,17 @@ public class Link {
     static string Short(string s, int n) { return s.Length > n ? s.Substring(0, n) : s; }
     /// The newest word on each device wins, and a removal always counts until it's added again.
     void Merge(IEnumerable l, string from) {
-        bool changed = false, out0 = false; lock (this) {
+        bool changed = false, out0 = false; var moved = new List<string>(); lock (this) {
             foreach (var o in l.Cast<object>().Take(64)) {
                 string id = Str(o, "id"), pub = Str(o, "pub"), n = Str(o, "name"), k = Str(o, "kind"), a = Str(o, "addr"); double t = Num(o, "added"), g = Num(o, "gone"); int p = (int)Num(o, "port"); if (id == null || pub == null || n == null || k == null || a == null || t > Now + 86400 || Name(Raw(o, "pub")) != id) continue;
                 var x = Devices.FirstOrDefault(d => d.id == id); if (x == null) { Devices.Add(new Member { id = id, name = Short(n, 30), kind = k, pub = pub, addr = a, port = p, added = t, gone = g }); changed = true; continue; }
-                string was = Wire.Js.Serialize(x); if (t > x.added || t == x.added && id == from) { x.name = Short(n, 30); x.kind = k; x.added = t; if (id != Me) { x.addr = a; x.port = p; } } x.gone = Math.Max(g, x.gone); if (Wire.Js.Serialize(x) != was) changed = true;
+                string was = Wire.Js.Serialize(x); if (t > x.added && id != from && id != Me) moved.Add(id); if (t > x.added || t == x.added && id == from) { x.name = Short(n, 30); x.kind = k; x.added = t; if (id != Me) { x.addr = a; x.port = p; } } x.gone = Math.Max(g, x.gone); if (Wire.Js.Serialize(x) != was) changed = true;
             }
             var m = Mine; out0 = m != null && !m.Here;
         }
         if (out0) { Stop(); lock (this) { Me = ""; Devices = new List<Member>(); } try { File.Delete(FileName); } catch (IOException) { } Say("This PC was removed from your Sarathi account."); Changed(); return; }
-        if (!changed) return; Save(); Tell(from); List<Member> gone; lock (this) gone = Devices.Where(d => !d.Here).ToList(); foreach (var d in gone) Cut(d.id); foreach (var d in Others) Call(d.id); Changed();
+        if (!changed) return; Save(); Tell(from); List<Member> gone; lock (this) gone = Devices.Where(d => !d.Here).ToList(); foreach (var d in gone) Cut(d.id); foreach (var i in moved) Cut(i); nudges++;   // it moved to another network, so the old connection is dead
+        foreach (var d in Others) Call(d.id); Changed();
     }
 
     // --- adding a device
@@ -171,12 +172,12 @@ public class Link {
     static TcpClient Dial(string ip, int port) { var t = new TcpClient(); try { var r = t.BeginConnect(IPAddress.Parse(ip), port, null, null); if (!r.AsyncWaitHandle.WaitOne(8000)) throw new LinkError("I couldn't reach that device. Is it on, with Tailscale connected?"); t.EndConnect(r); return t; } catch (Exception) { t.Close(); throw; } }
     public void Start() {
         if (!Exists || running) return; running = true; if (listens) Listen(); foreach (var d in Others) Call(d.id); Changed();
-        new Thread(() => { while (running) { Thread.Sleep(25000); Wire[] w; lock (this) w = wires.Values.ToArray(); foreach (var x in w) try { x.Send(new Dictionary<string, object> { {"do","ping"} }); } catch (Exception) { } if (listens && running) { string ip = Address ?? Ip(); var m = Mine; if (ip != null && m != null && m.addr != ip) { lock (this) { m.addr = ip; m.added = Now; } Save(); Tell(""); Listen(); } } } }) { IsBackground = true }.Start();
+        new Thread(() => { while (running) { Thread.Sleep(25000); Wire[] w; lock (this) w = wires.Values.ToArray(); foreach (var x in w) try { x.Send(new Dictionary<string, object> { {"do","ping"} }); } catch (Exception) { } if (listens && running) { string ip = Address ?? Ip(); var m = Mine; if (ip != null && m != null && m.addr != ip) { lock (this) { m.addr = ip; m.added = Now; } Save(); Tell(""); Listen(); } else if (ear == null) Listen(); } } }) { IsBackground = true }.Start();
     }
     public void Stop() { running = false; Code = ""; if (ear != null) { ear.Stop(); ear = null; } Wire[] w; lock (this) { w = wires.Values.ToArray(); wires.Clear(); } foreach (var x in w) x.Close(); }
     void Listen() {
         if (ear != null) { ear.Stop(); ear = null; } string ip = Address ?? Ip(); if (ip == null) return; var e = new TcpListener(IPAddress.Parse(ip), At); try { e.Start(16); } catch (SocketException) { State = "Something else is using Sarathi's connection."; return; } ear = e;
-        new Thread(() => { while (true) { TcpClient t; try { t = e.AcceptTcpClient(); } catch (Exception) { return; } if (Interlocked.Increment(ref inside) > 24) { Interlocked.Decrement(ref inside); t.Close(); continue; } new Thread(() => { try { Answer(new Wire(t)); } catch (Exception) { t.Close(); } finally { Interlocked.Decrement(ref inside); } }) { IsBackground = true }.Start(); } }) { IsBackground = true }.Start();
+        new Thread(() => { while (true) { TcpClient t; try { t = e.AcceptTcpClient(); } catch (Exception) { if (ear == e) ear = null; return; } if (Interlocked.Increment(ref inside) > 24) { Interlocked.Decrement(ref inside); t.Close(); continue; } new Thread(() => { try { Answer(new Wire(t)); } catch (Exception) { t.Close(); } finally { Interlocked.Decrement(ref inside); } }) { IsBackground = true }.Start(); } }) { IsBackground = true }.Start();
     }
     Member Known(string id) { lock (this) return Devices.FirstOrDefault(d => d.id == id && d.Here && id != Me); }
     void Answer(Wire w) {
@@ -186,6 +187,7 @@ public class Link {
         } finally { w.Close(); }
     }
     /// Keeps trying to reach a device that listens, a little less often each time.
+    volatile int nudges;
     void Call(string id) {
         var d0 = Known(id); if (!running || d0 == null || d0.port <= 0 || d0.addr == "") return; lock (calling) if (!calling.Add(id)) return;
         new Thread(() => { double wait = 2; try {
@@ -194,7 +196,7 @@ public class Link {
                 if (!Online(id)) { Wire w = null; try {
                     w = new Wire(Dial(d.addr, d.port)); w.Patience(15); using (var mine = Key.New()) { w.WritePlain(new Dictionary<string, object> { {"v",1},{"from",Me},{"to",id},{"eph",Convert.ToBase64String(mine.Pub)} }); var e = Raw(w.ReadPlain(), "eph"); w.Agree(key.Shared(Convert.FromBase64String(d.pub)), mine.Shared(e), mine.Pub, e, Me, id, true); } wait = 2; Use(w);
                 } catch (Exception) { } finally { if (w != null) w.Close(); } }
-                Thread.Sleep((int)(wait * 1000)); wait = Math.Min(60, wait * 1.6);
+                int was = nudges; for (int n = 0; n < wait && running && nudges == was; n++) Thread.Sleep(1000); wait = nudges == was ? Math.Min(60, wait * 1.6) : 2;
             } } finally { lock (calling) calling.Remove(id); } }) { IsBackground = true }.Start();
     }
     void Use(Wire w) {

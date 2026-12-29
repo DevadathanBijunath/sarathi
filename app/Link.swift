@@ -115,17 +115,17 @@ final class Wire {
     private func tell(_ but: String = "") { let l = list(); for (i, w) in wires where i != but { DispatchQueue.global().async { try? w.send(["do": "list", "devices": l]) } } }
     /// Puts another device's list together with mine. The newest word on each device wins, and a removal always counts until it's added again.
     func merge(_ l: [[String: Any]], from: String) {
-        var changed = false
+        var changed = false, moved: [String] = []
         for o in l.prefix(64) {
             guard let id = o["id"] as? String, let pub = o["pub"] as? String, let raw = Data(base64Encoded: pub), Link.name(raw) == id, let n = o["name"] as? String, let k = o["kind"] as? String, let a = o["addr"] as? String, let p = o["port"] as? Int, let t = (o["added"] as? NSNumber)?.doubleValue, t < Date().timeIntervalSince1970 + 86400 else { continue }
             let g = (o["gone"] as? NSNumber)?.doubleValue, d = Member(id: id, name: String(n.prefix(30)), kind: k, pub: pub, addr: a, port: p, added: t, gone: g)
             if let i = devices.firstIndex(where: { $0.id == id }) {
-                var x = devices[i]; if t > x.added || t == x.added && id == from { x.name = d.name; x.kind = d.kind; x.added = t; if id != me { x.addr = a; x.port = p } }; if let g { x.gone = max(g, x.gone ?? 0) }
+                var x = devices[i]; if t > x.added, id != from, id != me { moved.append(id) }; if t > x.added || t == x.added && id == from { x.name = d.name; x.kind = d.kind; x.added = t; if id != me { x.addr = a; x.port = p } }; if let g { x.gone = max(g, x.gone ?? 0) }
                 if x != devices[i] { devices[i] = x; changed = true }
             } else { devices.append(d); changed = true }
         }
         if let m = mine, !m.here { say("This Mac was removed from your Sarathi account."); stop(); me = ""; devices = []; try? FileManager.default.removeItem(at: folder.appendingPathComponent("account.json")); return }
-        if changed { save(); tell(from); for d in devices where !d.here { wires.removeValue(forKey: d.id)?.close(); online.remove(d.id) }; for d in others { call(d.id) } }
+        if changed { save(); tell(from); for d in devices where !d.here { wires.removeValue(forKey: d.id)?.close(); online.remove(d.id) }; for i in moved { wires.removeValue(forKey: i)?.close(); online.remove(i) }; nudges += 1; for d in others { call(d.id) } }   // one that moved to another network left a dead connection
     }
 
     // MARK: adding a device. The code holds this Mac's address and a one-time secret.
@@ -196,8 +196,8 @@ final class Wire {
     private func listen() {
         if listening >= 0 { shutdown(listening, SHUT_RDWR); Darwin.close(listening); listening = -1 }; guard let ip = address ?? Link.here() else { return }
         let fd = socket(AF_INET, SOCK_STREAM, 0); var one: Int32 = 1; setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, 4); var a = Link.socketAddress(ip, at)
-        guard withUnsafePointer(to: &a, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, 16) } }) == 0, Darwin.listen(fd, 16) == 0 else { Darwin.close(fd); state = "Something else is using Sarathi's connection. Quit other copies of Sarathi."; return }; listening = fd
-        Thread.detachNewThread { [weak self] in while true { let c = accept(fd, nil, nil); if c < 0 { if errno == EINTR || errno == ECONNABORTED { continue }; return }; let w = Wire(c); w.patience(15)
+        guard withUnsafePointer(to: &a, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, 16) } }) == 0, Darwin.listen(fd, 16) == 0 else { Darwin.close(fd); state = "Something else is using Sarathi's connection. Quit other copies of Sarathi."; return }; listening = fd; ears += 1; let turn = ears
+        Thread.detachNewThread { [weak self] in while true { let c = accept(fd, nil, nil); if c < 0 { if errno == EINTR || errno == ECONNABORTED { continue }; DispatchQueue.main.async { if let self, self.ears == turn, self.listening == fd { Darwin.close(fd); self.listening = -1 } }; return }; let w = Wire(c); w.patience(15)
             let room = DispatchQueue.main.sync { MainActor.assumeIsolated { () -> Bool in guard let self, self.inside < 24 else { return false }; self.inside += 1; return true } }; if !room { w.close(); continue }
             Thread.detachNewThread { self?.answer(w); DispatchQueue.main.async { self?.inside -= 1 } } } }
     }
@@ -210,7 +210,7 @@ final class Wire {
         } catch { w.close() }
     }
     /// Keeps trying to reach a device that listens, a little less often each time.
-    private var calling: Set<String> = []
+    private var calling: Set<String> = [], nudges = 0, ears = 0
     private func call(_ id: String) {
         guard running, !calling.contains(id), let d = devices.first(where: { $0.id == id }), d.here, d.port > 0, !d.addr.isEmpty else { return }; calling.insert(id)
         Thread.detachNewThread { [weak self] in
@@ -222,7 +222,7 @@ final class Wire {
                         do { try w.writePlain(["v": 1, "from": me, "to": id, "eph": mp.base64EncodedString()]); guard let e = (try w.readPlain()["eph"] as? String).flatMap({ Data(base64Encoded: $0) }) else { throw LinkError("") }; w.agree(try Wire.shared(key, pub), try Wire.shared(mine, e), mp, e, me, id, client: true); wait = 2; try self.use(w) } catch { w.close() }
                     } catch {}
                 }
-                Thread.sleep(forTimeInterval: wait); wait = min(60, wait * 1.6)
+                let count = { DispatchQueue.main.sync { MainActor.assumeIsolated { self.nudges } } }, was = count(); var n = 0.0; while n < wait, count() == was { Thread.sleep(forTimeInterval: 1); n += 1 }; wait = count() == was ? min(60, wait * 1.6) : 2
             }
             DispatchQueue.main.async { _ = self?.calling.remove(id) }
         }

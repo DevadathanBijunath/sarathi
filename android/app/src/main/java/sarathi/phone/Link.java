@@ -118,9 +118,12 @@ public class Link {
     /** The phone moved to another network, or Tailscale came on. */
     void check() { if (!running) return; String ip = ip(); Member m = mine(); if (ip == null || m == null) return; if (!m.addr.equals(ip)) { synchronized (this) { m.addr = ip; m.added = now(); } save(); tell(""); } if (!earAt.equals(ip) || ear == null || ear.isClosed()) listen(); }
     void stop() { running = false; code = ""; try { if (ear != null) ear.close(); } catch (IOException e) { } ear = null; List<Wire> w; synchronized (this) { w = new ArrayList<>(wires.values()); wires.clear(); } for (Wire x : w) x.close(); }
+    private boolean again;
+    /** Android closes this when the phone changes network. Without opening it again, nobody could reach the phone. */
+    private void lost(ServerSocket e) { synchronized (this) { if (!running || ear != e) return; ear = null; again = true; } try { e.close(); } catch (IOException x) { } go(() -> { for (int n = 0; n < 10 && running && ear == null; n++) { sleep(1500); check(); } }); }
     private synchronized void listen() {
-        String ip = ip(); if (ip == null || ear != null && !ear.isClosed() && earAt.equals(ip)) return; try { if (ear != null) ear.close(); ServerSocket e = new ServerSocket(); e.setReuseAddress(true); e.bind(new InetSocketAddress(ip, at), 16); ear = e; earAt = ip;
-            go(() -> { while (true) { Socket s; try { s = e.accept(); } catch (IOException x) { return; } synchronized (this) { if (inside > 23) { try { s.close(); } catch (IOException x) { } continue; } inside++; } go(() -> { try { answer(new Wire(s)); } catch (Exception x) { try { s.close(); } catch (IOException y) { } } finally { synchronized (this) { inside--; } } }); } });
+        String ip = ip(); if (ip == null || ear != null && !ear.isClosed() && earAt.equals(ip)) return; try { if (ear != null) ear.close(); ServerSocket e = new ServerSocket(); e.setReuseAddress(true); e.bind(new InetSocketAddress(ip, at), 16); ear = e; earAt = ip; if (again) { again = false; Member m = mine(); if (m != null) { m.added = now(); save(); tell(""); } }   // so the others call back now
+            go(() -> { while (true) { Socket s; try { s = e.accept(); } catch (IOException x) { lost(e); return; } synchronized (this) { if (inside > 23) { try { s.close(); } catch (IOException x) { } continue; } inside++; } go(() -> { try { answer(new Wire(s)); } catch (Exception x) { try { s.close(); } catch (IOException y) { } } finally { synchronized (this) { inside--; } } }); } });
         } catch (IOException e) { ear = null; }
     }
     private Member known(String id) { Member d = by(id); return d != null && d.here() && !id.equals(me) ? d : null; }

@@ -1,6 +1,6 @@
 # Sarathi on Android
 
-Needs Android 10 or later (screenshots need 11) on a 64-bit phone. I tested it on an Android 16 emulator, so please [tell me](https://github.com/DevadathanBijunath/sarathi/issues) how it goes on your phone.
+Needs Android 10 or later (screenshots need 11) on a 64-bit phone. I use it on a Samsung Galaxy M31 with Android 12, and tested it on an Android 16 emulator too. Please [tell me](https://github.com/DevadathanBijunath/sarathi/issues) how it goes on your phone.
 
 ## Install
 

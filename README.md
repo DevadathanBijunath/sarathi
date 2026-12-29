@@ -82,7 +82,7 @@ Join your computers and phone with a one-time code, then ask any of them to do s
 
 There's no server and no password. Your devices talk straight to each other, encrypted, over your own [Tailscale](https://tailscale.com) or home Wi-Fi. It asks before it restarts anything, calls or texts. **[How to join them, and how it's kept safe](docs/devices.md)**.
 
-The **[Android app](docs/android.md)** also works by itself: "Hey Sarathi", opening apps, tapping and typing, alarms, reading notifications, and calls and texts once you say yes. It's new, and so far tested on an emulator only.
+The **[Android app](docs/android.md)** also works by itself: "Hey Sarathi", opening apps, tapping and typing, alarms, reading notifications, and calls and texts once you say yes. It's new, and tested on a Samsung Galaxy M31.
 
 ## Pilot mode: it uses your apps for you
 
