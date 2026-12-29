@@ -21,9 +21,9 @@ final class Pilot {
         int n = did.size(); return ((n == 0 ? "" : "I " + (n > 6 ? String.join(", ", did.subList(0, 5)) + " and did " + (n - 5) + " more steps" : n > 1 ? String.join(", ", did.subList(0, n - 1)) + " and " + did.get(n - 1) : did.get(0)) + ". ") + end).trim();
     }
     private String was = "";   // the page before the last tap
-    /** Waits for the last tap to change the page, for up to two seconds, and then until it has stopped changing, for up to three. */
+    /** Waits for the last tap to change the page, for up to two seconds, and then until it has stopped changing, for up to three. A page with nothing on it yet gets ten: some phones are slow. */
     private Hands.Look look() {
-        Hands.Look a = h.look(); for (long end = SystemClock.uptimeMillis() + 2000; a.sign().equals(was) && SystemClock.uptimeMillis() < end; a = h.look()) rest(120); was = ""; for (int i = 0; i < 9; i++) { rest(300); Hands.Look b = h.look(); boolean same = a.sign().equals(b.sign()); a = b; if (same && !b.list.isEmpty()) break; }
+        Hands.Look a = h.look(); for (long end = SystemClock.uptimeMillis() + 2000; a.sign().equals(was) && SystemClock.uptimeMillis() < end; a = h.look()) rest(120); was = ""; for (int i = 0; i < 9 || a.list.isEmpty() && i < 33; i++) { rest(300); Hands.Look b = h.look(); boolean same = a.sign().equals(b.sign()); a = b; if (same && !b.list.isEmpty()) break; }
         if (doer.locked()) throw new Halt("The phone is locked."); String no = Jobs.blocked(a.pkg, a.words, a.secret); if (no != null) throw new Halt(no); return a;
     }
     private String work(String goal, List<String> did) {
