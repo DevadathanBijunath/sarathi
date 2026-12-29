@@ -99,7 +99,7 @@ enum Cloud {
             var r = URLRequest(url: URL(string: s.url + "/chat/completions")!); r.httpMethod = "POST"; r.httpBody = try JSONSerialization.data(withJSONObject: b); r.setValue("application/json", forHTTPHeaderField: "Content-Type"); if !k.isEmpty { r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization") }
             let q = r
             do {
-                let a = try await AppleAI.limited(form == nil ? 40 : 30) { form == nil ? try await stream(q, s, part) : try await whole(q, s) }
+                let a = try await AppleAI.limited(form == nil ? 40 : 30) { form == nil ? try await prompt(q, s, part) : try await whole(q, s) }
                 trouble = ""; return a
             } catch let e as Web.Refused { tired(s, e.code, nil) }
             catch is CancellationError { throw CancellationError() }
@@ -117,6 +117,19 @@ enum Cloud {
         let (d, a) = try await net.data(for: r); try check(a, s)
         guard let o = try JSONSerialization.jsonObject(with: d) as? [String: Any], let c = ((o["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String, !c.isEmpty else { throw URLError(.cannotParseResponse) }
         note(o, s); return c
+    }
+    private final class Begun: @unchecked Sendable { private let l = NSLock(); private var b = false; var yes: Bool { get { l.withLock { b } } set { l.withLock { b = newValue } } } }
+    static var patience = 10.0
+    /// Nobody likes to wait in silence. When it hasn't begun after ten seconds, the next one has a go.
+    private static func prompt(_ r: URLRequest, _ s: Shop, _ part: @escaping (String) -> Void) async throws -> String {
+        let begun = Begun()
+        return try await withThrowingTaskGroup(of: String?.self) { g in
+            g.addTask { try await stream(r, s) { begun.yes = true; part($0) } }
+            g.addTask { try await Task.sleep(for: .seconds(patience)); if !begun.yes { throw URLError(.timedOut) }; return nil }
+            defer { g.cancelAll() }
+            while let x = try await g.next() { if let x { return x } }
+            throw URLError(.timedOut)
+        }
     }
     private static func stream(_ r: URLRequest, _ s: Shop, _ part: (String) -> Void) async throws -> String {
         let (l, a) = try await net.bytes(for: r); try check(a, s); var out = ""
@@ -270,6 +283,7 @@ func cloudTest(_ a: [String]) async {
         let t = Date(), r2 = try? await Cloud.ask("hi", [("user", "again")]); isTrue("leaves the tired ones alone: \(r2 ?? "nothing")", r2 == "Hello from the good one. clean 1 " && Date().timeIntervalSince(t) < 1)
         Cloud.test = [shop("full")]; isTrue("knows when none is left", !Cloud.ready); Cloud.wake(); isTrue("and when they're back", Cloud.ready)
         Cloud.test = [shop("cut"), shop("good")]; Cloud.wake(); let r3 = try? await Cloud.ask("hi", [("user", "x")]); isTrue("an empty answer doesn't count", r3?.hasPrefix("Hello from the good one") == true)
+        Cloud.test = [shop("slow"), shop("good")]; Cloud.wake(); Cloud.patience = 2; let t4 = Date(), r4 = try? await Cloud.ask("hi", [("user", "x")]), w4 = Date().timeIntervalSince(t4); Cloud.patience = 10; isTrue("doesn't wait for a slow one: \(r4 ?? "nothing") \(w4)", r4?.hasPrefix("Hello from the good one") == true && w4 < 4)
         Cloud.test = [shop("full")]; Cloud.wake(); do { _ = try await Cloud.ask("hi", [("user", "x")]); isTrue("fails when all do", false) } catch { isTrue("fails when all do", error is Cloud.None && Cloud.trouble.contains("used up")) }
         Cloud.test = [shop("plan")]; Cloud.wake(); let g = try? await Knack.plan("ugh my eyes are burning from this thing"); isTrue("an odd request becomes a command: \(show(g))", show(g) == "brightness|down")
         let e = try? await Knack.plan("open Spotify"); isTrue("a simple one never goes online: \(show(e))", show(e) == "open|spotify")

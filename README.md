@@ -127,7 +127,7 @@ Whatever step understands you, the result is always one of a fixed list of skill
 
 **Online brain (optional, off by default):** a small AI on a laptop can't think as well as a very big one. If you'd like the big one, add your own free key from [OpenRouter](https://openrouter.ai/settings/keys), [Groq](https://console.groq.com/keys) or [Google Gemini](https://aistudio.google.com/apikey). It's in **Setup** on a Mac or phone, and in the **AI** tab on Windows.
 
-- When one service is busy or its free limit is used up, the next one answers. If none can, the AI on your device takes over. More keys mean it runs out less often. Free limits still apply. In my tests with a free OpenRouter key, questions took 4 to 7 seconds. On a computer, an odd command gets 10 seconds, and then the AI on your device has a go.
+- When one service is busy or its free limit is used up, the next one answers. If none can, the AI on your device takes over. More keys mean it runs out less often. Free limits still apply. In my first tests with a free OpenRouter key, most questions took 4 to 9 seconds, and one took 20. Now, if a service hasn't begun to answer after 10 seconds, the next one has a go, and then the AI on your device.
 - Simple commands like "open YouTube" never go online.
 - It can't do anything by itself. It can only answer, or name commands Sarathi already has, and those go through the same rules. Words in a message or reminder have to come from you.
 - On a Mac or PC, it also works with a server of your own, such as [OmniRoute](https://github.com/cheaper-inference/OmniRoute).

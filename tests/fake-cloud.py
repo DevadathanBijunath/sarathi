@@ -1,6 +1,6 @@
 """Stands in for the online AI services, for the tests: python3 tests/fake-cloud.py port
-/full is used up, /broken is down, /badkey says no, /cut sends nothing, /good answers and /plan gives a command. Nothing leaves this computer."""
-import json, sys
+/full is used up, /broken is down, /badkey says no, /cut sends nothing, /slow keeps you waiting, /good answers and /plan gives a command. Nothing leaves this computer."""
+import json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 seen = {}
 class H(BaseHTTPRequestHandler):
@@ -18,7 +18,10 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream" if d.get("stream") else "application/json"); self.send_header("Connection", "close"); self.end_headers()
         if not d.get("stream"):
             self.wfile.write(json.dumps({"model": "a/tester:free", "choices": [{"message": {"content": text}}]}).encode()); return
-        self.wfile.write(b": waiting\n\n")
+        for i in range(16 if who == "slow" else 1):
+            try: self.wfile.write(b": waiting\n\n"); self.wfile.flush()
+            except OSError: return
+            if who == "slow": time.sleep(0.5)
         for w in text.split(" ") if text else []:
             self.wfile.write(b"data: " + json.dumps({"model": "a/tester:free", "choices": [{"delta": {"content": w + " "}}]}).encode() + b"\n\n"); self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")

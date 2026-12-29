@@ -72,6 +72,7 @@ public static class Cloud {
 
     // --- asking
     /// Asks each service in turn until one answers, or gives back null. Card numbers, long codes and email addresses are taken out first.
+    static int patience = 10000;   // nobody likes to wait in silence: when it hasn't begun by then, the next one has a go
     [ThreadStatic] static bool quick;   // a command has to be, so after ten seconds this PC has a go by itself
     public static string Ask(string rules, List<string[]> talk, int most, object form, bool always, Action<string> part) {
         int mine = Ai.Turn; var js = new JavaScriptSerializer(); ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -84,6 +85,7 @@ public static class Cloud {
             HttpWebRequest q = null; var o = new StringBuilder(); bool late = false;
             try {
                 q = (HttpWebRequest)WebRequest.Create(s.Url + "/chat/completions"); q.Method = "POST"; q.ContentType = "application/json"; q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.ServicePoint.Expect100Continue = false; if (k != "") q.Headers["Authorization"] = "Bearer " + k; Ai.Current = q; var q0 = q;
+                using (new System.Threading.Timer(z => { if (form == null && o.Length == 0) { late = true; try { q0.Abort(); } catch (Exception) { } } }, null, patience, System.Threading.Timeout.Infinite))
                 using (new System.Threading.Timer(z => { late = true; try { q0.Abort(); } catch (Exception) { } }, null, quick ? 10000 : 40000, System.Threading.Timeout.Infinite)) {
                     var raw = Encoding.UTF8.GetBytes(js.Serialize(b)); using (var w = q.GetRequestStream()) w.Write(raw, 0, raw.Length);
                     using (var r = (HttpWebResponse)q.GetResponse()) {
@@ -188,7 +190,7 @@ public static class Cloud {
             Func<string, Shop> shop = n => new Shop(n, n, a[1] + "/" + n, "", "m"); Action<string[]> use = n => { Wake(); Test = n.Select(shop).ToList(); }; Func<string, string> ask = q => Ask("hi", new List<string[]> { new[] { "user", q } }, 100, null, false, null); const string hello = "Hello from the good one. clean ";
             use(new[] { "full", "broken", "badkey", "good" }); int parts = 0; string r = Ask("hi", new List<string[]> { new[] { "user", "my card is 4111 1111 1111 1111 and mail sam@example.org" } }, 100, null, false, s => parts++); Is("moves on until one answers: " + r, r == hello && parts > 1); Is("says who answered: " + Used, Used == "tester, good");
             r = ask("again"); Is("leaves the tired ones alone: " + r, r == hello + "1 "); use(new[] { "full" }); Is("says so when all are used up", ask("x") == null && Trouble.Contains("used up") && !Ready); Wake(); Is("and when they're back", Ready);
-            use(new[] { "cut", "good" }); r = ask("x"); Is("an empty answer doesn't count", (r ?? "").StartsWith("Hello from the good one")); use(new[] { "plan" }); Is("an odd request becomes a command", Unsure("ugh my eyes are burning from this thing") && show(Plan("ugh my eyes are burning from this thing", false)) == "brightness|down"); Is("a simple one never goes online", !Unsure("open Spotify"));
+            use(new[] { "cut", "good" }); r = ask("x"); Is("an empty answer doesn't count", (r ?? "").StartsWith("Hello from the good one")); use(new[] { "slow", "good" }); patience = 2000; var t4 = DateTime.Now; r = ask("x"); patience = 10000; Is("doesn't wait for a slow one: " + r, (r ?? "").StartsWith("Hello from the good one") && (DateTime.Now - t4).TotalSeconds < 4); use(new[] { "plan" }); Is("an odd request becomes a command", Unsure("ugh my eyes are burning from this thing") && show(Plan("ugh my eyes are burning from this thing", false)) == "brightness|down"); Is("a simple one never goes online", !Unsure("open Spotify"));
         }
         Console.WriteLine(ok + "/" + all + " right"); return all - ok;
     }
