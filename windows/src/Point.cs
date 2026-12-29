@@ -51,6 +51,7 @@ public class Point0 {
         foreach (var l in System.IO.File.ReadAllLines(a[0], Encoding.UTF8)) {
             var p = l.Split(new[] { " => " }, StringSplitOptions.None); if (p.Length < 2 || l[0] == '#') continue; string got = "none"; all++;
             if (p[0].StartsWith("n: ")) { int n = Number(p[0].Substring(3)); if (n > 0) got = n.ToString(); }
+            else if (p[0].StartsWith("s: ")) got = PilotRules.Standing(p[0].Substring(3)) ?? "none"; else if (p[0].StartsWith("c: ")) got = PilotRules.More(p[0].Substring(3)) ? "carries on" : "none";
             else if (p[0].StartsWith("m: ")) { var s = PilotRules.Move(p[0].Substring(3), list, "tell Priya I'm late"); if (s != null) got = s.Kind == "look" ? "look" : s.Kind == "done" ? "done|" + s.Text : s.Key; }
             else { var w = Wants(p[0]); if (w != null) got = w.Kind + (w.Here ? " here" : "") + (w.Kind == "numbers" || w.Kind == "clear" ? "" : "|" + w.Text); }
             if (got == p[1]) ok++; else Console.WriteLine("MISS " + p[0] + "\n     want " + p[1] + "\n     got  " + got);
@@ -168,14 +169,23 @@ public partial class Pilot {
         try { Press(t, Look(w)); return "I pressed " + t.Name + "."; } catch (Halt e) { return e.Message; } catch (System.Windows.Automation.ElementNotAvailableException) { return "That button is gone now."; } finally { Running = false; Fly(null); Status(""); }
     }
 
+    // --- carrying on after you've stopped it
+    /// What was still to do when it was last stopped.
+    List<Step> left; List<string> leftDid; IntPtr leftWin; DateTime leftAt;
+    public bool CanCarryOn { get { return !Running && left != null && (DateTime.Now - leftAt).TotalMinutes < 20; } }
+    /// What you've told it to always or never do.
+    public Func<List<string>> Always = () => new List<string>();
+    public string CarryOn() { return CanCarryOn ? Run(left, leftWin, leftDid) : "There's nothing to carry on with."; }
+    string Keep(string s, List<Step> steps, List<string> did, IntPtr w) { if (steps.Count == 0 || !Regex.IsMatch(s, "^(?:You moved the mouse|You pressed Esc twice|I stopped)|online")) return s; left = steps; leftDid = did; leftWin = w; leftAt = DateTime.Now; return s + " Say \u201ccarry on\u201d when you're ready."; }
+
     // --- many steps from one answer
     /// Writes many steps at once. Null means the online brain, if there is one. The tests put their own here, so they never go online.
     public Func<string, Action<string>, string> Scribe; public bool Strides = true;
     /// The quick way, with the online brain: one answer holds many steps, and each is done as soon as it's written. Every one still goes through Act, with all its checks. Null when no AI answered, so the slower way can have a go.
-    string Stride(string goal, ref IntPtr w, List<string> did) {
-        if (!Strides || Scribe == null && !Cloud.Ready) return null; var past = new List<string>(); int idle = 0;
+    string Stride(string goal, ref IntPtr w, List<string> did, List<string> before0) {
+        if (!Strides || Scribe == null && !Cloud.Ready) return null; var past = before0.Concat(did).ToList(); int idle = 0; var always = Always();
         for (int turn = 0; turn < 20; turn++) {
-            var s = Look(w).S; var list = PilotRules.Shortlist(goal, s, 120); string q = PilotRules.Brief(goal, s, list, past), all = "", start = ""; int state = 0; var key = new object(); Status(turn == 0 ? "Working it out\u2026" : "Looking again\u2026"); int mine = Ai.Turn;
+            var s = Look(w).S; var list = PilotRules.Shortlist(goal, s, 120); string q = PilotRules.Brief(goal, s, list, past, always), all = "", start = ""; int state = 0; var key = new object(); Status(turn == 0 ? "Working it out\u2026" : "Looking again\u2026"); int mine = Ai.Turn;
             Action<string> add = x => { lock (key) { if (state != 0) return; if (!x.StartsWith(start)) { state = 1; return; } start = all = x; } };   // a different start means another AI took over, so look again
             new Thread(() => { string r = null; try { r = Scribe != null ? Scribe(q, add) : Cloud.Ask(PilotRules.Many, new List<string[]> { new[] { "user", q } }, 900, null, false, add); } catch (Exception) { } if (r != null) add(r + "\n"); lock (key) if (state == 0 || r == null) state = r == null ? 2 : 1; }) { IsBackground = true }.Start();
             int i = 0, n = 0; bool ended = false;

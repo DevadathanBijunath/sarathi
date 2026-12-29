@@ -72,14 +72,22 @@ import FoundationModels
 
     // MARK: a run
 
+    /// What was still to do when it was last stopped, so "carry on" can finish it.
+    private var left: (steps: [Step], did: [String], pid: pid_t?, when: Date)?
+    var canCarryOn: Bool { !running && left.map { Date().timeIntervalSince($0.when) < 1200 } == true }
+    /// What you've told it to always or never do.
+    var always: () -> [String] = { [] }
+    func carryOn() async -> String { guard canCarryOn, let l = left else { return "There's nothing to carry on with." }; return await run(l.steps, pid: l.pid, before: l.did) }
     /// Does the steps and says plainly what was really done.
-    func run(_ steps: [Step], pid start: pid_t? = nil) async -> String {
+    func run(_ steps: [Step], pid start: pid_t? = nil, before: [String] = []) async -> String {
         if running { return "I'm already busy with something. Press Esc twice to stop me." }
         running = true; watch(); defer { running = false; unwatch(); fly(nil); status = "" }
-        var did: [String] = [], pid = start ?? lastApp, shown = ""
+        var did: [String] = [], pid = start ?? lastApp, shown = "", at = 0; left = nil
+        func keep(_ s: String) -> String { if at < steps.count, ["You moved the mouse, so I stopped.", "You pressed Esc twice, so I stopped.", "I stopped."].contains(s) || s.contains("online") { left = (Array(steps[at...]), before + did, pid, Date()); return s + " Say “carry on” when you're ready." }; return s }
         func said(_ end: String) -> String { (did.isEmpty ? "" : "I " + (did.count > 1 ? did.dropLast().joined(separator: ", ") + " and " + did.last! : did[0]) + ". ") + end }
         do {
             for (i, s) in steps.prefix(12).enumerated() {
+                at = i
                 switch s {
                 case .open(let name):
                     status = "Opening \(name)…"; let r = openApp(name); if !r.hasPrefix("Opening") { throw Halt(why: r) }
@@ -87,14 +95,14 @@ import FoundationModels
                 case .search(let q, let site):
                     status = "Searching…"; let r = search(q, site); if !r.hasPrefix("Searching") { throw Halt(why: r) }
                     pid = try await opened(site); did.append("searched \(Places.label[site] ?? site.capitalized) for “\(q)”"); try await pause(1.2)
-                case .goal(let g): shown = try await work(g, &pid, &did)
+                case .goal(let g): shown = try await work(g, &pid, &did, before)
                 default:
                     if case .sum(let e) = s { shown = try await calculate(e, pid); did.append("typed \(e)=") }
                     else { did.append(try await act(s, pid, wait: i == 0 ? 1 : 5)) }
                 }
             }
             return said(shown)
-        } catch let h as Halt { return said(h.why) }
+        } catch let h as Halt { return said(keep(h.why)) }
         catch { return said("Something went wrong, so I stopped.") }
     }
     private func opened(_ name: String) async throws -> pid_t {
@@ -232,10 +240,10 @@ import FoundationModels
         func get(_ i: Int) -> (String?, Int) { l.lock(); defer { l.unlock() }; return (i < all.count ? all[i] : nil, state) }
     }
     /// The quick way, with the online brain: one answer holds many steps, and each is done as soon as it's written. Every one still goes through `act`, with all its checks. Nil when no AI answered, so the slower way can have a go.
-    private func stride(_ goal: String, _ pid: inout pid_t?, _ did: inout [String]) async throws -> String? {
-        guard strides, scribe != nil || Cloud.ready else { return nil }; let mine = scribe; var past: [String] = [], idle = 0
+    private func stride(_ goal: String, _ pid: inout pid_t?, _ did: inout [String], _ before: [String] = []) async throws -> String? {
+        guard strides, scribe != nil || Cloud.ready else { return nil }; let mine = scribe, always = always(); var past = before + did, idle = 0
         for turn in 0..<20 {
-            let scr = try await look(pid).1, list = PilotRules.shortlist(goal, scr, 120), q = PilotRules.brief(goal, scr, list, past), lines = Lines(); status = turn == 0 ? "Working it out…" : "Looking again…"
+            let scr = try await look(pid).1, list = PilotRules.shortlist(goal, scr, 120), q = PilotRules.brief(goal, scr, list, past, always), lines = Lines(); status = turn == 0 ? "Working it out…" : "Looking again…"
             let ai = Task.detached { do { let all = if let mine { try await mine(q) { lines.add($0) } } else { try await Cloud.ask(PilotRules.many, [("user", q)], most: 900) { lines.add($0) } }; lines.add(all, end: true); lines.over(true) } catch { lines.over(false) } }
             defer { ai.cancel() }; var i = 0, n = 0
             read: while true {
@@ -260,8 +268,8 @@ import FoundationModels
         return "That was a lot of steps, so I stopped to let you check."
     }
     /// Lets the AI choose the steps for a job the rules don't know. Every step still goes through `act`.
-    private func work(_ goal: String, _ pid: inout pid_t?, _ did: inout [String]) async throws -> String {
-        if let r = try await stride(goal, &pid, &did) { return r }
+    private func work(_ goal: String, _ pid: inout pid_t?, _ did: inout [String], _ before: [String] = []) async throws -> String {
+        if let r = try await stride(goal, &pid, &did, before) { return r }
         var past: [String] = [], keys: [String] = [], note = ""
         for _ in 0..<8 {
             let scr = try await look(pid).1

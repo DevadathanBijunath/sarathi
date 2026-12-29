@@ -319,9 +319,12 @@ enum PilotRules {
         return o
     }
     enum Move: Equatable { case step(Step), look, done(String) }
-    static func brief(_ goal: String, _ s: Screen, _ list: [Thing], _ did: [String]) -> String {
+    static func more(_ t: String) -> Bool { m(t.trimmingCharacters(in: .whitespaces), "(?:please )?(?:carry on|keep going|continue|resume|go on|finish it|finish that|pick up where you left off)(?: (?:please|now|with (?:it|that)))?[.!]?") != nil }
+    /// "Always use Apple Mail for email": something to stick to from now on. Nil for anything else.
+    static func standing(_ t: String) -> String? { m(t.trimmingCharacters(in: .whitespaces), "(?:from now on,? )?((?:always|never) .{4,150}?)[.!]?").map { $0[1].prefix(1).uppercased() + $0[1].dropFirst() } }
+    static func brief(_ goal: String, _ s: Screen, _ list: [Thing], _ did: [String], _ always: [String] = []) -> String {
         let text = s.things.filter { $0.kind == .text && $0.visible }.map(\.name).joined(separator: " / ").prefix(700)
-        return "Job: \(goal)\nAlready done: " + (did.isEmpty ? "nothing yet" : did.suffix(14).joined(separator: "; ")) + "\n\nApp: \(s.app). Window: \(s.title.prefix(80))\n" + (text.isEmpty ? "" : "Words on screen: \(text)\n") + "On screen:\n"
+        return "Job: \(goal)\nAlready done: " + (did.isEmpty ? "nothing yet" : did.suffix(14).joined(separator: "; ")) + (always.isEmpty ? "" : "\nThey always want this: " + always.suffix(8).joined(separator: "; ")) + "\n\nApp: \(s.app). Window: \(s.title.prefix(80))\n" + (text.isEmpty ? "" : "Words on screen: \(text)\n") + "On screen:\n"
             + list.enumerated().map { i, t in "\(i + 1) \(t.kind.rawValue) \"\(t.name.prefix(60))\"\(hint(t.name))\(t.on.map { $0 ? " (on)" : " (off)" } ?? (t.kind == .field && !t.value.isEmpty ? " (has \"\(t.value.prefix(60))\")" : ""))" }.joined(separator: "\n")
     }
     /// One line of its answer. Nil for anything that isn't exactly one of the lines it may write.

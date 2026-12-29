@@ -55,18 +55,18 @@ public partial class Pilot {
 
     // --- a run
     /// Does the steps and says plainly what was really done.
-    public string Run(List<Step> steps, IntPtr? start = null) {
+    public string Run(List<Step> steps, IntPtr? start = null, List<string> before0 = null) {
         if (Running) return "I'm already busy with something. Press Esc twice to stop me."; Running = true; why = null; mouse = Cursor.Position; escAt = DateTime.MinValue; GetAsyncKeyState(0x1B);
-        var did = new List<string>(); string end = ""; IntPtr w = start ?? Windows().FirstOrDefault();
+        var did = new List<string>(); string end = ""; IntPtr w = start ?? Windows().FirstOrDefault(); int at = 0; var past0 = before0 ?? new List<string>(); left = null;
         try {
-            for (int i = 0; i < Math.Min(12, steps.Count); i++) { var s = steps[i];
+            for (int i = 0; i < Math.Min(12, steps.Count); i++) { var s = steps[i]; at = i;
                 if (s.Kind == "open") { Status("Opening " + s.Text + "\u2026"); var before = Windows(); string r = OpenApp(s.Text); if (!r.StartsWith("Opening")) throw new Halt(r); w = Opened(s.Text, before); did.Add("opened " + s.Text); }
                 else if (s.Kind == "search") { Status("Searching\u2026"); var before = Windows(); string r = OpenApp("?" + s.Text); if (!r.StartsWith("Searching")) throw new Halt(r); w = Opened(s.Text, before); did.Add(char.ToLower(r[0]) + "earched" + r.Substring(9).TrimEnd('.')); Pause(1200); }
-                else if (s.Kind == "goal") end = Work(s.Text, ref w, did);
+                else if (s.Kind == "goal") end = Work(s.Text, ref w, did, past0);
                 else if (s.Kind == "sum") { end = Calculate(s.Text, w); did.Add("typed " + s.Text + "="); }
                 else did.Add(Act(s, w, i == 0 ? 1 : 5)); }
         }
-        catch (Halt e) { end = e.Message; }
+        catch (Halt e) { end = Keep(e.Message, steps.Skip(at).ToList(), past0.Concat(did).ToList(), w); }
         catch (ElementNotAvailableException) { end = "That window changed while I was working, so I stopped."; }
         catch (Exception e) { end = "Something went wrong, so I stopped. (" + e.GetType().Name + ")"; }
         finally { Running = false; Fly(null); Status(""); }
@@ -152,8 +152,8 @@ public partial class Pilot {
         return Look(w).S.Things.Any(t => t.Kind != "button" && (digits(t.Name) == bare || digits(t.Value) == bare)) ? "The answer is " + answer + "." : "I couldn't read the display, so please check it.";
     }
     /// Lets the AI choose the steps for a job the rules don't know. Every step still goes through Act.
-    string Work(string goal, ref IntPtr w, List<string> did) {
-        string quick = Stride(goal, ref w, did); if (quick != null) return quick;
+    string Work(string goal, ref IntPtr w, List<string> did, List<string> before0) {
+        string quick = Stride(goal, ref w, did, before0); if (quick != null) return quick;
         bool trusted = false; var past = new List<string>(); var keys = new HashSet<string>(); string note = "";
         for (int n = 0; n < 8; n++) {
             var s = Look(w).S; Status("Working out the next step\u2026"); KeyValuePair<Step, string> r = default(KeyValuePair<Step, string>); Exception bad = null;

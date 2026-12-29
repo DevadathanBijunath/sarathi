@@ -286,6 +286,8 @@ final class Brain: ObservableObject {
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }
         if let p = pending { pending = nil; if t.range(of: "(?i)^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b", options: .regularExpression) != nil { slowly(said, start, p); return }; if t.range(of: "(?i)^(?:no|nope|don't|cancel|stop|never mind)\\b", options: .regularExpression) != nil { lines.append(Line(me: false, text: "OK, I left it.")); aloud(start); return } }
+        if PilotRules.more(t), let pilot, MainActor.assumeIsolated({ pilot.canCarryOn }) { MainActor.assumeIsolated { Control.aside() }; slowly(said, start) { await pilot.carryOn() }; return }
+        if let r = PilotRules.standing(t), Rules.parse(t) == nil { let kept = !Extras.isSecret(r); if kept { life.remember(r) }; let a = kept ? "OK. " + r + ". I'll stick to that when the online brain works out a job. To drop it, say: forget about " + (Extras.keys(r).max { $0.count < $1.count } ?? "it") : "I don't keep passwords, codes or card numbers."; lines.append(Line(me: false, text: a)); Past.add(said, a); aloud(start); return }
         if let n = Point.number(t), MainActor.assumeIsolated({ !Spot.marks.isEmpty }), let pilot { MainActor.assumeIsolated { Control.aside() }; slowly(said, start) { await pilot.pressMark(n) }; return }
         if let w = Point.wants(t), let pilot {
             MainActor.assumeIsolated { Control.aside() }; thinking = true; let mine = turn

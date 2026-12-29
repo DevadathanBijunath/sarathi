@@ -34,7 +34,7 @@ final class App: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.behavior = .transient; popover.delegate = self; popover.animates = false  // opens and closes at once
         pet = Pet(store: store, life: life, onClick: { [weak self] v in self?.toggle(from: v, edge: .maxY) }, menu: { [weak self] in self?.menu() ?? NSMenu() })
         pet.panelOpen = { [weak self] in self?.popover.isShown == true || self?.box.isOpen == true }
-        pilot = Pilot(); brain.pilot = pilot; brain.say = { [weak self] t in self?.pet.say(t, .happy) }
+        pilot = Pilot(); brain.pilot = pilot; pilot.always = { [weak self] in (self?.life.s.memories ?? []).filter { PilotRules.standing($0) != nil } }; brain.say = { [weak self] t in self?.pet.say(t, .happy) }
         pilot.openApp = { [weak self] n in self?.brain.perform(.open(n)) ?? "" }
         pilot.search = { [weak self] q, s in self?.brain.perform(.search(q, s)) ?? "" }
         pilot.fly = { [weak self] r in self?.pet.fly(over: r) }

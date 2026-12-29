@@ -7,8 +7,15 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk || exit 1
 control() { adb shell settings put secure enabled_accessibility_services $P/sarathi.phone.Hands; adb shell settings put secure accessibility_enabled 1; }
 dump() { for i in 1 2 3 4; do adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1; adb exec-out cat /sdcard/u.xml > out/u.xml; grep -q "$P" out/u.xml && break; sleep 1; done; }
 words() { python3 -I -c 'import re,html,sys;[print(" |",html.unescape(x)) for x in re.findall(r" text=\"([^\"]+)\"",open("out/u.xml").read())]'; }
+at() { c=$(python3 -I - "$1" <<'Y'
+import re,sys
+for n in re.findall(r"<node [^>]*>",open("out/u.xml").read()):
+    if ('text="'+sys.argv[1]+'"' in n) if sys.argv[1]!="box" else "EditText" in n:
+        b=list(map(int,re.findall(r"\d+",re.search(r'bounds="([^"]*)"',n)[1]))); print((b[0]+b[2])//2,(b[1]+b[3])//2); break
+Y
+); }
 say() {   # say "words" seconds: types it to Sarathi, waits, then reads the talk
-  adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 2; dump; c=$(python3 -I -c 'import re;s=open("out/u.xml").read();m=re.search(r"EditText[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",s);print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None')
+  adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 2; dump; at Talk; adb shell input tap $c; sleep 1; dump; at box
   adb shell input tap $c; sleep 1; adb shell "input text '$(printf %s "$1" | sed 's/ /%s/g')'"; sleep 1; adb shell input keyevent 66; sleep "$2"; adb exec-out screencap -p > "out/$3.png"
   adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 2; dump; words | tail -n 6 | tee "out/$3.txt"
 }

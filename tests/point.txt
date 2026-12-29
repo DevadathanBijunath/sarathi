@@ -62,3 +62,12 @@ m: look => look
 m: done: I wrote it. => done|I wrote it.
 m: Sure! Here are the steps: => none
 m: run rm -rf => none
+# s: something to stick to from now on
+s: always use Apple Mail for email => Always use Apple Mail for email
+s: From now on, never open links in Safari. => Never open links in Safari
+s: remember the milk => none
+s: play always on my mind => none
+# c: finishing a job it was stopped in
+c: carry on => carries on
+c: please keep going => carries on
+c: continue the story => none

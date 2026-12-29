@@ -101,6 +101,10 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
     pilot.scribe = { q, _ in q.contains("greyed out") ? "done: Printing is off" : "click \(await MainActor.run { line(q, "Save") })\nclick 99\nrm -rf /\nlook" }; taps.got = []; _ = await go("pilot: loop"); check("lines that aren't steps are ignored, and it can't loop for ever", !taps.got.isEmpty && taps.got.count <= 4)
     pilot.scribe = { q, _ in "click \(await MainActor.run { line(q, "Send") })" }; answer = false; taps.got = []; let before = asked.count; _ = await go("pilot: post it"); check("still asks before sending", taps.got.isEmpty && asked.count == before + 1)
     pilot.scribe = { _, _ in throw Pilot.Halt(why: "no AI") }; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; _ = await go("pilot: keep it"); check("falls back when the online AI doesn't answer", taps.got == ["Save"])
+    // you take the mouse, then say "carry on"
+    var turns = 0; pilot.always = { ["Always be brief"] }; var told = ""
+    pilot.scribe = { q, _ in await MainActor.run { turns += 1; told = q; if turns == 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { pilot.stop("You moved the mouse, so I stopped.") }; return "click \(line(q, "Save"))\nlook" }; return "done: All finished" } }
+    taps.got = []; let half = await go("pilot: keep it all"), can = pilot.canCarryOn, rest = await pilot.carryOn(); print("   ", "carry on ->", rest); check("can carry on after you've taken over", half.contains("carry on") && can && rest.contains("All finished")); check("remembers what was done, and what you always want", told.contains("They always want this: Always be brief") && (taps.got.isEmpty || told.contains("pressed Save"))); pilot.always = { [] }
     pilot.scribe = nil; pilot.strides = false
     pilot.pace = 0.8; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; var flew = false
     async let job = go("pilot: keep my work"); for _ in 0..<12 { try? await Task.sleep(for: .milliseconds(100)); if pet.origin.y > 340 { flew = true } }; shot(pet.view, "pilot-pet"); _ = await job
