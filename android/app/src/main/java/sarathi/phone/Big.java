@@ -88,12 +88,12 @@ final class Big {
     /** Leaves the answer it's writing. */
     void drop() { HttpURLConnection h = now; now = null; if (h != null) new Thread(h::disconnect).start(); }
     String ask(List<String[]> before, String q, Consumer<String> part) {
-        synchronized (this) { asking++; later(); } HttpURLConnection h = null;
-        try { JSONArray m = start(); for (String[] s : before) m.put(say(s[0].equals("me") ? "user" : "assistant", s.length > 2 ? "DO: " + Link.cut(s[2], 120) : Link.cut(s[1], 350))); m.put(say("user", q));
-            byte[] b = body(m, 260).put("stream", true).toString().getBytes(StandardCharsets.UTF_8);
+        synchronized (this) { asking++; later(); } HttpURLConnection h = null; boolean tell = Rules.telling(q);
+        try { JSONArray m = tell ? new JSONArray().put(say("system", Rules.TELLER)) : start(); if (!tell) for (String[] s : before) m.put(say(s[0].equals("me") ? "user" : "assistant", s.length > 2 ? "DO: " + Link.cut(s[2], 120) : Link.cut(s[1], 350))); m.put(say("user", q));
+            byte[] b = body(m, tell ? 400 : 260).put("stream", true).toString().getBytes(StandardCharsets.UTF_8);
             h = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/v1/chat/completions").openConnection(); now = h; h.setConnectTimeout(3000); h.setReadTimeout(60000); h.setDoOutput(true); h.setRequestProperty("Content-Type", "application/json"); h.setRequestProperty("Authorization", "Bearer " + key); try (OutputStream o = h.getOutputStream()) { o.write(b); } if (h.getResponseCode() != 200) return null;
             StringBuilder o = new StringBuilder(); try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), StandardCharsets.UTF_8))) { String l; while ((l = r.readLine()) != null) { if (!l.startsWith("data: {")) continue; JSONArray k = new JSONObject(l.substring(6)).optJSONArray("choices"); JSONObject d = k == null || k.length() == 0 ? null : k.getJSONObject(0).optJSONObject("delta"); if (d == null || d.isNull("content")) continue; o.append(d.optString("content")); if (!Rules.maybe(o.toString())) part.accept(Rules.plain(o.toString())); } }
             String s = Rules.plain(o.toString()); return s.isEmpty() ? null : s;
-        } catch (IOException | JSONException e) { return null; } finally { if (h != null) h.disconnect(); synchronized (this) { asking--; later(); } }
+        } catch (IOException | JSONException e) { return null; } finally { if (h != null) h.disconnect(); synchronized (this) { asking--; later(); } if (tell) { int at = port; String k = key; new Thread(() -> learn(at, k)).start(); } }   // picks its command instructions up again
     }
 }

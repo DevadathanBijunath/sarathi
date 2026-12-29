@@ -75,6 +75,9 @@ class Rules {
     static boolean fresh(String t) { return today(t) || t.matches("(?is).*\\b(?:today|tonight|yesterday|this (?:week|month|year)|right now|latest|current(?:ly)?|recent(?:ly)?|who won|score)\\b.*"); }
 
     /** What the AI is told. It either answers, or it puts your own words into a command that the rules above can carry out. */
+    /** A story, poem or list needs room, and none of the instructions about commands. */
+    static boolean telling(String q) { return has(q, "\\b(?:story|poem|joke|rhyme|essay|speech|list of|ideas for)\\b") && !has(q, "^(?:open|play|search|find|text|call|remind|add|message|whatsapp|read)\\b"); }
+    static final String TELLER = "You are Sarathi, a warm and clever genie. Write what they ask for in full, straight away, without asking anything first. At most 180 words. Plain text only.";
     static String job(String devices) {
         return "You are Sarathi, a clever, friendly helper that controls this phone. The user's words come from speech, so they can be messy or slang. Work out what they want.\n"
             + "If they ask a question or want to chat, answer in one to three short spoken sentences. Plain text only.\n"
