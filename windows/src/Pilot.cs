@@ -59,7 +59,7 @@ public partial class Pilot {
         if (Running) return "I'm already busy with something. Press Esc twice to stop me."; Running = true; why = null; mouse = Cursor.Position; escAt = DateTime.MinValue; GetAsyncKeyState(0x1B);
         var did = new List<string>(); string end = ""; IntPtr w = start ?? Windows().FirstOrDefault(); int at = 0; half = null; var past0 = before0 ?? new List<string>(); left = null;
         try {
-            for (int i = 0; i < Math.Min(12, steps.Count); i++) { var s = steps[i]; at = i;
+            for (int i = 0; i < Math.Min(24, steps.Count); i++) { var s = steps[i]; at = i;
                 if (s.Kind == "open") { Status("Opening " + s.Text + "\u2026"); var before = Windows(); string r = OpenApp(s.Text); if (!r.StartsWith("Opening")) throw new Halt(r); w = Opened(s.Text, before); did.Add("opened " + s.Text); }
                 else if (s.Kind == "search") { Status("Searching\u2026"); var before = Windows(); string r = OpenApp("?" + s.Text); if (!r.StartsWith("Searching")) throw new Halt(r); w = Opened(s.Text, before); did.Add(char.ToLower(r[0]) + "earched" + r.Substring(9).TrimEnd('.')); Pause(1200); }
                 else if (s.Kind == "goal") end = Work(s.Text, ref w, did, past0);

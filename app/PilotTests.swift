@@ -106,6 +106,12 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
     pilot.scribe = { q, _ in await MainActor.run { turns += 1; told = q; if turns == 1 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { pilot.stop("You moved the mouse, so I stopped.") }; return "click \(line(q, "Save"))\nlook" }; return "done: All finished" } }
     taps.got = []; let half = await go("pilot: keep it all"), can = pilot.canCarryOn, rest = await pilot.carryOn(); print("   ", "carry on ->", rest); check("can carry on after you've taken over", half.contains("carry on") && can && rest.contains("All finished")); check("remembers what was done, and what you always want", told.contains("They always want this: Always be brief") && (taps.got.isEmpty || told.contains("pressed Save"))); pilot.always = { [] }
     pilot.scribe = nil; pilot.strides = false
+    // you do it once, then it does the same
+    pilot.lesson = Lesson("keep it"); let top = NSScreen.screens.first?.frame.maxY ?? 0
+    func watchMe(_ c: NSView) { let r = w.convertToScreen(c.convert(c.bounds, to: nil)); pilot.clicked(CGPoint(x: r.midX, y: top - r.midY), test: true) }
+    watchMe(name); name.stringValue = "Zara Khan"; watchMe(v.subviews[0]); watchMe(dark); let got = pilot.learned(), mine = (got?.steps ?? []).filter { !$0.hasPrefix("open ") }
+    print("    it learned:", mine); check("learns a job from your clicks", mine == ["type \"Zara Khan\" in the Name field", "click \"Save\"", "click \"Dark mode\""] && pilot.lesson == nil)
+    name.stringValue = ""; taps.got = []; let wasDark = dark.state; _ = await go("pilot: " + mine.joined(separator: " then ")); check("and does it again", name.stringValue == "Zara Khan" && taps.got == ["Save"] && dark.state != wasDark); dark.state = .off
     pilot.pace = 0.8; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; var flew = false
     async let job = go("pilot: keep my work"); for _ in 0..<12 { try? await Task.sleep(for: .milliseconds(100)); if pet.origin.y > 340 { flew = true } }; shot(pet.view, "pilot-pet"); _ = await job
     check("an AI's step works the same way", taps.got == ["Save"]); check("the genie flies to the button", flew || !pet.visible)

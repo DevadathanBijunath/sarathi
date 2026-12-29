@@ -1,0 +1,18 @@
+# w: someone offers to show a job once. "ended" and "dropped" are how they finish.
+w: watch me start a backup => start a backup
+w: Watch how I make an invoice. => make an invoice
+w: let me teach you how to clear the desk => clear the desk
+w: learn how to open my class => open my class
+w: watch me => unnamed
+w: watch me do this: morning setup => morning setup
+w: done => ended
+w: okay, that's it! => ended
+w: never mind => dropped
+w: watch a movie with me => none
+w: watch lofi on youtube => none
+# l: what they did, and the steps Pilot mode then takes
+l: Notes|click|New Note ; Notes|type|title|buy milk, then eggs => open|Notes ; click|New Note ; type|buy milk, then eggs|title
+l: Spotify|type|search|lofi and jazz ; Spotify|click|Play => open|Spotify ; type|lofi and jazz|search ; press|enter ; click|Play
+l: Word|click|Bold ; Excel|click|New ; Word|click|Save and close => open|Word ; click|Bold ; open|Excel ; click|New ; open|Word ; click|Save and close
+l: Mail|type|To|my password is tiger5 ; Mail|click| ; Mail|click|New => open|Mail ; click|New ; left out 2
+l: Notes|type||hello there => open|Notes ; type|hello there

@@ -419,6 +419,7 @@ if CommandLine.arguments.contains("--get-voice") { Pack.shared.get { ok in print
 // --get-ai: downloads the bigger AI. --ask "question" ...: which AI answers, what it says, and how long it takes
 if CommandLine.arguments.contains("--get-ai") { Big.shared.get { ok in print(ok ? "The better AI is ready." : Big.shared.note); exit(ok ? 0 : 1) }; RunLoop.main.run() }
 if let i = CommandLine.arguments.firstIndex(of: "--cloud"), CommandLine.arguments.count > i + 1 { testing = true; Task { await cloudTest(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; dispatchMain() }
+if let i = CommandLine.arguments.firstIndex(of: "--lesson"), CommandLine.arguments.count > i + 1 { Lesson.check(CommandLine.arguments[i + 1]); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--daily"), CommandLine.arguments.count > i + 1 { Daily.check(CommandLine.arguments[i + 1]); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--point"), CommandLine.arguments.count > i + 1 { testing = true; let app = NSApplication.shared; app.setActivationPolicy(.accessory); let a = Array(CommandLine.arguments[(i + 1)...]); DispatchQueue.main.async { Task { @MainActor in await pointTest(a); exit(0) } }; app.run() }
 if let i = CommandLine.arguments.firstIndex(of: "--cloud-ask") { Task { await cloudAsk(Array(CommandLine.arguments[(i + 1)...])); exit(0) }; dispatchMain() }

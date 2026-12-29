@@ -31,6 +31,7 @@ jobs:
           windows\SARATHI.exe --sight tests\sight || exit /b 1
           windows\SARATHI.exe --point tests\point.txt pics0 || exit /b 1
           windows\SARATHI.exe --daily tests\daily.txt || exit /b 1
+          windows\SARATHI.exe --lesson tests\lesson.txt || exit /b 1
           windows\SARATHI.exe --pilotform out > form.txt
           type form.txt
           findstr /C:"failures: 0" form.txt || exit /b 1
@@ -66,10 +67,11 @@ jobs:
       - name: Does the phone understand every test request?
         run: |
           curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
-          cd android/app/src && javac -nowarn -d ../../../out -cp ../../../json.jar main/java/sarathi/phone/{Member,Wire,Link,Where,Rules,Sums,Jobs}.java test/java/sarathi/phone/{LinkCli,Says}.java && cd ../../..
+          cd android/app/src && javac -nowarn -d ../../../out -cp ../../../json.jar main/java/sarathi/phone/{Member,Wire,Link,Where,Rules,Sums,Jobs,Know}.java test/java/sarathi/phone/{LinkCli,Says}.java && cd ../../..
           java -cp out:json.jar sarathi.phone.LinkCli rules tests/phone.txt
           java -cp out:json.jar sarathi.phone.LinkCli where tests/devices.txt
           java -cp out:json.jar sarathi.phone.LinkCli jobs tests/jobs.txt
+          java -cp out:json.jar sarathi.phone.LinkCli know tests/know.txt
           java -cp out:json.jar sarathi.phone.Says
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 9.9.2 }

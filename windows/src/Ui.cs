@@ -288,6 +288,16 @@ public class Main : Form {
     static readonly System.Text.RegularExpressions.Regex Regex0 = new System.Text.RegularExpressions.Regex("^(?:ask|clear|routine|power|closeall|pilot)$");
     string waiting; bool waitingAloud, aloud;   // what you said while I was still writing the last answer
     public void Submit(string text) { Submit(text, false); }
+    /// Showing it a job once: starting, finishing or dropping the lesson. Null when this is about something else.
+    string Taught(string t) {
+        if (pilot.Learning) {
+            if (Lesson.Dropped(t)) { pilot.Forget(); return "OK, I forgot that one."; } if (!Lesson.Ended(t)) return "I'm still watching. Say \u201cdone\u201d when you've finished, or \u201ccancel\u201d to drop it.";
+            string name = pilot.LearningName; var got = pilot.Learned(); if (got == null) return "I didn't see any clicks I could name, so I saved nothing.";
+            life.S.Routines[Rules.Tidy(name).ToLower()] = got.Text; life.Save(); return "Got it. Say \u201c" + name + "\u201d and I'll do this:\n\n" + got.List + (got.Odd > 0 ? "\nI left out " + got.Odd + (got.Odd == 1 ? " thing" : " things") + " I couldn't name or shouldn't keep, so watch the first time." : "");
+        }
+        string n = Lesson.Wants(t); if (n == null) return null; if (n == "") return "Give it a name, like: watch me start a backup"; if (Rules.Parse(n) != null) return "I can already do \u201c" + n + "\u201d. Pick another name.";
+        if (!life.S.Pilot) return "I do it again for you in Pilot mode, so turn that on first. Type: pilot mode on"; Wire(); return pilot.Learn(n);
+    }
     /// Does a job that runs by itself, unless something else is going on.
     public bool Daily(string job) { if (asking || Draw.Busy || Voice.Talking || pilot.Running) return false; Pop(); Submit(job); return true; }
     public void Submit(string text, bool spoken) {
@@ -299,6 +309,7 @@ public class Main : Form {
         string steps; if (life.S.Routines.TryGetValue(Rules.Tidy(text).ToLower(), out steps)) text = steps;
         if (pending != null) { var p = pending; pending = null; if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Slowly(() => p()); return; } if (System.Text.RegularExpressions.Regex.IsMatch(text, @"^(?:no|nope|don't|cancel|stop|never mind)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) { Reply("OK, I left it."); return; } }
         if (Link.One.Exists) { var j = Where.Said(text, Link.One.Here, Link.One.Me); if (j != null && j.Kind == "here") text = j.Text; else if (j != null) { Slowly(() => { Func<string> sure; On(pet.Leave); string r; try { r = Link.One.Far(j, out sure); } finally { On(pet.Arrive); } pending = sure; return r; }); return; } }
+        string taught = Taught(text); if (taught != null) { Bubble(taught, false); Aloud(taught); return; }   // not kept with the chats, which an online AI may see
         string plan = global::Sarathi.Daily.Manage(text, life.S.Daily); if (plan != null) { life.Save(); Reply(plan); return; }
         var daily = global::Sarathi.Daily.Said(text, x => Rules.Parse(x) != null || PilotRules.Wants(x, y => Rules.Parse(y) != null));
         if (daily != null) {

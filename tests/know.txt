@@ -1,0 +1,30 @@
+# What the phone answers by itself. "none" goes on to the other rules or an AI.
+what's the weather => weather
+weather in Kochi => weather|Kochi
+what's the weather like in New York today? => weather|New York
+will it rain tomorrow => weather
+hey sarathi do I need an umbrella today => weather
+tell me the news => news
+what's happening in the world => news
+good morning => brief
+give me my brief => brief
+my city is Kochi => city|Kochi
+remember that I parked on level 3 => keep|I parked on level 3
+remember my locker number is 214 => keep|my locker number is 214
+what do you remember => list
+forget about the locker => forget|the locker
+forget everything => forget
+remind me to call sam at 6 => none
+open weather => none
+news about cricket => none
+# f: is it a general question that may be looked up
+f: how tall is mount everest => yes
+f: who was marie curie => yes
+f: what is my locker number => no
+f: who won the match today => no
+f: what time is it => no
+# r: what it finds in: I parked on level 3 / my locker number is 214 / Priya likes mango
+r: where did I park => I parked on level 3
+r: what's my locker number => my locker number is 214
+r: what is the capital of france => none
+r: what is my blood group => none

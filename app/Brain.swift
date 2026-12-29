@@ -286,6 +286,7 @@ final class Brain: ObservableObject {
         lines.append(Line(me: true, text: asked ?? t))
         if let r = life.s.routines?[Rules.tidy(t).lowercased()] { t = r }
         if let p = pending { pending = nil; if t.range(of: "(?i)^(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b", options: .regularExpression) != nil { slowly(said, start, p); return }; if t.range(of: "(?i)^(?:no|nope|don't|cancel|stop|never mind)\\b", options: .regularExpression) != nil { lines.append(Line(me: false, text: "OK, I left it.")); aloud(start); return } }
+        if let pilot, let a = MainActor.assumeIsolated({ taught(t, pilot) }) { lines.append(Line(me: false, text: a)); aloud(start); return }   // not kept with the chats, which an online AI may see
         if let x = Daily.manage(t, life.s.daily ?? []) { life.daily(x.left); lines.append(Line(me: false, text: x.say)); Past.add(said, x.say); aloud(start); return }
         if let j = Daily.said(t, known: { Rules.parse($0) != nil || PilotRules.wants($0) { Rules.parse($0) != nil } }) {
             var a = "I only turn off, restart or close things while you're here."
@@ -433,6 +434,20 @@ final class Brain: ObservableObject {
     }
     private func read(_ from: Int, _ l: String? = nil) { if Voice.on || Voice.trace != nil, from <= lines.count { let x = lines[from...].filter { !$0.me }.map(\.text).joined(separator: "\n"); if let l { Voice.say(x, l) } else { Voice.follow(x, done: true) } } }
 
+    /// Showing it a job once: starting, finishing or dropping the lesson. Nil when this is about something else.
+    @MainActor private func taught(_ t: String, _ pilot: Pilot) -> String? {
+        if let l = pilot.lesson {
+            if Lesson.dropped(t) { pilot.forget(); return "OK, I forgot that one." }
+            guard Lesson.ended(t) else { return "I'm still watching. Say “done” when you've finished, or “cancel” to drop it." }
+            guard let got = pilot.learned() else { return "I didn't see any clicks I could name, so I saved nothing." }
+            life.routine(Rules.tidy(l.name).lowercased(), got.text)
+            return "Got it. Say “\(l.name)” and I'll do this:\n\(got.list)" + (got.odd > 0 ? "\nI left out \(got.odd) thing\(got.odd == 1 ? "" : "s") I couldn't name or shouldn't keep, so watch the first time." : "")
+        }
+        guard let n = Lesson.wants(t) else { return nil }
+        if n.isEmpty { return "Give it a name, like: watch me start a backup" }
+        if Rules.parse(n) != nil { return "I can already do “\(n)”. Pick another name." }
+        return Pilot.on ? pilot.learn(n) : "I do it again for you in Pilot mode, so turn that on first. Type: pilot mode on"
+    }
     static let slow: Set<String> = ["diary", "mail", "weather", "brief", "clip", "clipsum", "screen", "look", "status"]
     /// The skills that take a moment: they look something up, or read what's in front of you.
     @MainActor func more(_ k: String, _ x: String) async -> String {

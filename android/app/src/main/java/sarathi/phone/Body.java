@@ -65,15 +65,17 @@ public class Body extends Service implements Link.Host {
     boolean working; private void work(boolean b) { working = b; changed(); Hands h = Hands.it; if (b && h != null && Main.showing == null) h.show("\u2026", Genie.WORK); }
     private void add(String... l) { chat.add(l); while (chat.size() > 60) chat.remove(0); changed(); }
     private void say2(Turn n, String t) { int k = Math.min(n.spokenTo, t.length()); boolean more = k > 0; String rest = Link.cut(t.substring(k).trim(), 600); if (voice.speak(rest.isEmpty() ? " " : rest, more ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH, null, "x") != TextToSpeech.SUCCESS) wake(); }
+    private final Know.Store facts = new Know.Store() { @Override public String get(String k) { return prefs().getString("know-" + k, ""); } @Override public void put(String k, String v) { prefs().edit().putString("know-" + k, v).apply(); } };
     @SuppressWarnings("unchecked") private String answer(String t) {
         Supplier<String> p = pending; pending = null; if (p != null) { if (t.matches("(?i)(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b.*")) return p.get(); if (t.matches("(?i)(?:no|nope|don't|cancel|stop|never ?mind)\\b.*")) return "OK, I left it."; }
         Link l = Link.one; if (l.exists()) { Where.Job j = Where.said(t, l.here(), l.me); if (j != null && j.kind.equals("here")) t = j.text; else if (j != null) return away(j, t); }
-        String q = t; Link.Reply r = doer.handle(q, false, true); if (r != null) { mine.get().did = q; if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
+        String q = t, known = Know.answer(q, facts, Locale.getDefault().getCountry()); if (known != null) return known; Link.Reply r = doer.handle(q, false, true); if (r != null) { mine.get().did = q; if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
         if (q.matches("(?i)(?:turn |switch )?(?:on |off )?pilot(?: mode)?(?: on| off)?[.!]?")) { boolean on = !q.toLowerCase(Locale.ROOT).contains("off"); prefs().edit().putBoolean("pilot", on).apply(); return on ? "Pilot mode is on. Try: open YouTube and find lofi music. I ask before anything risky, and Stop ends it." : "Pilot mode is off."; }
         String[] job = Jobs.wants(q); if (job != null && (job[0].isEmpty() || doer.installed(job[0]))) return pilot(job, q);
         Big big = Big.of(this); boolean fresh = Rules.fresh(q); if (!fresh && big.can(40)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
         for (String k : new String[]{"mac", "windows"}) for (Member d : l.others()) if (d.kind.equals(k) && l.online(d.id)) { Link.Reply x = l.tell(d, q, false); if (x.ask) { pending = () -> l.tell(d, q, true).text; return x.text + " Say yes to go ahead."; } return x.text; }   // your computer has the bigger brain
         if (fresh && big.can(40) && !Rules.today(q)) { String a = think(big, q); if (mine.get().over) return ""; if (a != null) return act(a, q); }
+        if (Know.fact(q)) try { String a = Know.lookup(q); if (a != null) return a; } catch (java.io.IOException | org.json.JSONException e) { android.util.Log.w("sarathi", "lookup", e); }
         return doer.handle("google " + q, false, true).text + (big.ready() || fresh ? "" : big.fits() ? " For real answers, get the AI in Set up." : " For real answers, join me to your computer.");
     }
 

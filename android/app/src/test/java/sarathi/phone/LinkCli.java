@@ -18,6 +18,13 @@ public class LinkCli {
                 all++; if (g.equals(p[1])) ok++; else System.out.println("MISS " + p[0] + "\n     want " + p[1] + "\n     got  " + g);
             } System.out.println(ok + "/" + all + " right"); System.exit(ok == all ? 0 : 1);
         }
+        if (a[0].equals("know")) {
+            int ok = 0, all = 0; for (String l : java.nio.file.Files.readAllLines(new File(a[1]).toPath())) {
+                String[] p = l.split(" => "); if (p.length < 2 || l.startsWith("#")) continue; String g; if (p[0].startsWith("f: ")) g = Know.fact(p[0].substring(3)) ? "yes" : "no"; else if (p[0].startsWith("r: ")) { g = Know.recall(p[0].substring(3), java.util.Arrays.asList("I parked on level 3", "my locker number is 214", "Priya likes mango")); if (g == null) g = "none"; }
+                else { String[] k = Know.parse(p[0]); g = k == null ? "none" : k[0] + (k[1].isEmpty() ? "" : "|" + k[1]); } all++; if (g.equals(p[1])) ok++; else System.out.println("MISS " + p[0] + "\n     want " + p[1] + "\n     got  " + g);
+            } System.out.println(ok + "/" + all + " right"); System.exit(ok == all ? 0 : 1);
+        }
+        if (a[0].equals("ask")) { System.out.println(a[1].startsWith("? ") ? Know.lookup(a[1].substring(2)) : Know.answer(a[1], new Know.Store() { public String get(String k) { return k.equals("city") ? "Kochi" : ""; } public void put(String k, String v) { } }, "IN")); System.exit(0); }
         if (a[0].equals("where")) {
             java.util.List<Member> ds = new java.util.ArrayList<>(); for (String x : new String[]{"m MacBook mac", "d Dell windows", "p M31 android"}) { String[] p = x.split(" "); Member d = new Member(); d.id = p[0]; d.name = p[1]; d.kind = p[2]; d.added = 1; ds.add(d); } int ok = 0, all = 0;
             for (String l : java.nio.file.Files.readAllLines(new File(a[1]).toPath())) { String[] p = l.split(" => "); if (p.length < 2) continue; Where.last = ""; Where.Job j = null; for (String x : p[0].split(" >> ")) j = Where.said(x, ds, "m"); String g = j == null ? "none" : j.kind.equals("send") ? "send " + (j.a == null ? "-" : j.a) + " " + j.b + " " + j.text : j.kind.equals("here") ? "here " + j.text : (j.kind + " " + (j.a == null ? "" : j.a) + " " + j.text).replace("  ", " ").trim(); all++; if (g.equalsIgnoreCase(p[1])) ok++; else System.out.println("MISS " + p[0] + "\n  want " + p[1] + "\n  got  " + g); }

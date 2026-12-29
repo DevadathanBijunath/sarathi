@@ -19,6 +19,7 @@ jobs:
           run --point tests/point.txt out
           run --pilot tests/pilot.txt
           run --daily tests/daily.txt
+          run --lesson tests/lesson.txt
           run --where tests/devices.txt
           run --cloud tests/cloud.txt http://127.0.0.1:18431
           run --eval tests/requests.txt

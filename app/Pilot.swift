@@ -75,6 +75,7 @@ import FoundationModels
     /// What was still to do when it was last stopped, so "carry on" can finish it.
     private var left: (steps: [Step], did: [String], pid: pid_t?, when: Date)?
     var canCarryOn: Bool { !running && left.map { Date().timeIntervalSince($0.when) < 1200 } == true }
+    var lesson: Lesson?, eyes: [Any] = [], box: (Thing, String)?   // a job you're showing it, in Lesson.swift
     /// What you've told it to always or never do.
     var always: () -> [String] = { [] }
     func carryOn() async -> String { guard canCarryOn, let l = left else { return "There's nothing to carry on with." }; return await run(l.steps, pid: l.pid, before: l.did) }
@@ -86,7 +87,7 @@ import FoundationModels
         func keep(_ s: String) -> String { if at < steps.count, ["You moved the mouse, so I stopped.", "You pressed Esc twice, so I stopped.", "I stopped."].contains(s) || s.contains("online") { left = (Array(steps[at...]), before + did, pid, Date()); return s + " Say “carry on” when you're ready." }; return s }
         func said(_ end: String) -> String { (did.isEmpty ? "" : "I " + (did.count > 1 ? did.dropLast().joined(separator: ", ") + " and " + did.last! : did[0]) + ". ") + end }
         do {
-            for (i, s) in steps.prefix(12).enumerated() {
+            for (i, s) in steps.prefix(24).enumerated() {
                 at = i
                 switch s {
                 case .open(let name):
@@ -322,7 +323,7 @@ struct Hands {
         if pid == getpid() { return await MainActor.run(body: f) }
         return await withCheckedContinuation { c in DispatchQueue.global(qos: .userInitiated).async { c.resume(returning: f()) } }
     }
-    private static func get(_ e: AXUIElement, _ a: String) -> AnyObject? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil }
+    static func get(_ e: AXUIElement, _ a: String) -> AnyObject? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil }
     private static let wanted = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue", "AXEnabled", "AXPosition", "AXSize", "AXChildren", "AXHelp"]
     private static func all(_ e: AXUIElement) -> [String: AnyObject] {
         var v: CFArray?; guard AXUIElementCopyMultipleAttributeValues(e, wanted as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &v) == .success, let l = v as? [AnyObject] else { return [:] }
