@@ -52,6 +52,8 @@ public class Point0 {
             var p = l.Split(new[] { " => " }, StringSplitOptions.None); if (p.Length < 2 || l[0] == '#') continue; string got = "none"; all++;
             if (p[0].StartsWith("n: ")) { int n = Number(p[0].Substring(3)); if (n > 0) got = n.ToString(); }
             else if (p[0].StartsWith("s: ")) got = PilotRules.Standing(p[0].Substring(3)) ?? "none"; else if (p[0].StartsWith("c: ")) got = PilotRules.More(p[0].Substring(3)) ? "carries on" : "none";
+            else if (p[0].StartsWith("q: ")) got = Ear.Pause(p[0].Substring(3)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            else if (p[0].StartsWith("p: ")) got = Cloud.Looks(p[0].Substring(3)) ? "a picture" : "none";
             else if (p[0].StartsWith("m: ")) { var s = PilotRules.Move(p[0].Substring(3), list, "tell Priya I'm late"); if (s != null) got = s.Kind == "look" ? "look" : s.Kind == "done" ? "done|" + s.Text : s.Key; }
             else { var w = Wants(p[0]); if (w != null) got = w.Kind + (w.Here ? " here" : "") + (w.Kind == "numbers" || w.Kind == "clear" ? "" : "|" + w.Text); }
             if (got == p[1]) ok++; else Console.WriteLine("MISS " + p[0] + "\n     want " + p[1] + "\n     got  " + got);

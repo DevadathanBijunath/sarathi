@@ -86,7 +86,7 @@ public static class Extras {
         var w = Pc.GetForegroundWindow(); string n = App(w); if (n == "") return; Dictionary<string, int> d; if (!life.S.Apps.TryGetValue(Today, out d)) { life.S.Apps[Today] = d = new Dictionary<string, int>(); foreach (var k in life.S.Apps.Keys.OrderBy(k => k).Take(Math.Max(0, life.S.Apps.Count - 7)).ToList()) life.S.Apps.Remove(k); }
         int s; d.TryGetValue(n, out s); d[n] = s + 1; if (++ticks % 60 == 0) life.Save();
     }
-    static string App(IntPtr w) { if (w == IntPtr.Zero) return ""; uint pid; Pc.GetWindowThreadProcessId(w, out pid); try { using (var p = Process.GetProcessById((int)pid)) { string n = p.ProcessName; if (n == "ApplicationFrameHost") return Pilot.Name(w); if (n == "LockApp") return ""; try { string d = p.MainModule.FileVersionInfo.FileDescription; return string.IsNullOrWhiteSpace(d) ? n : d; } catch (Exception) { return n; } } } catch (Exception) { return ""; } }
+    public static string App(IntPtr w) { if (w == IntPtr.Zero) return ""; uint pid; Pc.GetWindowThreadProcessId(w, out pid); try { using (var p = Process.GetProcessById((int)pid)) { string n = p.ProcessName; if (n == "ApplicationFrameHost") return Pilot.Name(w); if (n == "LockApp") return ""; try { string d = p.MainModule.FileVersionInfo.FileDescription; return string.IsNullOrWhiteSpace(d) ? n : d; } catch (Exception) { return n; } } } catch (Exception) { return ""; } }
     public static string ShowTime(Dictionary<string, int> d) {
         Func<int, string> t = s => s >= 3600 ? s / 3600 + " h " + s % 3600 / 60 + " min" : s / 60 + " min"; var l = d.Where(x => x.Value >= 60).OrderByDescending(x => x.Value).ToList();
         return l.Count == 0 ? "" : "Today: " + t(l.Sum(x => x.Value)) + " in all.\n" + string.Join("\n", l.Take(6).Select(x => "\u2022 " + x.Key + ": " + t(x.Value)));
@@ -120,7 +120,7 @@ public static class Extras {
             case "screen": {
                 var w = Pilot.Windows().FirstOrDefault(); if (w == IntPtr.Zero) return "I can't see a window to read."; string app = App(w), title = Pilot.Name(w); var why = PilotRules.Blocked(new Scr { App = app + " " + title, Title = title, Things = new List<Thing>() }); if (why != null && why.Contains("password")) return why;
                 string words; try { using (var b = Picture(w)) words = Read(b); } catch (Exception e) { return "I couldn't read that window. " + e.Message; }
-                if (words == "") return "I'm looking at " + title + ", but there are no words in it I can read. I can't describe pictures yet.";
+                if (words == "") return "I'm looking at " + title + ", but there are no words in it I can read. With the online brain on, say: look at my screen";
                 return Help("What is this window, and what matters in it?", title, words) ?? "In " + title + " I can read:\n" + Cut(words, 500); }
             case "look": {
                 byte[] shot; try { shot = Photo(); } catch (UnauthorizedAccessException) { return "Windows doesn't let me use the camera. Open Settings, Privacy & security, Camera, and switch on desktop apps, then ask me again."; } catch (Exception) { return "I couldn't use a camera on this PC."; }
@@ -138,7 +138,7 @@ public static class Extras {
     /// The place you most likely mean: in your own country first, then the biggest.
     public static Dictionary<string, object> Pick(System.Collections.IEnumerable all, string hint, string home) {
         var r = all.Cast<Dictionary<string, object>>().ToList(); var near = r.Where(x => hint != "" && new[] { "country", "admin1", "country_code" }.Any(k => ((In(x, k) as string) ?? "").ToLower() == hint.ToLower())).ToList();
-        return (near.Count > 0 ? near : r).OrderByDescending(x => ((In(x, "country_code") as string) == home ? 1e9 : 0) + Num(In(x, "population"))).FirstOrDefault();
+        return (near.Count > 0 ? near : r).OrderByDescending(x => (Num(In(x, "population")) + 1) * ((In(x, "country_code") as string) == home ? 20 : 1)).FirstOrDefault();
     }
     public static string Forecast(string place, object d) {
         object c = In(d, "current"), y = In(d, "daily"); if (c == null || At(In(y, "weather_code"), 1) == null) return "The weather service sent something I couldn't read."; Func<double, int> r = n => (int)Math.Round(n, MidpointRounding.AwayFromZero);
@@ -157,6 +157,10 @@ public static class Extras {
     // --- the screen. The picture is only ever in memory and never leaves this PC.
     [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Box b); [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr w, IntPtr dc, uint how);
     public static Bitmap Picture(IntPtr w) { Box r; GetWindowRect(w, out r); var b = new Bitmap(Math.Max(40, Math.Min(5000, r.R - r.L)), Math.Max(40, Math.Min(5000, r.B - r.T))); using (var g = Graphics.FromImage(b)) { var dc = g.GetHdc(); try { PrintWindow(w, dc, 2); } finally { g.ReleaseHdc(dc); } } return b; }
+    /// A picture of a window, small enough to send. Kept in memory only.
+    public static byte[] Shrunk(IntPtr w) {
+        using (var b = Picture(w)) { float k = Math.Min(1f, 1400f / Math.Max(b.Width, b.Height)); using (var c = new Bitmap(Math.Max(1, (int)(b.Width * k)), Math.Max(1, (int)(b.Height * k)))) { using (var g = Graphics.FromImage(c)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; g.DrawImage(b, 0, 0, c.Width, c.Height); } using (var s = new MemoryStream()) { c.Save(s, ImageFormat.Jpeg); return s.ToArray(); } } }
+    }
     public static string Read(Bitmap b) { using (var s = new MemoryStream()) { b.Save(s, ImageFormat.Png); return Ocr(s.ToArray()); } }
     /// Waits for one of Windows' own background jobs.
     static T Done<T>(Windows.Foundation.IAsyncOperation<T> o) { var t = Stopwatch.StartNew(); while (o.Status == Windows.Foundation.AsyncStatus.Started) { if (t.ElapsedMilliseconds > 15000) { o.Cancel(); throw new Exception("It took too long."); } Thread.Sleep(5); } return o.GetResults(); }

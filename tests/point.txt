@@ -71,3 +71,18 @@ s: play always on my mind => none
 c: carry on => carries on
 c: please keep going => carries on
 c: continue the story => none
+# p: asks to look at a picture, which waits for a yes
+p: describe this chart => a picture
+p: what's in this picture? => a picture
+p: can you look at my screen and tell me what's wrong => a picture
+p: explain the graph on the left => a picture
+p: what's on my screen => none
+p: show me pictures of lions => none
+p: draw this picture => none
+# q: how long it waits in the quiet before it acts
+q: take a screenshot => 0.35
+q: Mute. => 0.35
+q: turn on dark mode => 0.35
+q: open settings => 0.6
+q: open settings and => 2.2
+q: volume => 1.3

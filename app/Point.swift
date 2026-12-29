@@ -205,6 +205,8 @@ extension Pilot {
         let p = l.components(separatedBy: " => "); var got = "none"
         if p[0].hasPrefix("n: ") { got = Point.number(String(p[0].dropFirst(3))).map(String.init) ?? "none" }
         else if p[0].hasPrefix("s: ") { got = PilotRules.standing(String(p[0].dropFirst(3))) ?? "none" } else if p[0].hasPrefix("c: ") { got = PilotRules.more(String(p[0].dropFirst(3))) ? "carries on" : "none" }
+        else if p[0].hasPrefix("q: ") { got = "\(Ear.pause(String(p[0].dropFirst(3))))" }
+        else if p[0].hasPrefix("p: ") { got = Cloud.looks(String(p[0].dropFirst(3))) ? "a picture" : "none" }
         else if p[0].hasPrefix("m: ") { switch PilotRules.move(String(p[0].dropFirst(3)), list, "tell Priya I'm late") { case .step(let s): got = s.key; case .look: got = "look"; case .done(let x): got = "done|" + x; case nil: break } }
         else { switch Point.wants(p[0]) { case .at(let x): got = "at|" + x; case .how(let x, let h): got = "how\(h ? " here" : "")|" + x; case .numbers: got = "numbers"; case .write(let x): got = "write|" + x; case .clear: got = "clear"; case nil: break }; if got != "none", Rules.parse(p[0]) != nil { print("note: also a rule:", p[0]) } }
         check(p[0], got, p[1])

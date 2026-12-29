@@ -48,7 +48,7 @@ final class Know {
     }
     static String weather(String place, String country) throws IOException, JSONException {
         String[] p = place.split(" *, *"); JSONArray r = get("https://geocoding-api.open-meteo.com/v1/search", "name", p[0], "count", "10", "language", "en").optJSONArray("results"); JSONObject best = null; double top = -1;
-        for (int i = 0; r != null && i < r.length(); i++) { JSONObject x = r.getJSONObject(i); double s = x.optDouble("population", 0) + (x.optString("country_code").equals(country) ? 1e9 : 0) + (p.length > 1 && (x.optString("country") + x.optString("admin1")).toLowerCase(Locale.ROOT).contains(p[1].toLowerCase(Locale.ROOT)) ? 1e12 : 0); if (s > top) { top = s; best = x; } }
+        for (int i = 0; r != null && i < r.length(); i++) { JSONObject x = r.getJSONObject(i); double s = (x.optDouble("population", 0) + 1) * (x.optString("country_code").equals(country) ? 20 : 1) + (p.length > 1 && (x.optString("country") + x.optString("admin1")).toLowerCase(Locale.ROOT).contains(p[1].toLowerCase(Locale.ROOT)) ? 1e12 : 0); if (s > top) { top = s; best = x; } }
         if (best == null) return "I couldn't find a place called \u201c" + place + "\u201d.";
         return forecast(best.getString("name") + ", " + best.optString("country"), get("https://api.open-meteo.com/v1/forecast", "latitude", "" + best.getDouble("latitude"), "longitude", "" + best.getDouble("longitude"), "current", "temperature_2m,weather_code", "daily", "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code", "timezone", "auto", "forecast_days", "2"));
     }

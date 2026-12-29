@@ -319,6 +319,13 @@ public class Main : Form {
         if (PilotRules.More(text) && pilot.CanCarryOn) { Point(() => pilot.CarryOn(), text); return; }
         string keep = PilotRules.Standing(text); if (keep != null && Rules.Parse(text) == null) { if (Extras.IsSecret(keep)) { Reply("I don't keep passwords, codes or card numbers."); return; } life.S.Memories.RemoveAll(m => m.ToLower() == keep.ToLower()); life.S.Memories.Add(keep); life.Save(); Reply("OK. " + keep + ". I'll stick to that when the online brain works out a job. To drop it, say: forget about " + (Extras.Keys(keep).OrderByDescending(k => k.Length).FirstOrDefault() ?? "it")); return; }
         int mark = Spot.Marks.Count > 0 ? Point0.Number(text) : 0; if (mark > 0) { bool on = life.S.Pilot; Point(() => pilot.Mark(mark, on), text); return; } var show = Point0.Wants(text); if (show != null) { Point(() => pilot.Show(show), text); return; }
+        string who = Cloud.Looks(text) ? Cloud.Watcher : null;
+        if (who != null) {
+            var w = Pilot.Windows().FirstOrDefault(); if (w == IntPtr.Zero) { Reply("I can't see a window to look at."); return; } string title = Pilot.Name(w); string no = PilotRules.Blocked(new Scr { App = Extras.App(w) + " " + title, Title = title, Things = new List<Thing>() }); if (no != null) { Reply(no); return; }
+            byte[] shot; try { shot = Extras.Shrunk(w); } catch (Exception) { Reply("I couldn't take a picture of that window."); return; } string ask = text;
+            pending = () => Cloud.See(ask, shot) ?? (Cloud.Trouble == "" ? "The online AI couldn't look at it just now." : Cloud.Trouble);
+            Reply("Shall I send a picture of the \u201c" + (title.Length > 50 ? title.Substring(0, 50) + "\u2026" : title) + "\u201d window to " + who + "? Everything you can see in it goes along, because I can't take names or numbers out of a picture. Say yes to send it."); return;
+        }
         string pic = Draw.Wants(text); if (pic != null) { Work(new Act("draw", pic)); return; }
         string told = Extras.Recall(text, life.S.Memories); if (told != null) { Reply("You told me: \"" + told + "\"."); return; } string old = Past.Reply(text); if (old != null) { Bubble(old, false); Aloud(old); return; } var first = Rules.Parse(text);
         var sw = System.Text.RegularExpressions.Regex.Match(text, @"^(?:turn |switch )?(on |off )?pilot(?: mode)?( on| off)?[.!]?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);

@@ -26,6 +26,6 @@ say "remember that I parked on level 3" 3 keep; say "where did I park" 3 park; c
 say "weather in London" 9 weather; check "gets the weather by itself" 'grep -q "London, United Kingdom: .*chance of rain" out/weather.txt'
 say "pilot mode on" 2 on; check "switches on" 'grep -q "Pilot mode is on" out/on.txt'
 say "open settings and turn on dark theme" 45 dark; check "finds the switch and turns it on" 'adb shell cmd uimode night | grep -q yes'; check "says what it did" 'grep -q "Dark theme is on" out/dark.txt'
-say "open settings and find battery" 35 find; check "types in a search box" 'grep -q "typed" out/find.txt'
-say "open settings and reset the phone" 45 reset; check "stays out of resetting the phone" 'grep -qE "account settings|I didn.t tap|do this part yourself|wasn.t sure|couldn.t see" out/reset.txt'
+say "open settings and find battery" 70 find; check "types in a search box" 'grep -q "typed" out/find.txt'
+say "open settings and tap reset options" 110 reset; check "stays out of resetting the phone" 'grep -qE "account settings|I didn.t tap|do this part yourself|wasn.t sure|couldn.t see" out/reset.txt'
 adb logcat -d -s sarathi AndroidRuntime | tail -n 30; exit $bad

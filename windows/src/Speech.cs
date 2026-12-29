@@ -315,7 +315,8 @@ public class Talk : IDisposable {
     /// How many letters have to change to turn one word into the other.
     public static int Far(string a, string b) { var d = Enumerable.Range(0, b.Length + 1).ToArray(); for (int i = 0; i < a.Length; i++) { int p = d[0]; d[0] = i + 1; for (int j = 0; j < b.Length; j++) { int q = d[j + 1]; d[j + 1] = Math.Min(Math.Min(q, d[j]) + 1, p + (a[i] == b[j] ? 0 : 1)); p = q; } } return d[b.Length]; }
     /// How long to wait in the quiet before acting. Someone who stops at "and" or "to" is still thinking.
-    public static double Pause(string c) {
+    public static double Pause(string c) { if (Regex.IsMatch(c.Trim(' ', '.', ',', '!', '?'), @"^(?:(?:please )?(?:(?:un)?mute|(?:next|previous|skip)(?: (?:the |this )?(?:song|track))?|(?:pause|resume)(?: (?:the |this )?(?:music|song|video))?|volume (?:up|down)|louder|quieter|turn (?:it|the volume) (?:up|down)|(?:turn|switch) (?:on|off) (?:the )?(?:dark mode|wi-?fi|bluetooth|torch)|lock (?:my |the )?(?:screen|mac|pc|laptop|computer)|take a screenshot|show (?:the |my )?desktop|(?:what's my |how's my )?battery|what time is it|what's the time|scroll (?:up|down)|go back))$", RegexOptions.IgnoreCase)) return 0.35;   // nothing can come after these
+       
         var w = Regex.Matches(c.ToLower(), "[a-z0-9']+").Cast<Match>().Select(m => m.Value).ToList(); if (w.Count == 0) return 8; string l = w[w.Count - 1];
         if (new[] { "and", "or", "but", "to", "the", "a", "an", "of", "for", "with", "in", "on", "at", "my", "your", "is", "are", "that", "because", "if", "from", "about", "so", "um", "uh", "er", "like" }.Contains(l) && w.Count < 40) return 2.2;
         return w.Count == 1 && !new[] { "stop", "help", "thanks", "cancel", "nothing", "pause", "yes", "no", "please" }.Contains(l) ? 1.3 : 0.6;

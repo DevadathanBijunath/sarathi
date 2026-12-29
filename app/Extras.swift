@@ -62,7 +62,7 @@ enum Extras {
     /// The place you most likely mean: in your own country first, then the biggest.
     static func pick(_ r: [[String: Any]], _ hint: String, _ home: String) -> [String: Any]? {
         let h = hint.lowercased(), near = r.filter { x in !h.isEmpty && ["country", "admin1", "country_code"].contains { k in (x[k] as? String ?? "").lowercased() == h } }
-        return (near.isEmpty ? r : near).max { a, b in func s(_ x: [String: Any]) -> Double { (x["country_code"] as? String == home ? 1e9 : 0) + (x["population"] as? Double ?? 0) }; return s(a) < s(b) }
+        return (near.isEmpty ? r : near).max { a, b in func s(_ x: [String: Any]) -> Double { ((x["population"] as? Double ?? 0) + 1) * (x["country_code"] as? String == home ? 20 : 1) }; return s(a) < s(b) }
     }
     static func forecast(_ place: String, _ d: [String: Any]) -> String? {
         guard let c = d["current"] as? [String: Any], let now = c["temperature_2m"] as? Double, let y = d["daily"] as? [String: Any], let hi = y["temperature_2m_max"] as? [Double], let lo = y["temperature_2m_min"] as? [Double], let code = y["weather_code"] as? [Int], hi.count > 1, lo.count > 1, code.count > 1 else { return nil }
@@ -86,6 +86,16 @@ enum Extras {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png"); defer { try? FileManager.default.removeItem(at: f) }
         guard Store.sh("/usr/sbin/screencapture", ["-x", "-o", "-l", "\(id)", f.path]).code == 0 else { return nil }
         return (a.localizedName ?? "This app", words(in: f))
+    }
+    /// A picture of the window you're using, small enough to send. Kept in memory only.
+    static func windowPicture() -> (app: String, jpeg: Data)? {
+        guard let a = NSWorkspace.shared.frontmostApplication, let w = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]])?.first(where: { $0[kCGWindowOwnerPID as String] as? pid_t == a.processIdentifier && $0[kCGWindowLayer as String] as? Int == 0 }), let id = w[kCGWindowNumber as String] as? Int else { return nil }
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png"); defer { try? FileManager.default.removeItem(at: f) }
+        guard Store.sh("/usr/sbin/screencapture", ["-x", "-o", "-l", "\(id)", f.path]).code == 0, let d = try? Data(contentsOf: f), let j = small(d) else { return nil }; return (a.localizedName ?? "this", j)
+    }
+    static func small(_ d: Data) -> Data? {
+        guard let s = CGImageSourceCreateWithData(d as CFData, nil), let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 1400] as CFDictionary) else { return nil }
+        return NSBitmapImageRep(cgImage: i).representation(using: .jpeg, properties: [.compressionFactor: 0.7])
     }
     static func words(in f: URL) -> String {
         let r = VNRecognizeTextRequest(); r.recognitionLevel = .accurate; r.usesLanguageCorrection = true
@@ -178,6 +188,7 @@ final class Ear {
     static func pause(_ c: String) -> Double {
         let w = c.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }).map(String.init)
         guard let l = w.last else { return 8 }
+        if c.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?")).range(of: "^(?i:(?:please )?(?:(?:un)?mute|(?:next|previous|skip)(?: (?:the |this )?(?:song|track))?|(?:pause|resume)(?: (?:the |this )?(?:music|song|video))?|volume (?:up|down)|louder|quieter|turn (?:it|the volume) (?:up|down)|(?:turn|switch) (?:on|off) (?:the )?(?:dark mode|wi-?fi|bluetooth|torch)|lock (?:my |the )?(?:screen|mac|pc|laptop|computer)|take a screenshot|show (?:the |my )?desktop|(?:what's my |how's my )?battery|what time is it|what's the time|scroll (?:up|down)|go back))$", options: .regularExpression) != nil { return 0.35 }   // nothing can come after these
         if ["and", "or", "but", "to", "the", "a", "an", "of", "for", "with", "in", "on", "at", "my", "your", "is", "are", "that", "because", "if", "from", "about", "so", "um", "uh", "er", "like", "please"].contains(l) && w.count < 40 { return l == "please" ? 0.8 : 2.2 }
         return w.count == 1 && !["stop", "help", "thanks", "cancel", "nothing", "pause", "yes", "no"].contains(l) ? 1.3 : 0.6
     }

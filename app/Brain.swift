@@ -304,6 +304,16 @@ final class Brain: ObservableObject {
             }
             return
         }
+        if Cloud.looks(t), let who = Cloud.watcher {
+            slowly(said, start) {
+                if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess(); return "I need your OK to look. Switch on SARATHI under Screen & System Audio Recording in System Settings, Privacy & Security, then quit and open me again." }
+                if let n = NSWorkspace.shared.frontmostApplication?.localizedName { var s = Screen(); s.app = n; if let no = PilotRules.blocked(s) { return no } }
+                guard let p = await Task.detached(operation: { Extras.windowPicture() }).value else { return "I can't see a window to look at." }
+                self.pending = { (try? await Cloud.see(t, p.jpeg)) ?? (Cloud.trouble.isEmpty ? "The online AI couldn't look at it just now." : Cloud.trouble) }
+                return "Shall I send a picture of the \(p.app) window to \(who)? Everything you can see in it goes along, because I can't take names or numbers out of a picture. Say yes to send it."
+            }
+            return
+        }
         if let x = pictured(t) { MainActor.assumeIsolated { Control.aside() }; slowly(said, start) { await Light.draw(x) { self.say?($0) } }; return }
         if let j = MainActor.assumeIsolated({ Link.shared.exists ? Where.said(t, Link.shared.devices.filter(\.here), me: Link.shared.me) : nil }) { if case .here(let s) = j { t = s } else { slowly(said, start) { await self.far(j) }; return } }
         if let x = Extras.recall(t, life.s.memories ?? []) { lines.append(Line(me: false, text: "You told me: “\(x)”.")); aloud(start); return }
@@ -478,7 +488,7 @@ final class Brain: ObservableObject {
             if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess(); return "I need your OK to look. Switch on SARATHI under Screen & System Audio Recording in System Settings, Privacy & Security, then quit and open me again." }
             if let n = NSWorkspace.shared.frontmostApplication?.localizedName { var s = Screen(); s.app = n; if let why = PilotRules.blocked(s), why.contains("password") { return why } }
             guard let r = await Task.detached(operation: { await Extras.readScreen() }).value else { return "I can't see a window to read." }
-            if r.text.isEmpty { return "I'm looking at \(r.app), but there are no words in it I can read. I can't describe pictures yet." }
+            if r.text.isEmpty { return "I'm looking at \(r.app), but there are no words in it I can read. With the online brain on, say: look at my screen" }
             return await help("These are the words in a \(r.app) window. \(x)? Say what it is and what matters, in plain words", r.text) ?? "In \(r.app) I can read:\n" + String(r.text.prefix(500))
         case "look":
             if let no = await Look.ready() { return no }
