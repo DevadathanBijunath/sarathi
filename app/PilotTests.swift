@@ -72,7 +72,7 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
     w.title = "Test form"; w.isReleasedWhenClosed = false
     func add(_ c: NSView, _ x: Double, _ y: Double, _ wd: Double) { c.frame = NSRect(x: x, y: y, width: wd, height: 26); v.addSubview(c) }
     func button(_ t: String, _ x: Double, _ y: Double) -> NSButton { let b = NSButton(title: t, target: taps, action: #selector(Taps.tap)); add(b, x, y, 100); return b }
-    _ = button("Save", 10, 290); _ = button("Send", 120, 290); _ = button("Delete All", 230, 290); let grey = button("Print", 330, 290); grey.isEnabled = false
+    let save = button("Save", 10, 290); _ = button("Send", 120, 290); _ = button("Delete All", 230, 290); let grey = button("Print", 330, 290); grey.isEnabled = false
     let dark = NSButton(checkboxWithTitle: "Dark mode", target: nil, action: nil); add(dark, 10, 255, 140)
     let name = NSTextField(string: "old"); name.placeholderString = "Name"; add(name, 10, 220, 180); let find = NSSearchField(); find.placeholderString = "Search"; add(find, 200, 220, 180)
     let scroll = NSScrollView(frame: NSRect(x: 10, y: 130, width: 370, height: 80)), page = NSTextView(frame: scroll.bounds); page.string = "Before."; scroll.documentView = page; v.addSubview(scroll)
@@ -110,7 +110,7 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
     pilot.lesson = Lesson("keep it"); let top = NSScreen.screens.first?.frame.maxY ?? 0
     func watchMe(_ c: NSView) { let r = w.convertToScreen(c.convert(c.bounds, to: nil)); for x in NSApp.windows where x !== w { x.orderOut(nil) }; let before = pilot.lesson?.steps.count ?? 0; pilot.clicked(CGPoint(x: r.midX, y: top - r.midY), test: true); if c is NSButton, pilot.lesson?.steps.count == before { print("    nothing noted at", r, "windows:", NSApp.windows.filter(\.isVisible).map { "\(type(of: $0)) \($0.title) \($0.frame)" }, "saw:", Hands.at(CGPoint(x: r.midX, y: top - r.midY), mine: true).map { "\($0.0)" } ?? "nothing") } }
     // Sarathi's own windows are out of the way: they take clicks themselves, so nobody could press a button under them
-    watchMe(name); name.stringValue = "Zara Khan"; watchMe(v.subviews[0]); watchMe(dark); pet.view?.window?.orderFrontRegardless(); let got = pilot.learned(), mine = (got?.steps ?? []).filter { !$0.hasPrefix("open ") }
+    watchMe(name); name.stringValue = "Zara Khan"; watchMe(save); watchMe(dark); pet.view?.window?.orderFrontRegardless(); let got = pilot.learned(), mine = (got?.steps ?? []).filter { !$0.hasPrefix("open ") }
     print("    it learned:", mine); check("learns a job from your clicks", mine == ["type \"Zara Khan\" in the Name field", "click \"Save\"", "click \"Dark mode\""] && pilot.lesson == nil)
     name.stringValue = ""; taps.got = []; let wasDark = dark.state; _ = await go("pilot: " + mine.joined(separator: " then ")); check("and does it again", name.stringValue == "Zara Khan" && taps.got == ["Save"] && dark.state != wasDark); dark.state = .off
     pilot.pace = 0.8; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; var flew = false
