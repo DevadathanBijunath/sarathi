@@ -108,9 +108,13 @@ func pilotJobs(_ lines: [String], _ half: Int?) async {
     pilot.scribe = nil; pilot.strides = false
     // you do it once, then it does the same
     pilot.lesson = Lesson("keep it"); let top = NSScreen.screens.first?.frame.maxY ?? 0
-    func watchMe(_ c: NSView) { let r = w.convertToScreen(c.convert(c.bounds, to: nil)); for x in NSApp.windows where x !== w { x.orderOut(nil) }; let before = pilot.lesson?.steps.count ?? 0; pilot.clicked(CGPoint(x: r.midX, y: top - r.midY), test: true); if c is NSButton, pilot.lesson?.steps.count == before { print("    nothing noted at", r, "windows:", NSApp.windows.filter(\.isVisible).map { "\(type(of: $0)) \($0.title) \($0.frame)" }, "saw:", Hands.at(CGPoint(x: r.midX, y: top - r.midY), mine: true).map { "\($0.0)" } ?? "nothing") } }
+    func watchMe(_ c: NSView) async {
+        for x in NSApp.windows where x !== w { x.orderOut(nil) }; try? await Task.sleep(for: .milliseconds(400))   // hiding takes a moment
+        let r = w.convertToScreen(c.convert(c.bounds, to: nil)), p = CGPoint(x: r.midX, y: top - r.midY)
+        print("    at", p, "it sees", Hands.at(p, mine: true).map { "\($0.0.kind) \"\($0.0.name)\"" } ?? "nothing", "| windows:", NSApp.windows.filter(\.isVisible).map { "\(type(of: $0)) \($0.frame)" }); pilot.clicked(p, test: true)
+    }
     // Sarathi's own windows are out of the way: they take clicks themselves, so nobody could press a button under them
-    watchMe(name); name.stringValue = "Zara Khan"; watchMe(save); watchMe(dark); pet.view?.window?.orderFrontRegardless(); let got = pilot.learned(), mine = (got?.steps ?? []).filter { !$0.hasPrefix("open ") }
+    await watchMe(name); name.stringValue = "Zara Khan"; await watchMe(save); await watchMe(dark); pet.view?.window?.orderFrontRegardless(); let got = pilot.learned(), mine = (got?.steps ?? []).filter { !$0.hasPrefix("open ") }
     print("    it learned:", mine); check("learns a job from your clicks", mine == ["type \"Zara Khan\" in the Name field", "click \"Save\"", "click \"Dark mode\""] && pilot.lesson == nil)
     name.stringValue = ""; taps.got = []; let wasDark = dark.state; _ = await go("pilot: " + mine.joined(separator: " then ")); check("and does it again", name.stringValue == "Zara Khan" && taps.got == ["Save"] && dark.state != wasDark); dark.state = .off
     pilot.pace = 0.8; pilot.think = { _, _, did in (did.isEmpty ? .click("Save") : nil, "") }; taps.got = []; var flew = false
