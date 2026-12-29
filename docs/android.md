@@ -13,7 +13,7 @@ Needs Android 10 or later (screenshots need 11) on a 64-bit phone. I tested it o
 
 `open WhatsApp` · `turn on the torch` · `volume 40` · `next song` · `set an alarm for 6:30 am` · `set a timer for 10 minutes` · `remind me to call Sam at 6pm` · `read my notifications` · `reply to Amma saying on my way` · `call Dad` · `text Sam saying I'm late` · `take a selfie` · `open settings and then privacy` · `scroll down` · `tap Search` · `type hello` · `what's on my screen` · `find my latest screenshot` · `navigate to the airport` · `play Believer on Spotify` · `lock my phone`
 
-Say **"Hey Sarathi"** or press **Talk**. Questions go to your computer if it's joined and awake. If not, it opens a web search.
+Say **"Hey Sarathi"** or press **Talk**. It answers questions itself once you press **Get** under **Smart answers** in **Set up** (a 2.6 GB download, for phones sold with 6 GB of memory or more). That AI runs on the phone, even with no internet. Without it, and for news or weather, questions go to your computer if it's joined and awake. If not, it opens a web search.
 
 ## What it won't do
 

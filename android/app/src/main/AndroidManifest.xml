@@ -27,7 +27,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="com.whatsapp" />
     </queries>
-    <application android:label="Sarathi" android:icon="@mipmap/icon" android:allowBackup="false" android:dataExtractionRules="@xml/nobackup" android:fullBackupContent="false" android:theme="@style/Night" android:supportsRtl="true">
+    <application android:label="Sarathi" android:icon="@mipmap/icon" android:allowBackup="false" android:networkSecurityConfig="@xml/network" android:dataExtractionRules="@xml/nobackup" android:fullBackupContent="false" android:theme="@style/Night" android:supportsRtl="true">
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="sarathi" android:host="join" /></intent-filter>

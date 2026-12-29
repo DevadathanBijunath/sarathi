@@ -7,12 +7,31 @@ if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
 android {
     namespace "sarathi.phone"
     compileSdk 36
-    defaultConfig { applicationId "io.github.devadathanbijunath.sarathi"; minSdk 29; targetSdk 36; versionCode 20; versionName "2.0"; ndk { abiFilters "arm64-v8a" } }
+    defaultConfig { applicationId "io.github.devadathanbijunath.sarathi"; minSdk 29; targetSdk 36; versionCode 21; versionName "2.1"; ndk { abiFilters "arm64-v8a" } }
     signingConfigs { if (keyFile.exists()) release { storeFile file(keys.storeFile); storePassword keys.storePassword; keyAlias keys.keyAlias; keyPassword keys.keyPassword } }
     buildTypes { release { minifyEnabled false; if (keyFile.exists()) signingConfig signingConfigs.release } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    sourceSets { main { assets.srcDirs = [file("../../wake")] } }   // the same "Hey Sarathi" models the Mac uses
+    sourceSets { main { assets.srcDirs = [file("../../wake")]; jniLibs.srcDirs = [layout.buildDirectory.dir("engine").get().asFile] } }   // the same "Hey Sarathi" models the Mac uses
+    packaging { jniLibs { useLegacyPackaging true } }   // the AI engine is a program, so it has to be a real file on the phone
     androidResources { noCompress "onnx" }
     lint { checkReleaseBuilds false }
 }
 dependencies { implementation "com.microsoft.onnxruntime:onnxruntime-android:1.32.0" }
+
+// The AI engine (llama.cpp, MIT) isn't kept in this project. It's downloaded once and checked before it's used.
+tasks.register("engine") {
+    def tag = "b13729", sha = "d6822abbe5ee3c7332d8d0fc3d03ed9340466c0e84dc40799cf2b081ba93ebc0", to = layout.buildDirectory.dir("engine/arm64-v8a").get().asFile
+    def zip = new File(gradle.gradleUserHomeDir, "sarathi/llama-${tag}.tar.gz"), strip = ["/opt/homebrew/opt/llvm/bin/llvm-strip", "/usr/bin/llvm-strip"].find { new File(it).exists() }
+    outputs.dir(to); inputs.property("tag", tag)
+    doLast {
+        def run = { List c -> def p = new ProcessBuilder(c*.toString()).redirectErrorStream(true).start(); def o = p.inputStream.text; if (p.waitFor() != 0) throw new GradleException(o) }
+        if (!zip.exists()) { zip.parentFile.mkdirs(); def part = new File(zip.path + ".part"); run(["curl", "-fsSL", "--retry", "3", "-o", part, "https://github.com/ggml-org/llama.cpp/releases/download/${tag}/llama-${tag}-bin-android-arm64.tar.gz"]); part.renameTo(zip) }
+        def d = java.security.MessageDigest.getInstance("SHA-256"); zip.eachByte(1 << 20) { b, n -> d.update(b, 0, n) }
+        if (d.digest().encodeHex().toString() != sha) { zip.delete(); throw new GradleException("The AI engine isn't the file I expected.") }
+        to.deleteDir(); to.mkdirs()
+        run(["tar", "xzf", zip, "-C", to, "--strip-components", "1"])
+        to.listFiles().each { f -> if (f.name == "llama-server") f.renameTo(new File(to, "libllama-server.so")) else if (!(f.name =~ /^lib(llama|llama-common|llama-server-impl|mtmd|ggml|ggml-base|ggml-cpu-.*)\.so$/)) f.delete() }
+        if (strip) to.listFiles().each { run([strip, it]) }
+    }
+}
+preBuild.dependsOn "engine"

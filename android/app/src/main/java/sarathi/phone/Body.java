@@ -24,10 +24,10 @@ public class Body extends Service implements Link.Host {
         it = this; doer = new Doer(this); NotificationManager m = getSystemService(NotificationManager.class); m.createNotificationChannel(new NotificationChannel("on", "Sarathi is on", NotificationManager.IMPORTANCE_LOW)); m.createNotificationChannel(new NotificationChannel("say", "Messages from Sarathi", NotificationManager.IMPORTANCE_HIGH)); front(); lock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sarathi:name");
         Link l = Link.one; l.folder = getFilesDir(); l.host = this; new Thread(() -> { l.load(); l.start(); changed(); }).start(); getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() { @Override public void onLinkPropertiesChanged(Network n, LinkProperties p) { new Thread(l::nudge).start(); } });
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_SCREEN_ON); registerReceiver(new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { wake(); if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) new Thread(l::nudge).start(); } }, f);
-        voice = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) voice.setLanguage(new Locale("en", "IN")); }); voice.setOnUtteranceProgressListener(new UtteranceProgressListener() { @Override public void onStart(String u) { } @Override public void onDone(String u) { main.post(() -> { if (pending != null && aloud) listen(); else wake(); }); } @Override public void onError(String u) { main.post(Body.this::wake); } });
+        voice = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) voice.setLanguage(new Locale("en", "IN")); }); voice.setOnUtteranceProgressListener(new UtteranceProgressListener() { @Override public void onStart(String u) { } @Override public void onDone(String u) { if ("x".equals(u)) main.post(() -> { if (pending != null && aloud) listen(); else wake(); }); } @Override public void onError(String u) { main.post(Body.this::wake); } });
     }
     @Override public int onStartCommand(Intent i, int f, int n) { if (i != null && "stop".equals(i.getAction())) { stopRing(); if (i.getBooleanExtra("all", false)) { stopSelf(); return START_NOT_STICKY; } } front(); wake(); return START_STICKY; }
-    @Override public void onDestroy() { it = null; wakeOn = false; Link.one.stop(); if (voice != null) voice.shutdown(); if (ear != null) ear.destroy(); stopRing(); }
+    @Override public void onDestroy() { it = null; wakeOn = false; Link.one.stop(); Big.of(this).close(); if (voice != null) voice.shutdown(); if (ear != null) ear.destroy(); stopRing(); }
     private boolean mic() { return doer.can(Manifest.permission.RECORD_AUDIO); }
     /** The notification, and the microphone only when you've switched on "Hey Sarathi". */
     void front() {
@@ -37,16 +37,30 @@ public class Body extends Service implements Link.Host {
     }
 
     // --- your words
-    void submit(String text, boolean spoken) { aloud = spoken; add("me", text); work(true); new Thread(() -> { String r; try { r = answer(text.trim()); } catch (RuntimeException e) { r = "That didn't work."; } String x = r; add("it", x); work(false); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(x, Genie.HAPPY); if (spoken) main.post(() -> say2(x)); }).start(); }
+    void submit(String text, boolean spoken) {
+        aloud = spoken; add("me", text); work(true); live = null; spokenTo = 0;
+        new Thread(() -> { String r; try { r = answer(text.trim()); } catch (RuntimeException e) { r = "That didn't work."; } String x = r; if (live != null) { live[1] = x; live = null; } else add("it", x); work(false); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(x, Genie.HAPPY); if (spoken) main.post(() -> say2(x)); }).start();
+    }
+    private volatile String[] live; private volatile int spokenTo; private long drawn;
+    /** Shows an answer as it's being written, and says each sentence as soon as it's finished. */
+    private void soFar(String t) {
+        if (live == null) { live = new String[]{"it", t}; chat.add(live); } else live[1] = t; long now = SystemClock.elapsedRealtime(); if (now - drawn > 250) { drawn = now; main.post(changed); Hands h = Hands.it; if (h != null && Main.showing == null) h.show(t, Genie.WORK); }
+        if (aloud) { int e = Rules.sentence(t, spokenTo); if (e > spokenTo) { String s = t.substring(spokenTo, e).trim(); boolean first = spokenTo == 0; spokenTo = e; main.post(() -> voice.speak(s, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, "part")); } }
+    }
+    private static final long TALK = 10 * 60_000; private long asked;
+    /** The last few things you said to each other, if it's the same talk. */
+    private List<String[]> before() { List<String[]> o = new ArrayList<>(); long now = SystemClock.elapsedRealtime(); if (asked > 0 && now - asked < TALK) synchronized (chat) { int n = chat.size() - 1; for (int i = Math.max(0, n - 6); i < n; i++) o.add(chat.get(i)); } while (!o.isEmpty() && !o.get(0)[0].equals("me")) o.remove(0); asked = now; return o; }
     boolean working; private void work(boolean b) { working = b; changed(); Hands h = Hands.it; if (b && h != null && Main.showing == null) h.show("\u2026", Genie.WORK); }
     private void add(String who, String t) { chat.add(new String[]{who, t}); while (chat.size() > 60) chat.remove(0); changed(); }
-    private void say2(String t) { if (voice.speak(Link.cut(t, 600), TextToSpeech.QUEUE_FLUSH, null, "x") != TextToSpeech.SUCCESS) wake(); }
+    private void say2(String t) { int k = Math.min(spokenTo, t.length()); boolean more = k > 0; String rest = Link.cut(t.substring(k).trim(), 600); if (voice.speak(rest.isEmpty() ? " " : rest, more ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH, null, "x") != TextToSpeech.SUCCESS) wake(); }
     @SuppressWarnings("unchecked") private String answer(String t) {
         Supplier<String> p = pending; pending = null; if (p != null) { if (t.matches("(?i)(?:yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|confirm)\\b.*")) return p.get(); if (t.matches("(?i)(?:no|nope|don't|cancel|stop|never ?mind)\\b.*")) return "OK, I left it."; }
         Link l = Link.one; if (l.exists()) { Where.Job j = Where.parse(t, l.here(), l.me); if (j != null && j.kind.equals("here")) t = j.text; else if (j != null) { Supplier<String>[] s = new Supplier[1]; String r = l.far(j, this, s); pending = s[0]; return r; } }
         String q = t; Link.Reply r = doer.handle(q, false, true); if (r != null) { if (r.ask) { pending = () -> doer.handle(q, true, true).text; return r.text + " Say yes to go ahead."; } return r.text; }
+        Big big = Big.of(this); boolean fresh = Rules.fresh(q); if (!fresh && big.soon(25)) { String a = big.ask(before(), q, this::soFar); if (a != null) return a; }
         for (String k : new String[]{"mac", "windows"}) for (Member d : l.others()) if (d.kind.equals(k) && l.online(d.id)) { Link.Reply x = l.tell(d, q, false); if (x.ask) { pending = () -> l.tell(d, q, true).text; return x.text + " Say yes to go ahead."; } return x.text; }   // your computer has the bigger brain
-        return doer.handle("google " + q, false, true).text + " For real answers, join me to your computer.";
+        if (fresh && big.soon(25) && !Rules.today(q)) { String a = big.ask(before(), q, this::soFar); if (a != null) return a; }
+        return doer.handle("google " + q, false, true).text + (big.ready() || fresh ? "" : big.fits() ? " For real answers, get the AI in Set up." : " For real answers, join me to your computer.");
     }
 
     // --- listening
@@ -56,7 +70,7 @@ public class Body extends Service implements Link.Host {
         wakeThread = new Thread(() -> { AudioRecord a = null; boolean called = false; try { if (old != null) old.join(2000); if (prefs().getBoolean("always", false)) lock.acquire(); Wake w = new Wake(getAssets()::open); a = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000); a.startRecording(); short[] b = new short[1280]; while (wakeOn && !called) { int n = a.read(b, 0, b.length); if (n <= 0) break; called = w.add(b, n); } } catch (Exception e) { android.util.Log.w("sarathi", "wake", e); } finally { if (a != null) a.release(); if (lock.isHeld()) lock.release(); wakeOn = false; } if (called) main.post(this::listen); }); wakeThread.start();
     }
     void listen() {
-        if (listening) return; if (!mic() || !SpeechRecognizer.isRecognitionAvailable(this)) { add("it", mic() ? "This phone has no speech recognition. Type to me instead." : "Allow the microphone in Set up first."); return; } listening = true; wakeOn = false; heard = ""; if (voice != null) voice.stop(); changed(); Hands h = Hands.it; if (h != null && Main.showing == null) h.show("I'm listening\u2026", Genie.LISTEN);
+        if (listening) return; if (!mic() || !SpeechRecognizer.isRecognitionAvailable(this)) { add("it", mic() ? "This phone has no speech recognition. Type to me instead." : "Allow the microphone in Set up first."); return; } listening = true; wakeOn = false; Big.of(this).warm(); heard = ""; if (voice != null) voice.stop(); changed(); Hands h = Hands.it; if (h != null && Main.showing == null) h.show("I'm listening\u2026", Genie.LISTEN);
         if (ear == null) { ear = SpeechRecognizer.createSpeechRecognizer(this); ear.setRecognitionListener(new RecognitionListener() {
             private String first(Bundle b) { ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); return l == null || l.isEmpty() ? "" : l.get(0); } private void done(String t) { listening = false; heard = ""; Hands h = Hands.it; if (t.trim().isEmpty()) { if (h != null) h.hide(); changed(); wake(); } else submit(t, true); }
             @Override public void onResults(Bundle b) { done(first(b)); } @Override public void onPartialResults(Bundle b) { heard = first(b); changed(); Hands h = Hands.it; if (h != null && Main.showing == null && !heard.isEmpty()) h.show(heard, Genie.LISTEN); } @Override public void onError(int e) { done(""); } @Override public void onReadyForSpeech(Bundle b) { } @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float f) { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { } }); }

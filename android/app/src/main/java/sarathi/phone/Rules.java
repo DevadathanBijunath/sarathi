@@ -55,4 +55,20 @@ class Rules {
         if (l.matches("(?:where(?:'s| is) my phone|ring|make a (?:sound|noise)|find my phone)")) return a("ring");
         return null;
     }
+
+    // --- what the AI says, and what it's asked
+    private static final String LOW = "\u2080\u2081\u2082\u2083\u2084\u2085\u2086\u2087\u2088\u2089", HIGH = "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079";
+    private static String digits(String s, String mark, String to) { java.util.regex.Matcher m = java.util.regex.Pattern.compile(mark + "\\{?(\\d+)\\}?").matcher(s); StringBuilder o = new StringBuilder(); while (m.find()) { StringBuilder d = new StringBuilder(); for (char c : m.group(1).toCharArray()) d.append(to.charAt(c - '0')); m.appendReplacement(o, d.toString()); } return m.appendTail(o).toString(); }
+    /** Takes out bold marks, and turns maths written in code into ordinary signs. A price such as $5 stays as it is. */
+    static String plain(String s) {
+        s = s.replace("**", "").trim(); if (!s.contains("\\") && !java.util.regex.Pattern.compile("\\$[^$\\n]*[=^_][^$\\n]*\\$").matcher(s).find()) return s;
+        s = s.replaceAll("\\\\(?:text|mathrm|mathbf)\\{([^{}]*)\\}", "$1").replaceAll("\\\\d?frac\\{([^{}]*)\\}\\{([^{}]*)\\}", "$1/$2");
+        String[] p = {"\\rightarrow", "\u2192", "\\to ", "\u2192 ", "\\times", "\u00d7", "\\cdot", "\u00b7", "\\div", "\u00f7", "\\pi", "\u03c0", "\\approx", "\u2248", "\\sqrt", "\u221a", "\\leq", "\u2264", "\\geq", "\u2265", "\\pm", "\u00b1", "^\\circ", "\u00b0", "\\circ", "\u00b0", "\\%", "%", "\\(", "", "\\)", "", "\\[", "", "\\]", ""}; for (int i = 0; i < p.length; i += 2) s = s.replace(p[i], p[i + 1]);
+        return digits(digits(s, "_", LOW), "\\^", HIGH).replaceAll("\\$([^$\\n]+)\\$", "$1").trim();
+    }
+    /** Where the last finished sentence ends, looking from a point. A full stop only counts once something follows it. */
+    static int sentence(String t, int from) { int e = from; for (int i = from; i + 1 < t.length(); i++) if (".!?\u0964".indexOf(t.charAt(i)) >= 0 && Character.isWhitespace(t.charAt(i + 1)) && i - from > 12) e = i + 1; return e; }
+    /** Things that change, so an AI's memory is no use: better looked up. */
+    static boolean today(String t) { return t.matches("(?is).*\\b(?:news|headlines|weather|forecast|temperature (?:in|outside|today)|live score|price of|stock price|exchange rate|gold rate|petrol price)\\b.*"); }
+    static boolean fresh(String t) { return today(t) || t.matches("(?is).*\\b(?:today|tonight|yesterday|this (?:week|month|year)|right now|latest|current(?:ly)?|recent(?:ly)?|who won|score)\\b.*"); }
 }
