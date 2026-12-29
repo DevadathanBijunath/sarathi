@@ -249,7 +249,7 @@ func cloudTest(_ a: [String]) async {
     for l in ((try? String(contentsOfFile: a[0], encoding: .utf8)) ?? "").components(separatedBy: "\n") where l.contains(" => ") && !l.hasPrefix("#") {
         let p = l.components(separatedBy: " => "), got = show(Cloud.read(p[1].replacingOccurrences(of: "\\n", with: "\n"), p[0], "", pilot: true)); isTrue("\(p[0])\n     want \(p[2])\n     got  \(got)", got == p[2])
     }
-    for c in Cloud.commands.replacing(#/ \([^)]*\)/#, with: "").components(separatedBy: CharacterSet(charactersIn: ";\n")).map({ $0.trimmingCharacters(in: .whitespaces) }) where !c.isEmpty { isTrue("command: \(c)", known(c) != nil) }
+    for c in Cloud.commands.replacing(#/ \([^)]*\)/#, with: "").components(separatedBy: CharacterSet(charactersIn: ";\n")).map({ $0.trimmingCharacters(in: .whitespaces) }) where !c.isEmpty { isTrue("command: \(c)", Cloud.known(c) != nil) }
     let now = [["id": "z-ai/glm-5.3:free", "o": 1], ["id": "big/paid-glm", "o": 1], ["id": "google/gemma-4-31b-it:free", "o": 1], ["id": "x/music-gemma:free", "o": 2]].map { m -> [String: Any] in ["id": m["id"]!, "pricing": ["prompt": "0", "completion": "0"], "architecture": ["output_modalities": m["o"] as! Int == 1 ? ["text"] : ["text", "audio"]], "supported_parameters": ["response_format"]] }
     isTrue("picks the free ones", Cloud.best(now) == ["z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "openrouter/free"])
     isTrue("a server at home is fine", Cloud.fine("http://127.0.0.1:20128/v1") && Cloud.fine("http://192.168.1.5:80/v1") && Cloud.fine("https://example.org/v1")); isTrue("an open one online isn't", !Cloud.fine("http://example.org/v1") && !Cloud.fine("http://10.evil.org/v1") && !Cloud.fine("nonsense"))

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Remembers your chats, so you can carry on where you left off. One file on this Mac, readable only by you. Nothing here is sent anywhere.
+/// Remembers your chats, so you can carry on where you left off. One file on this Mac, readable only by you. The last few turns go along with a question to the online brain, if you've turned that on. Nothing else is sent anywhere.
 enum Past {
     struct Turn: Codable, Equatable { var at: Date, q: String, a: String, full: String? = nil }   // full: a follow-up said in full
     static var on: Bool { UserDefaults.standard.object(forKey: "keepsChats") as? Bool ?? true }

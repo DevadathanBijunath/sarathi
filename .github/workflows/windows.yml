@@ -20,6 +20,9 @@ jobs:
           findstr /C:"MISS" eval.txt && exit /b 1
           findstr /C:" right," eval.txt || exit /b 1
           windows\SARATHI.exe --where tests\devices.txt || exit /b 1
+          start /b python tests\fake-cloud.py 18431
+          ping -n 4 127.0.0.1 > nul
+          windows\SARATHI.exe --cloud tests\cloud.txt http://127.0.0.1:18431 || exit /b 1
           windows\SARATHI.exe --post tests\calendar.txt tests\calendar.ics
       - name: Does Pilot mode press the right things, and only those?
         shell: cmd
