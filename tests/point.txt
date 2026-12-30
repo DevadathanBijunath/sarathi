@@ -48,6 +48,8 @@ n: seven => 7
 n: open notes => none
 # m: a line an AI wrote, in an app with 1 button Save, 2 field To, 3 field Message, 4 button Send. The job is: tell Priya I'm late
 m: click 1 => click|Save
+m: click "save" => click|Save
+m: click "Nowhere" => none
 m: - click 4 => click|Send
 m: type 3: I'm late => type|I'm late|Message
 m: type 2: Priya => type|Priya|To

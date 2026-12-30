@@ -87,7 +87,7 @@ static class Program {
                 Microsoft.Win32.SystemEvents.SessionSwitch += (s, e) => { bool off = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock, on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock; if (!off && !on) return; Pet.Locked = off; ui.Post(z => main.Listen(), null); };
                 main.Listen(); main.StartPhone(); main.StartLink(); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
                 if (life.S.Visible) pet.Show(); pet.Say(key.Ok ? "Hi! Click me, or press Ctrl+Alt+C." : "Hi! Click me and tell me what you need.", Mood.Happy);
-                Application.ApplicationExit += delegate { Desk.Finish(); life.Save(); Ai.Stop(); }; Application.Run(); tray.Visible = false; } }
+                Application.ApplicationExit += delegate { Desk.Finish(); life.Save(); Ai.Stop(); }; Application.Run(); GC.KeepAlive(key); GC.KeepAlive(clock); tray.Visible = false; } }
         return 0;
     }
     static void Log(Exception e) { try { File.AppendAllText(Path.Combine(Life.Folder, "errors.txt"), DateTime.Now + " " + e + Environment.NewLine); } catch (Exception) { } }

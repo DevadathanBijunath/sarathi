@@ -10,6 +10,8 @@ enum Cloud {
         Shop(id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1", page: "https://openrouter.ai/settings/keys", model: "openrouter/free"),
         Shop(id: "groq", name: "Groq", url: "https://api.groq.com/openai/v1", page: "https://console.groq.com/keys", model: "openai/gpt-oss-120b"),
         Shop(id: "gemini", name: "Google Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai", page: "https://aistudio.google.com/apikey", model: "gemini-flash-latest")]
+    /// Groq gives each of its AIs its own free limit, so when the best one is used up the next has a go.
+    private static let more = [shops[1].model, "qwen/qwen3.8-27b", "openai/gpt-oss-20b"].map { Shop(id: "groq", name: "Groq", url: shops[1].url, page: shops[1].page, model: $0) }
     static var test: [Shop] = []   // stand-ins on this computer, for the tests
     private static let d = UserDefaults.standard
 
@@ -25,7 +27,7 @@ enum Cloud {
     static func has(_ id: String) -> Bool { !testing && d.bool(forKey: flag(id)) }
     @discardableResult static func save(_ k: String, _ id: String) -> Bool {
         let ok = Web.store(k, slot(id)); if testing { return ok }
-        d.set(ok && !k.isEmpty, forKey: flag(id)); lock.lock(); keys[id] = nil; rest[id] = nil; lock.unlock(); return ok
+        d.set(ok && !k.isEmpty, forKey: flag(id)); lock.lock(); keys[id] = nil; rest = [:]; lock.unlock(); return ok
     }
     /// An address on this Mac or your own network, so a key or your words can't be sent in the open across the internet.
     static func fine(_ u: String) -> Bool {
@@ -39,9 +41,9 @@ enum Cloud {
     static var used = "", trouble = ""   // which AI answered last, and why one couldn't
     private static func all(_ always: Bool) -> [Shop] {
         if !test.isEmpty { return test }; guard on || always else { return [] }
-        return [shops[1], shops[0], shops[2]].filter { has($0.id) } + (on && fine(own) ? [Shop(id: "own", name: "Your own", url: own.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")), page: "", model: "auto")] : [])
+        return (more + [shops[0], shops[2]]).filter { has($0.id) } + (on && fine(own) ? [Shop(id: "own", name: "Your own", url: own.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")), page: "", model: "auto")] : [])
     }
-    private static func open(_ always: Bool = false) -> [Shop] { let a = all(always); lock.lock(); defer { lock.unlock() }; return a.filter { (rest[$0.id] ?? .distantPast) < Date() } }
+    private static func open(_ always: Bool = false) -> [Shop] { let a = all(always); lock.lock(); defer { lock.unlock() }; return a.filter { (rest[$0.id + $0.model] ?? .distantPast) < Date() } }
     static var ready: Bool { !open().isEmpty }
     private static func key(_ s: Shop) -> String? {
         if !test.isEmpty { return "test" }; if s.id == "own" { return "" }
@@ -62,7 +64,7 @@ enum Cloud {
         if code == 401 || code == 403 { until = now.addingTimeInterval(3600) }
         until = min(max(until, now.addingTimeInterval(5)), now.addingTimeInterval(86400))
         let t = until.formatted(date: .omitted, time: .shortened)
-        lock.lock(); rest[s.id] = until; lock.unlock()
+        lock.lock(); rest[s.id + s.model] = until; lock.unlock()
         trouble = code == 429 ? "\(s.name)'s free limit is used up until \(t)." : code == 401 || code == 403 ? "\(s.name) didn't accept the key. Remove it and paste it again." : code == 404 ? "\(s.name) has no free AI that promises not to keep what you send right now." : "\(s.name) isn't answering. I'll try it again at \(t)."
     }
     /// The best free AIs change every few weeks, so it reads the public list once a day and picks from what's there.

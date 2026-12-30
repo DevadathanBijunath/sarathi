@@ -33,18 +33,20 @@ final class Cloud {
     /** The key is locked with one that never leaves this phone's own safe. */
     private static SecretKey lock() throws GeneralSecurityException, IOException { KeyStore k = KeyStore.getInstance("AndroidKeyStore"); k.load(null); if (k.containsAlias("cloud")) return (SecretKey) k.getKey("cloud", null); KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore"); g.init(new KeyGenParameterSpec.Builder("cloud", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT).setBlockModes("GCM").setEncryptionPaddings("NoPadding").build()); return g.generateKey(); }
     boolean save(String id, String key) {
-        synchronized (rest) { rest.remove(id); } if (key.isEmpty()) { p.edit().remove("key-" + id).apply(); return true; }
+        synchronized (rest) { rest.clear(); } if (key.isEmpty()) { p.edit().remove("key-" + id).apply(); return true; }
         try { Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, lock()); byte[] b = c.doFinal(key.getBytes(StandardCharsets.UTF_8)); p.edit().putString("key-" + id, Base64.encodeToString(c.getIV(), 2) + ":" + Base64.encodeToString(b, 2)).apply(); return true; } catch (GeneralSecurityException | IOException e) { return false; }
     }
     private String key(String id) { try { String[] s = p.getString("key-" + id, "").split(":"); Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, lock(), new GCMParameterSpec(128, Base64.decode(s[0], 2))); return new String(c.doFinal(Base64.decode(s[1], 2)), StandardCharsets.UTF_8); } catch (GeneralSecurityException | IOException | RuntimeException e) { return null; } }
 
-    private List<Shop> open() { List<Shop> o = new ArrayList<>(); if (pretend != null) { o.add(pretend); return o; } if (on()) for (Shop s : new Shop[]{SHOPS[1], SHOPS[0], SHOPS[2]}) synchronized (rest) { Long t = rest.get(s.id); if (has(s.id) && (t == null || t < System.currentTimeMillis())) o.add(s); } return o; }
+    /** Groq gives each of its AIs its own free limit, so when the best one is used up the next has a go. */
+    private static Shop groq(String model) { return new Shop("groq", "Groq", SHOPS[1].url, SHOPS[1].page, model); }
+    private List<Shop> open() { List<Shop> o = new ArrayList<>(); if (pretend != null) { o.add(pretend); return o; } if (on()) for (Shop s : new Shop[]{SHOPS[1], groq("qwen/qwen3.8-27b"), groq("openai/gpt-oss-20b"), SHOPS[0], SHOPS[2]}) synchronized (rest) { Long t = rest.get(s.id + s.model); if (has(s.id) && (t == null || t < System.currentTimeMillis())) o.add(s); } return o; }
     boolean ready() { return !open().isEmpty(); }
     private static double number(String s) { try { return Double.parseDouble(s); } catch (RuntimeException e) { return -1; } }
     /** Leaves a service alone for a while after it says no, for as long as it asks when it says how long. */
     private void tired(Shop s, int code, HttpURLConnection h) {
         long now = System.currentTimeMillis(), until = now + 60_000; double a = h == null ? -1 : number(h.getHeaderField("X-RateLimit-Reset")), b = h == null ? -1 : number(h.getHeaderField("Retry-After")); if (a > 1e9) until = (long) (a > 1e11 ? a : a * 1000); else if (b >= 0) until = now + (long) (b * 1000); if (code == 401 || code == 403) until = now + 3600_000; until = Math.min(Math.max(until, now + 5000), now + 86400_000L);
-        synchronized (rest) { rest.put(s.id, until); } String t = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new Date(until));
+        synchronized (rest) { rest.put(s.id + s.model, until); } String t = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new Date(until));
         trouble = code == 429 ? s.name + "'s free limit is used up until " + t + "." : code == 401 || code == 403 ? s.name + " didn't accept the key. Remove it and paste it again." : code == 404 ? s.name + " has no free AI that promises not to keep what you send right now." : s.name + " isn't answering. I'll try it again at " + t + ".";
     }
     private static final String[] GOOD = {"glm", "intellect", "flint", "deepseek", "qwen", "gpt-oss-120b", "kimi", "nemotron-3.5-super", "llama", "gemma-4-31b", "gemma"};

@@ -20,6 +20,8 @@ public static class Cloud {
         new Shop("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/settings/keys", "openrouter/free"),
         new Shop("groq", "Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys", "openai/gpt-oss-120b"),
         new Shop("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "https://aistudio.google.com/apikey", "gemini-flash-latest") };
+    /// Groq gives each of its AIs its own free limit, so when the best one is used up the next has a go.
+    static readonly Shop[] More = new[] { "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b" }.Select(m => new Shop("groq", "Groq", Shops[1].Url, Shops[1].Page, m)).ToArray();
     public static List<Shop> Test = new List<Shop>();   // stand-ins on this computer, for the tests
     const RegexOptions O = RegexOptions.IgnoreCase;
 
@@ -28,7 +30,7 @@ public static class Cloud {
     static string FileOf(string id) { return Path.Combine(Folder, id == "openrouter" ? "pilot-key.bin" : "key-" + id + ".bin"); }
     public static bool Has(string id) { return File.Exists(FileOf(id)); }
     /// Windows locks the key to your account on this PC.
-    public static void Save(string k, string id) { lock (gate) { rest.Remove(id); } if (k == "") { File.Delete(FileOf(id)); return; } Directory.CreateDirectory(Folder); File.WriteAllBytes(FileOf(id), ProtectedData.Protect(Encoding.UTF8.GetBytes(k), null, DataProtectionScope.CurrentUser)); }
+    public static void Save(string k, string id) { lock (gate) { rest.Clear(); } if (k == "") { File.Delete(FileOf(id)); return; } Directory.CreateDirectory(Folder); File.WriteAllBytes(FileOf(id), ProtectedData.Protect(Encoding.UTF8.GetBytes(k), null, DataProtectionScope.CurrentUser)); }
     static string Key(Shop s) { if (Test.Count > 0) return "test"; if (s.Id == "own") return ""; try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(FileOf(s.Id)), null, DataProtectionScope.CurrentUser)); } catch (Exception) { return null; } }
     /// An address on this PC or your own network, so a key or your words can't be sent in the open across the internet.
     public static bool Fine(string u) { Uri x; if (!Uri.TryCreate(u, UriKind.Absolute, out x)) return false; if (x.Scheme == "https") return true; return x.Scheme == "http" && Regex.IsMatch(x.Host, @"^(?:localhost|127\.0\.0\.1|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.[\d.]+)$"); }
@@ -37,9 +39,9 @@ public static class Cloud {
     static readonly object gate = new object(); static readonly Dictionary<string, DateTime> rest = new Dictionary<string, DateTime>(); static List<string> list; static DateTime listed;
     public static string Used = "", Trouble = "";   // which AI answered last, and why one couldn't
     static List<Shop> Open(bool always) {
-        List<Shop> a; if (Test.Count > 0) a = Test; else if (!On && !always) return new List<Shop>(); else { a = new[] { Shops[1], Shops[0], Shops[2] }.Where(s => Has(s.Id)).ToList();   // the quickest first
+        List<Shop> a; if (Test.Count > 0) a = Test; else if (!On && !always) return new List<Shop>(); else { a = More.Concat(new[] { Shops[0], Shops[2] }).Where(s => Has(s.Id)).ToList();   // the quickest first
             if (On && Fine(Own)) a.Add(new Shop("own", "Your own", Own.Trim('/', ' '), "", "auto")); }
-        lock (gate) return a.Where(s => !rest.ContainsKey(s.Id) || rest[s.Id] < DateTime.Now).ToList();
+        lock (gate) return a.Where(s => !rest.ContainsKey(s.Id + s.Model) || rest[s.Id + s.Model] < DateTime.Now).ToList();
     }
     public static bool Ready { get { return Open(false).Count > 0; } }
     public static void Wake() { lock (gate) rest.Clear(); Trouble = ""; }
@@ -47,7 +49,7 @@ public static class Cloud {
     static void Tired(Shop s, int code, WebHeaderCollection h) {
         var now = DateTime.Now; var until = now.AddSeconds(60); double x;
         if (h != null && double.TryParse(h["X-RateLimit-Reset"], out x) && x > 1e9) until = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(x > 1e11 ? x / 1000 : x).ToLocalTime(); else if (h != null && double.TryParse(h["Retry-After"], out x)) until = now.AddSeconds(Math.Min(x, 86400));
-        if (code == 401 || code == 403) until = now.AddHours(1); if (until < now.AddSeconds(5)) until = now.AddSeconds(5); if (until > now.AddDays(1)) until = now.AddDays(1); lock (gate) rest[s.Id] = until; string t = until.ToShortTimeString();
+        if (code == 401 || code == 403) until = now.AddHours(1); if (until < now.AddSeconds(5)) until = now.AddSeconds(5); if (until > now.AddDays(1)) until = now.AddDays(1); lock (gate) rest[s.Id + s.Model] = until; string t = until.ToShortTimeString();
         Trouble = code == 429 ? s.Name + "'s free limit is used up until " + t + "." : code == 401 || code == 403 ? s.Name + " didn't accept the key. Remove it and paste it again." : code == 404 ? s.Name + " has no free AI that promises not to keep what you send right now." : s.Name + " isn't answering. I'll try it again at " + t + ".";
     }
     static object At(object o, string k) { var d = o as Dictionary<string, object>; object x; return d != null && d.TryGetValue(k, out x) ? x : null; }
