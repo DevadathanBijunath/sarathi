@@ -14,9 +14,15 @@ for n in re.findall(r"<node [^>]*>",open("out/u.xml").read()):
         b=list(map(int,re.findall(r"\d+",re.search(r'bounds="([^"]*)"',n)[1]))); print((b[0]+b[2])//2,(b[1]+b[3])//2); break
 Y
 ); }
+typed() { python3 -I -c 'import re,html
+for n in re.findall(r"<node [^>]*>",open("out/u.xml").read()):
+    if "EditText" in n: m=re.search(r" text=(?:\"([^\"]*)\"|\x27([^\x27]*)\x27)",n); print(html.unescape(m[1] or m[2] or "")); break'; }
 say() {   # say "words" seconds: types it to Sarathi, waits, then reads the talk
   adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 2; dump; at Talk; adb shell input tap $c; sleep 1; dump; at box
-  adb shell input tap $c; sleep 1; adb shell "input text '$(printf %s "$1" | sed 's/ /%s/g')'"; sleep 1; adb shell input keyevent 66; sleep "$2"; echo "  $(date +%T) $1"; adb exec-out screencap -p > "out/$3.png"
+  for t in 1 2 3; do   # a slow emulator can lose the first letters, so what's in the box is read back before Enter
+    adb shell input tap $c; sleep 1; adb shell "input text '$(printf %s "$1" | sed 's/ /%s/g')'"; sleep 1; dump; [ "$(typed)" = "$1" ] && break
+    echo "  the box said \"$(typed)\", so typing it again"; adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 60)); sleep 1; dump; at box
+  done; adb shell input keyevent 66; sleep "$2"; echo "  $(date +%T) $1"; adb exec-out screencap -p > "out/$3.png"
   adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 2; dump; words | tail -n 6 | tee "out/$3.txt"
 }
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; bad=1; fi; }

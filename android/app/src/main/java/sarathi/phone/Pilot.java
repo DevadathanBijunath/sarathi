@@ -40,7 +40,7 @@ final class Pilot {
                 if (++steps > 40) return "That was a lot of steps, so I stopped to let you check."; String before = m.kind.equals("type") ? "" : h.look().sign(), d = act(m, s); was = before; if (d == null) { past.add("couldn't do \"" + l.trim() + "\", because it wasn't there any more"); break; }
                 past.add(d); did.add(d); n++; if (past.size() > 3 && new HashSet<>(past.subList(past.size() - 4, past.size())).size() == 1) return "Then I wasn't getting any further, so please check it."; if (m.kind.equals("open") || m.kind.equals("press") && !m.text.equals("enter")) break; rest(350);
             }
-            idle = n == 0 ? idle + 1 : 0; if (idle > 1) return past.isEmpty() ? "I couldn't see how to do that here." : "Then I wasn't sure what to do next, so please check it."; rest(300);
+            idle = n == 0 ? idle + 1 : 0; if (idle > 2) return past.isEmpty() ? "I couldn't see how to do that here." : "Then I wasn't sure what to do next, so please check it."; rest(idle > 0 ? 1200 : 300);   // a slow page may still be opening
         }
         return "That was a lot of steps, so I stopped to let you check.";
     }
