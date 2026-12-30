@@ -12,6 +12,7 @@ enum Cloud {
         Shop(id: "gemini", name: "Google Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai", page: "https://aistudio.google.com/apikey", model: "gemini-flash-latest")]
     /// Groq gives each of its AIs its own free limit, so when the best one is used up the next has a go.
     private static let more = [shops[1].model, "qwen/qwen3.8-27b", "openai/gpt-oss-20b"].map { Shop(id: "groq", name: "Groq", url: shops[1].url, page: shops[1].page, model: $0) }
+    static var only: String?   // one model by itself, for comparing
     static var test: [Shop] = []   // stand-ins on this computer, for the tests
     private static let d = UserDefaults.standard
 
@@ -40,7 +41,7 @@ enum Cloud {
     private static let lock = NSLock(); private static var keys: [String: String] = [:], rest: [String: Date] = [:], list: (at: Date, ids: [String])?
     static var used = "", trouble = ""   // which AI answered last, and why one couldn't
     private static func all(_ always: Bool) -> [Shop] {
-        if !test.isEmpty { return test }; guard on || always else { return [] }
+        if !test.isEmpty { return test }; guard on || always else { return [] }; if let only { return more.filter { $0.model == only && has($0.id) } }
         return (more + [shops[0], shops[2]]).filter { has($0.id) } + (on && fine(own) ? [Shop(id: "own", name: "Your own", url: own.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")), page: "", model: "auto")] : [])
     }
     private static func open(_ always: Bool = false) -> [Shop] { let a = all(always); lock.lock(); defer { lock.unlock() }; return a.filter { (rest[$0.id + $0.model] ?? .distantPast) < Date() } }
@@ -110,8 +111,8 @@ enum Cloud {
             if s.id == "openrouter" {
                 if m.count > 1 { b["models"] = m }; b["reasoning"] = ["effort": "low"]
                 var p: [String: Any] = ["data_collection": keepers ? "allow" : "deny"]; if form != nil { p["require_parameters"] = true }; b["provider"] = p
-            } else if s.id != "own" { b["reasoning_effort"] = "low" }
-            if let form { b["response_format"] = ["type": "json_schema", "json_schema": ["name": "reply", "strict": true, "schema": form]] }
+            } else if s.id != "own" { b["reasoning_effort"] = "low"; if s.model.hasPrefix("qwen/") { b["reasoning_format"] = "hidden" } }   // Qwen puts its thinking in the answer unless told not to, and can't promise the exact form
+            if let form { b["response_format"] = ["type": "json_schema", "json_schema": ["name": "reply", "strict": !s.model.hasPrefix("qwen/"), "schema": form]] }
             var r = URLRequest(url: URL(string: s.url + "/chat/completions")!); r.httpMethod = "POST"; r.httpBody = try JSONSerialization.data(withJSONObject: b); r.setValue("application/json", forHTTPHeaderField: "Content-Type"); if !k.isEmpty { r.setValue("Bearer " + k, forHTTPHeaderField: "Authorization") }
             let q = r; var waits = 0
             while true { do {
@@ -330,8 +331,9 @@ func cloudAsk(_ a: [String]) async {
         guard let j = (try? Data(contentsOf: URL(fileURLWithPath: a[1]))).flatMap(Extras.small) else { print("no picture"); return }; let t = Date()
         let r = try? await Cloud.see(a[2], j); print(String(format: "%.1fs |", -t.timeIntervalSinceNow), r ?? "nothing", "|", Cloud.used, "|", Cloud.trouble); return
     }
-    // `raw file.json` sends each [rules, words] pair as it is, and `prompts tests/pilot-screens.txt` prints what Pilot mode would send. Together they compare Pilot mode with other people's.
-    if a.count == 2, a[0] == "raw" {
+    // `raw file.json` (and a Groq model, to use only that one) sends each [rules, words] pair as it is, and `prompts tests/pilot-screens.txt` prints what Pilot mode would send. Together they compare Pilot mode with other people's.
+    if a.count == 2 || a.count == 3, a[0] == "raw" {
+        if a.count == 3 { Cloud.only = a[2] }
         for p in ((try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: a[1])))) as? [[String]]) ?? [] {
             var r: String?, took = 0.0; for _ in 0..<6 where r == nil { let t = Date(); r = try? await Cloud.ask(p[0], [("user", p[1])], most: 900); took = -t.timeIntervalSinceNow; if r == nil { try? await Task.sleep(for: .seconds(12)); Cloud.wake() } }
             print(String(data: (try? JSONSerialization.data(withJSONObject: [r ?? "", String(format: "%.2f", took), Cloud.used])) ?? Data(), encoding: .utf8)!)
