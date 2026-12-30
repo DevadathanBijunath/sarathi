@@ -39,6 +39,9 @@ final class Pet: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.clampToScreen() }
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.generation += 1 }
+        let all = DistributedNotificationCenter.default()   // nobody can see the genie on a locked Mac, so it rests
+        all.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.locked = true; self?.generation += 1; Ear.shared.rest(true) }
+        all.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.locked = false; Ear.shared.rest(false); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.resume() } }
         ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.resume() }
     }
 
@@ -53,7 +56,8 @@ final class Pet: ObservableObject {
             place(); panel.orderFrontRegardless(); resume()
         } else { generation += 1; panel.orderOut(nil) }
     }
-    private func resume() { guard visible else { return }; generation += 1; last = Date(); tick(generation) }
+    private var locked = false
+    private func resume() { guard visible, !locked else { return }; generation += 1; last = Date(); tick(generation) }
     private func clampToScreen() { pos.x = min(max(pos.x, area.minX), area.maxX - Pet.size.width); pos.y = max(pos.y, floor); place() }
     private func place() { panel.setFrameOrigin(pos) }
 

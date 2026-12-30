@@ -203,6 +203,9 @@ final class Ear {
     }
     /// Starts over, for example when the voice has just been downloaded.
     func again() { if Ear.on, !testing { start() } }
+    /// Nobody should be able to talk to a locked Mac, so it stops listening until it's unlocked.
+    func rest(_ on: Bool) { resting = on; if on { stop() } else { again() } }
+    private var resting = false
     /// The microphone button: listens now, without the name.
     func tap() {
         if testing { return }; Voice.stop(); if awake { close(); return }
@@ -212,7 +215,7 @@ final class Ear {
     func carryOn() { if engine.isRunning, line != nil, wake != nil, !awake { begin(false, [], true, !Owner.shared.known) } }
     private func fail(_ why: String) { stop(); UserDefaults.standard.set(false, forKey: "listens"); problem(why) }
     private func start() {
-        let now = once; stop(); once = now; round += 1; let mine = round
+        if resting { return }; let now = once; stop(); once = now; round += 1; let mine = round
         Task { @MainActor in
             do {
                 let l = try await reader()
