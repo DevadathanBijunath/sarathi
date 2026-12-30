@@ -83,7 +83,9 @@ static class Program {
                 life.Say = (s, m) => { pet.Say(s, m); if (m == Mood.Alert || m == Mood.Dance) { System.Media.SystemSounds.Asterisk.Play(); tray.ShowBalloonTip(8000, "Sarathi", s, ToolTipIcon.None); } };
                 life.Run = main.Daily;
                 var clock = new System.Windows.Forms.Timer { Interval = 1000 }; clock.Tick += delegate { life.Tick(); Extras.Tick(life); if (life.Focusing) { string h = Pc.HideDistraction(life.S.Hide); if (h != null) pet.Say(h + " can wait. " + Math.Max(1, life.Left / 60) + " min to go!", Mood.Alert); } }; clock.Start();
-                var key = new HotKey(main.Toggle); main.Listen(); main.StartPhone(); main.StartLink(); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
+                var key = new HotKey(main.Toggle); var there = main.Handle; var lk = System.Diagnostics.Process.GetProcessesByName("LogonUI"); Pet.Locked = lk.Length > 0; foreach (var p in lk) p.Dispose();
+                Microsoft.Win32.SystemEvents.SessionSwitch += (s, e) => { bool off = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock, on = e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock; if (!off && !on) return; Pet.Locked = off; try { main.BeginInvoke((Action)(() => main.Listen())); } catch (InvalidOperationException) { } };
+                main.Listen(); main.StartPhone(); main.StartLink(); ThreadPool.QueueUserWorkItem(z => { var b = Brain.Tiny; });
                 if (life.S.Visible) pet.Show(); pet.Say(key.Ok ? "Hi! Click me, or press Ctrl+Alt+C." : "Hi! Click me and tell me what you need.", Mood.Happy);
                 Application.ApplicationExit += delegate { Desk.Finish(); life.Save(); Ai.Stop(); }; Application.Run(); tray.Visible = false; } }
         return 0;

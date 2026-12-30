@@ -25,6 +25,8 @@ public class Pet : Form {
     public Action Clicked = () => { }; public Func<bool> WindowOpen = () => false; public bool Thinking;
     static readonly DateTime Zero = DateTime.Today;
 
+    /// Nobody can see the genie or should be able to talk to it while the computer is locked, so both rest until it's unlocked.
+    public static volatile bool Locked;
     public Pet(Life l, ContextMenuStrip menu, float k) {
         life = l; K = k; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; Text = "Sarathi"; ContextMenuStrip = menu; AutoScaleMode = AutoScaleMode.None;
         ClientSize = new Size((int)(240 * K), (int)(170 * K)); var a = Area; x = a.Left + a.Width * 0.6; y = Floor - 200 * K; timer.Interval = 33; timer.Tick += delegate { Step(); };
@@ -57,7 +59,7 @@ public class Pet : Form {
 
     public void Step() {
         var now = DateTime.Now; double dt = Math.Min(0.1, (now - last).TotalSeconds); last = now; bool moving = false;
-        if ((now - checkedFull).TotalSeconds > 1) { checkedFull = now; covered = flight == null && FullScreen(); }
+        if ((now - checkedFull).TotalSeconds > 1) { checkedFull = now; covered = Locked || flight == null && FullScreen(); }
         if (covered) { timer.Interval = 500; if (Opacity0 != true) { Opacity0 = true; Paint0(true); } return; } Opacity0 = false;
         if (bubble != null && now > bubbleEnds) bubble = null;
         if (held) moving = true;
