@@ -59,17 +59,19 @@ final class Cloud {
     }
     /** Asks each service in turn until one answers, or gives back null. Card numbers, long codes and email addresses are taken out first. */
     String ask(JSONArray talk, int most, Consumer<HttpURLConnection> now, java.util.function.BooleanSupplier over, Consumer<String> part) {
-        for (Shop s : open()) {
+        List<Shop> line = open(); for (int at = 0, waits = 0; at < line.size(); at++) { Shop s = line.get(at);
             String k = s == pretend ? "test" : key(s.id); if (k == null) { trouble = "This phone couldn't unlock the " + s.name + " key. Remove it and paste it again."; continue; } HttpURLConnection h = null; long start = System.currentTimeMillis();
             try {
                 JSONArray said = new JSONArray(); for (int i = 0; i < talk.length(); i++) { JSONObject m = talk.getJSONObject(i); said.put(new JSONObject().put("role", m.getString("role")).put("content", m.getString("role").equals("system") ? m.getString("content") : Rules.hide(m.getString("content")))); }
                 List<String> m = models(s); JSONObject b = new JSONObject().put("model", m.get(0)).put("messages", said).put("temperature", 0.3).put("max_tokens", most + 1500).put("stream", true);   // room for it to think first
                 if (s.id.equals("openrouter")) { if (m.size() > 1) b.put("models", new JSONArray(m)); b.put("reasoning", new JSONObject().put("effort", "low")).put("provider", new JSONObject().put("data_collection", keepers() ? "allow" : "deny")); } else b.put("reasoning_effort", "low");
                 h = (HttpURLConnection) new URL(s.url + "/chat/completions").openConnection(); now.accept(h); h.setConnectTimeout(6000); h.setReadTimeout(10000); h.setInstanceFollowRedirects(false); h.setDoOutput(true); h.setRequestProperty("Content-Type", "application/json"); h.setRequestProperty("Authorization", "Bearer " + k); try (OutputStream o = h.getOutputStream()) { o.write(b.toString().getBytes(StandardCharsets.UTF_8)); }
-                int code = h.getResponseCode(); if (code != 200) { tired(s, code, h); continue; } StringBuilder o = new StringBuilder();
+                int code = h.getResponseCode(); double soon = number(h.getHeaderField("Retry-After"));
+                if (code == 429 && soon >= 0 && soon <= (line.size() - at > 1 ? 4 : 15) && waits < 3) { waits++; at--; for (int i = 0; i < soon * 10 + 5; i++) { if (over.getAsBoolean()) return ""; Thread.sleep(100); } continue; }   // "try again in three seconds" is worth waiting for
+                if (code != 200) { tired(s, code, h); continue; } StringBuilder o = new StringBuilder();
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), StandardCharsets.UTF_8))) { String l; while ((l = r.readLine()) != null && !over.getAsBoolean()) { if (System.currentTimeMillis() - start > 40_000) break; if (o.length() == 0 && System.currentTimeMillis() - start > 10_000) throw new IOException("too slow"); if (!l.startsWith("data: {")) continue; JSONObject d = new JSONObject(l.substring(6)); if (d.has("error")) throw new IOException("cut off"); if (o.length() == 0 && d.has("model")) { String n = d.getString("model"); used = n.substring(n.lastIndexOf('/') + 1).replace(":free", "") + ", " + s.name; } JSONArray c = d.optJSONArray("choices"); JSONObject e = c == null || c.length() == 0 ? null : c.getJSONObject(0).optJSONObject("delta"); if (e == null || e.isNull("content")) continue; o.append(e.optString("content")); part.accept(o.toString()); } }
                 if (over.getAsBoolean() || o.toString().trim().length() > 0) { trouble = ""; return o.toString(); } tired(s, 0, null);
-            } catch (UnknownHostException e) { trouble = "There's no internet, so I'm using the AI on this phone."; } catch (IOException | JSONException | RuntimeException e) { if (over.getAsBoolean()) return ""; tired(s, 0, null); } finally { if (h != null) h.disconnect(); }
+            } catch (UnknownHostException e) { trouble = "There's no internet, so I'm using the AI on this phone."; } catch (InterruptedException e) { return ""; } catch (IOException | JSONException | RuntimeException e) { if (over.getAsBoolean()) return ""; tired(s, 0, null); } finally { if (h != null) h.disconnect(); }
         } return null;
     }
 }

@@ -64,6 +64,7 @@ enum Rules {
         if case .search? = parse(s), s.firstMatch(of: #/(?i)(?:search|google|look) (?:it|that|this)(?: up| online)?[.!]?$/#) != nil { return [tidy(s)] }
         if case .mac(let k, _, _)? = parse(s), ["email", "message", "note", "calc", "routine", "remember"].contains(k) { return [tidy(s)] }
         if let l = several(s) { return l }
+        if let m = s.firstMatch(of: #/(?i)^(.*\bweather\b.*?),? and (?=(?:when|what|do|am|how)(?:'s|’s| )(?!.*\bweather\b))(.+)$/#) { return [tidy(String(m.1)), tidy(String(m.2))] }   // two questions in one
         let joint = try! Regex("(?i)(?:,? and then |,? and also |,? then |,? and |, |; |\\. )(?=(?:please |also )?(?:\(verbs))\\b)").matchingSemantics(.unicodeScalar)
         if s.firstMatch(of: #/(?i)\b(?:open|go to|go on) (?:google maps|maps|google images|images|google news|youtube|google|wikipedia|amazon|github|spotify|reddit|netflix|flipkart|ebay|pinterest|stack ?overflow|play ?store) and (?:search|look|play|watch|find|put on)/#) != nil, let a = parse(s), case .search = a { return [tidy(s)] }
         return s.split(separator: joint).map { tidy(String($0)) }.filter { !$0.isEmpty }
@@ -205,7 +206,7 @@ enum Rules {
             }
             let w = strip(x); return w.isEmpty ? nil : .remind(w, d)
         }
-        if let m = t.wholeMatch(of: #/(?i)(?:add|put|write|stick) (.+?) (?:to|on|in|into|onto) (?:my |the )?(?:to-?do|to do|todo)?s? ?(?:list|to-?dos?|to do)/#) { return .todo(String(m.1)) }
+        if let m = t.wholeMatch(of: #/(?i)(?:add|put|write|stick) (.+?) (?:to|on|in|into|onto) (?:my |the )?(?:to-?do|to do|todo|shopping|grocery|groceries)?s? ?(?:list|to-?dos?|to do)/#) { return .todo(String(m.1)) }
         if let m = t.wholeMatch(of: #/(?i)(?:need to |have to |must |don't let me forget to )?(?:remember|not forget) to (.+)/#), time(in: t) == nil { return .todo(String(m.1)) }
         if let m = t.wholeMatch(of: #/(?i)(?:todo|to-do|to do|add todo|add a todo|add to-do|new todo|add to my list|add to list)[: ]+(.+)/#) { return .todo(strip(String(m.1))) }
         if let m = t.wholeMatch(of: #/(?i)add ([a-z].+)/#), m.1.firstMatch(of: #/\d/#) == nil { return .todo(String(m.1)) }

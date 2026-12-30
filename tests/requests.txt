@@ -484,3 +484,7 @@ click on the search bar => no|
 open chrome and search for what is the meaning of life => open|chrome ; search|what is the meaning of life
 can you open and open chrome => open|chrome
 turn off do not disturb => settings|do not disturb
+what's the weather, and when's my first meeting? => weather| ; diary|first today
+add milk to my shopping list => todo|milk
+check my computer's health => status|
+what's the weather in Kochi and Goa => weather|kochi

@@ -1,5 +1,5 @@
 """Stands in for the online AI services, for the tests: python3 tests/fake-cloud.py port
-/full is used up, /broken is down, /badkey says no, /cut sends nothing, /slow keeps you waiting, /good answers and /plan gives a command. Nothing leaves this computer."""
+/full is used up, /broken is down, /badkey says no, /cut sends nothing, /slow keeps you waiting, /busy asks you to come back in a second, /good answers and /plan gives a command. Nothing leaves this computer."""
 import json, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 seen = {}
@@ -24,9 +24,11 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         who = self.path.split("/")[1]; b = self.rfile.read(int(self.headers["Content-Length"])); d = json.loads(b); seen[who] = seen.get(who, 0) + 1
         bad = {"full": 429, "broken": 503, "badkey": 401}.get(who)
+        if who == "busy" and seen[who] % 2:
+            self.send_response(429); self.send_header("Retry-After", "1"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if bad:
             self.send_response(bad); self.send_header("Retry-After", "120"); self.send_header("Content-Length", "0"); self.end_headers(); return
-        text = {"cut": "", "plan": "DO: brightness down"}.get(who, "Hello from the good one. ")
+        text = {"cut": "", "plan": "DO: brightness down", "busy": "Hello from the busy one. "}.get(who, "Hello from the good one. ")
         if who == "good":
             t = b.decode(); text += "LEAK" if "4111" in t or "sam@" in t or self.headers.get("Authorization") != "Bearer test" else "clean"
             n = seen.get("full", 0) + seen.get("broken", 0) + seen.get("badkey", 0)

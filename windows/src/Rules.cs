@@ -56,6 +56,7 @@ public static class Rules {
             if (a.Skill == "email" || a.Skill == "message" || a.Skill == "note" || a.Skill == "calc" || a.Skill == "routine" || a.Skill == "remember") return whole;
         }
         var many = Several(s); if (many != null) return many;
+        var two = Regex.Match(s, @"^(.*\bweather\b.*?),? and (?=(?:when|what|do|am|how)(?:'s|’s| )(?!.*\bweather\b))(.+)$", O); if (two.Success) return new List<string> { Tidy(two.Groups[1].Value), Tidy(two.Groups[2].Value) };   // two questions in one
         return Regex.Split(s, @"(?:,? and then |,? and also |,? then |,? and |, |; |\. )(?=(?:please |also )?(?:" + Verbs + @")\b)", O).Select(Tidy).Where(x => x != "").ToList();
     }
 
@@ -234,7 +235,7 @@ public static class Rules {
             if (what == "") return null;
             return w == null ? new Act("todo", what) : new Act("remind", what) { When = w.Value };
         }
-        m = Full(t, @"(?:add|put|write|stick) (.+?) (?:to|on|in|into|onto) (?:my |the )?(?:to-?do|to do|todo)?s? ?(?:list|to-?dos?|to do)"); if (m.Success) return new Act("todo", m.Groups[1].Value);
+        m = Full(t, @"(?:add|put|write|stick) (.+?) (?:to|on|in|into|onto) (?:my |the )?(?:to-?do|to do|todo|shopping|grocery|groceries)?s? ?(?:list|to-?dos?|to do)"); if (m.Success) return new Act("todo", m.Groups[1].Value);
         string junk;
         m = Full(t, @"(?:(?:i )?(?:need to |have to |must )|don't let me forget to )?(?:remember|not forget) to (.+)"); if (m.Success && Time(t, out junk) == null) return new Act("todo", m.Groups[1].Value);
         m = Full(t, @"(?:todo|to-do|to do|add todo|add a todo|add to-do|new todo|add to my list|add to list)[: ]+(.+)"); if (m.Success) return new Act("todo", Strip(m.Groups[1].Value));
