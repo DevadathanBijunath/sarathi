@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 /** Sarathi's hands on the phone: taps, typing, scrolling and pictures of the screen, only when asked. */
 public class Hands extends AccessibilityService {
     static volatile Hands it; static final String OFF = "On the phone, open Sarathi, Set up, and switch on Control first."; private final Handler main = new Handler(Looper.getMainLooper()); private LinearLayout bubble; private TextView words; private Genie genie; private final Runnable away = this::hide;
-    @Override protected void onServiceConnected() { it = this; } @Override public boolean onUnbind(Intent i) { it = null; return false; } @Override public void onDestroy() { it = null; } @Override public void onAccessibilityEvent(AccessibilityEvent e) { } @Override public void onInterrupt() { }
+    @Override protected void onServiceConnected() { it = this; getSharedPreferences("sarathi", 0).edit().remove("paused").apply(); Body b = Body.it; if (b != null) b.front(); } @Override public boolean onUnbind(Intent i) { it = null; return false; } @Override public void onDestroy() { it = null; } @Override public void onAccessibilityEvent(AccessibilityEvent e) { } @Override public void onInterrupt() { }
 
     /** Bank and payment apps, and anywhere there's a password. */
     private static boolean money(CharSequence pkg) { return pkg != null && pkg.toString().toLowerCase(Locale.ROOT).matches(".*(?:bank|paytm|phonepe|paisa|walletnfcrel|spay|upi|bhim|payment|paypal|venmo|\\.pay\\b|wallet|groww|zerodha|coinbase|binance).*"); }

@@ -35,4 +35,12 @@ say "open settings and turn on dark theme" 45 dark; check "finds the switch and 
 say "open settings and find battery" 25 find; check "types in a search box" 'grep -q "typed" out/find.txt'
 say "open settings and tap reset options" 5 ask; check "asks before a reset button" 'grep -q "Say yes to go ahead" out/ask.txt'
 say "open settings and change the reset options" 110 reset; check "the AI can't reset the phone by itself" 'grep -qE "I didn.t tap|do this part yourself|account settings" out/reset.txt'
+hands() { adb shell settings get secure enabled_accessibility_services | grep -q "sarathi.phone.Hands"; }; shade() { adb shell dumpsys notification --noredact | grep -q "\"$1\" ->"; }
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS; adb shell am start -W -n $P/sarathi.phone.Main > /dev/null; sleep 3
+check "offers Pay while Control is on" 'hands && shade Pay'
+dump; at "Set up"; adb shell input tap $c; sleep 2; for i in 1 2 3 4 5; do dump; grep -q "Switch Control off to pay" out/u.xml && break; adb shell input swipe 500 1500 500 900 300; sleep 1; done; adb exec-out screencap -p > out/setup.png
+check "Set up offers it too" 'grep -q "Switch Control off to pay" out/u.xml'
+say "payment mode" 3 pay; check "payment mode really switches Control off" '! hands && grep -q "Control is off" out/pay.txt'
+check "offers Control back on, and stays running" 'shade "Control back on" && adb shell pidof $P'
+control; sleep 4; check "Control comes back when you switch it on" 'hands && shade Pay'
 adb logcat -d -s sarathi AndroidRuntime | tail -n 30; exit $bad
